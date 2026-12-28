@@ -7,7 +7,7 @@ use greenwave_sim::demand::Hour;
 use greenwave_sim::geometry::heading;
 use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
-use greenwave_sim::plan::price;
+use greenwave_sim::plan::{main_road, price};
 use greenwave_sim::scenario::GOAL;
 use greenwave_sim::signal::{Layout, Light, Programme};
 use greenwave_sim::vehicle::Kind;
@@ -609,17 +609,6 @@ fn signals(
         let major = main_road(network, junction);
         game.set(junction, Some(Control::Priority { major, halt: false }));
     }
-}
-
-/// The roads to a junction that are the largest of those there.
-fn main_road(network: &Network, junction: JunctionId) -> std::collections::BTreeSet<LinkId> {
-    let arriving = &network.junctions[junction].arriving;
-    let best = arriving.iter().map(|link| network.link(*link).class).min();
-    arriving
-        .iter()
-        .copied()
-        .filter(|link| Some(network.link(*link).class) == best)
-        .collect()
 }
 
 fn signs(ui: &mut Ui, game: &mut Game, area: &mut Area, junction: JunctionId, control: &Control) {

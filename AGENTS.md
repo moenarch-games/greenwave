@@ -1,0 +1,41 @@
+# Green Wave
+
+A traffic engineering game for desktop and browser, played on places read from OpenStreetMap files. The README has how to play, the traffic model and the commands.
+
+## Boundaries
+
+- `greenwave-sim` owns the game. It draws nothing and reads no input. `greenwave-client` draws it and turns input into commands; it decides no rule.
+- `import` turns an OpenStreetMap file into `network::Plain`. It is the only place that knows tags (`import/tags`) or `geo-io-osm`; the simulation and saves see typed lanes, links, junctions and buildings. What the parser lacks belongs in geo-analysis; there is no second parser here. `import/graph` joins the nodes of one crossing into one junction, `import/land` gives buildings to links.
+- A file that cannot be played is refused with a sentence for the player. The limits stand at the top of `import.rs`; a page has to ask for the size before it loads a file.
+- `network::Network` is `Plain` with what follows from it: the turns from lane to lane, where their paths conflict, and the movements signals speak about. It never changes in a game: the player changes how roads are used, not the roads.
+- `plan::District` is a network and how it was found. `plan::Plan` is the difference the player makes; `Command` is the only way to change it, and `Plan::cost` its price. Taking something back leaves no trace. `plan::yields` alone decides who waits for whom.
+- `signal` has the programmes, `wave` what neighbouring signals mean to each other. The client shows what `wave` says and works nothing out itself.
+- `demand` draws the trips from the district, the hour and a seed, never from the plan. That is what makes two plans comparable: keep it so.
+- `world::World` is an hour being played; `World::tick` is the only way time passes. `vehicle` has the kinds and the following rule, `route` the choice of a way, `measure` the figures. `trial` plays an hour with another plan; the game's verdicts come from it, never from the hour on show.
+- `replay::Session` records commands. A save is a district (its name, or a player's own network), an hour, a seed and commands: raise `replay::VERSION` when the same commands no longer give the same hour.
+- `engineer` has the scripted engineers that tests and tools use. They play through the same plans and prices as anyone.
+- The simulation is deterministic: a fixed tick, no clock, no ambient randomness, `libm` for transcendental functions (`crates/greenwave-sim/clippy.toml` refuses the standard library's). `scripts/cross-build-hashes.sh` checks that native and `wasm32` agree.
+- In the client, `game` is the game as the player holds it, `hud` the panels, `view` the picture, `app` the window, `stage` image files and `clicks.json`, the places `scripts/check-web.mjs` clicks with the figures it must find.
+- The browser draws with WebGPU, or mirrors the render world into render-engine's WebGL 2 lane (`gpu/webgl.rs`, `web/webgl.js`). `scripts/fetch-webgl.sh` pins that lane to the revision of render-engine in `Cargo.toml`; raise both together.
+- Reusable rendering, reading of map files, audio, input and settings belong in their own repositories, pinned by commit in `Cargo.toml`. Report what they lack there; keep a workaround here small and name its issue.
+- Map data is OpenStreetMap's, under the ODbL: the game says so wherever a map shows, and `crates/greenwave-sim/districts/README.md` says where and when a file was taken. Take files from OpenStreetMap only, with `scripts/fetch-district.sh`.
+- `docs/decisions/atlas.md` separates the owner's decisions from open questions. Do not record your own choice as decided.
+
+## Checks
+
+Before a push, run here:
+
+- `cargo fmt --all -- --check`
+- `cargo clippy` and `cargo test --locked` for what changed: `-p greenwave-sim` or `-p greenwave-client`, and a test's name where one covers it
+
+CI (`Validate`) runs these on every pull request. Run one here only to reproduce a failure, with `heavy` in front:
+
+- `rust`: `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, and `scripts/cross-build-hashes.sh`, the same hour on native and wasm32
+- `wasm`: `cargo check --workspace --lib --target wasm32-unknown-unknown --locked`
+- `page`, `stage` and `browser`: `scripts/build-web.sh`; `cargo run -p greenwave-client -- --screenshot target/shots`; then `node scripts/check-web.mjs PLAYWRIGHT_DIRECTORY target/web-check [URL]`: a district is begun, signals are changed, and the page's figures must be the native client's. It reaches WebGL 2 only; headless Chromium has no WebGPU. The pictures are the run's artifacts `stage` and `web-check`. Look at them after a change to what is drawn
+
+Tools for looking at a result, started with `heavy` here:
+
+- `cargo run --release -p greenwave-sim --example map -- FILE…|DISTRICT…` after a change to the import: what was read, and a drawing of it
+- `--example hour -- DISTRICT` tells one hour minute by minute, with the worst roads and whoever stands longest: nobody should stand for ever
+- `--example engineers -- FIRST LAST THREADS [DISTRICT…]` after a change to the rules or prices: every scripted engineer plays every district and hour. Looking should beat doing nothing on most, no single rule should win everywhere, and what helps drivers should not always help cyclists. Judge a change on seeds, hours and districts it was not made for

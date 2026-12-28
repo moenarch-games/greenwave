@@ -136,6 +136,19 @@ fn first_signs(network: &Network, junction: JunctionId) -> Control {
     }
 }
 
+/// The roads to a junction that are the largest of those there.
+#[must_use]
+pub fn main_road(network: &Network, junction: JunctionId) -> BTreeSet<LinkId> {
+    let arriving = &network.junctions[junction].arriving;
+    let class = |link: &LinkId| network.link(*link).class;
+    let best = arriving.iter().map(class).min();
+    arriving
+        .iter()
+        .copied()
+        .filter(|link| Some(class(link)) == best)
+        .collect()
+}
+
 /// Whether `a` has to let `b` go where their paths meet, both having green or neither a signal.
 #[must_use]
 pub fn yields(network: &Network, control: &Control, a: &Turn, b: &Turn) -> bool {

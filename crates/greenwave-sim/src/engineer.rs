@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::demand::Demand;
 use crate::measure::Report;
 use crate::network::{Class, Control, JunctionId, LinkId, Network, Way};
-use crate::plan::{Command, District, Plan};
+use crate::plan::{Command, District, Plan, main_road};
 use crate::scenario::Goal;
 use crate::signal::{GREEN, Layout, Programme};
 use crate::trial::{Verdict, run};
@@ -85,7 +85,7 @@ impl Engineer {
             Self::Dark => {
                 for (junction, _) in signals(district, &Plan::default()) {
                     let control = Some(Control::Priority {
-                        major: largest(network, junction),
+                        major: main_road(network, junction),
                         halt: false,
                     });
                     give(Command::SetControl { junction, control });
@@ -117,18 +117,6 @@ pub fn signals(district: &District, plan: &Plan) -> Vec<(JunctionId, Programme)>
             Control::Signals(programme) => Some((junction, programme.clone())),
             _ => None,
         })
-        .collect()
-}
-
-/// The largest roads that lead to a junction.
-fn largest(network: &Network, junction: JunctionId) -> std::collections::BTreeSet<LinkId> {
-    let arriving = &network.junctions[junction].arriving;
-    let class = |link: &LinkId| network.link(*link).class;
-    let best = arriving.iter().map(class).min();
-    arriving
-        .iter()
-        .copied()
-        .filter(|link| Some(class(link)) == best)
         .collect()
 }
 
@@ -241,7 +229,7 @@ fn ideas(
             }
         }
         Control::RightFirst => ideas.push(Control::Priority {
-            major: largest(network, junction),
+            major: main_road(network, junction),
             halt: false,
         }),
         Control::Priority { .. } => ideas.push(Control::RightFirst),
