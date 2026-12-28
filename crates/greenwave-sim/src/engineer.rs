@@ -71,7 +71,7 @@ impl Engineer {
             }
             Self::Layout(layout) => {
                 for (junction, old) in signals(district, &Plan::default()) {
-                    let mut programme = Programme::plain(network, junction, layout, old.cycle());
+                    let mut programme = district.programme(junction, layout, old.cycle());
                     programme.offset = old.offset;
                     give(set(junction, programme));
                 }
@@ -223,7 +223,7 @@ fn ideas(
                 ideas.push(Control::Signals(later));
             }
             for layout in Layout::ALL {
-                let mut other = Programme::plain(network, junction, layout, cycle);
+                let mut other = district.programme(junction, layout, cycle);
                 other.offset = programme.offset;
                 ideas.push(Control::Signals(other));
             }

@@ -628,7 +628,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1487,7 +1487,7 @@ checksum = "e53debba6bda7a793e5f99b8dacf19e626084f525f7829104ba9898f367d85ff"
 [[package]]
 name = "moenarch-geo-core"
 version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=ad6361a1272b446075051bf587b8aa2822b3db4b#ad6361a1272b446075051bf587b8aa2822b3db4b"
+source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=fbb098dffb41d0572ab69e8c922b22952d371718#fbb098dffb41d0572ab69e8c922b22952d371718"
 dependencies = [
  "moritzbrantner-runtime-core",
  "serde",
@@ -1497,7 +1497,7 @@ dependencies = [
 [[package]]
 name = "moenarch-geo-grid"
 version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=ad6361a1272b446075051bf587b8aa2822b3db4b#ad6361a1272b446075051bf587b8aa2822b3db4b"
+source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=fbb098dffb41d0572ab69e8c922b22952d371718#fbb098dffb41d0572ab69e8c922b22952d371718"
 dependencies = [
  "geo",
  "h3o",
@@ -1508,7 +1508,7 @@ dependencies = [
 [[package]]
 name = "moenarch-geo-io-geojson"
 version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=ad6361a1272b446075051bf587b8aa2822b3db4b#ad6361a1272b446075051bf587b8aa2822b3db4b"
+source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=fbb098dffb41d0572ab69e8c922b22952d371718#fbb098dffb41d0572ab69e8c922b22952d371718"
 dependencies = [
  "geojson",
  "moenarch-geo-core",
@@ -1521,7 +1521,7 @@ dependencies = [
 [[package]]
 name = "moenarch-geo-io-osm"
 version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=ad6361a1272b446075051bf587b8aa2822b3db4b#ad6361a1272b446075051bf587b8aa2822b3db4b"
+source = "git+https://github.com/moritzbrantner/geo-analysis.git?rev=fbb098dffb41d0572ab69e8c922b22952d371718#fbb098dffb41d0572ab69e8c922b22952d371718"
 dependencies = [
  "base64",
  "moenarch-geo-core",
@@ -2599,7 +2599,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2612,7 +2612,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.101.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3013,7 +3013,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3592,7 +3592,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3713,15 +3713,6 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
-dependencies = [
- "windows-targets",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]

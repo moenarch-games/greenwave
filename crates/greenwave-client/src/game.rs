@@ -339,8 +339,8 @@ impl Game {
             return;
         };
         let Some(session) = &self.session else { return };
-        let network = &session.world.district.network;
-        let mut programme = Programme::plain(network, junction, layout, old.cycle());
+        let district = &session.world.district;
+        let mut programme = district.programme(junction, layout, old.cycle());
         programme.offset = old.offset;
         self.phase = 0;
         self.set(junction, Some(Control::Signals(programme)));

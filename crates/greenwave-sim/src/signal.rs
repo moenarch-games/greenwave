@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::count::Counts;
 use crate::geometry::{bend, heading};
 use crate::network::{JunctionId, Network, Way};
 
@@ -119,7 +120,7 @@ fn facing(network: &Network, junction: JunctionId) -> Vec<Vec<usize>> {
 }
 
 /// The lanes for cars that lead into a movement.
-fn lanes(network: &Network, junction: JunctionId, movement: usize) -> usize {
+pub(crate) fn lanes(network: &Network, junction: JunctionId, movement: usize) -> usize {
     let place = &network.junctions[junction];
     let mut lanes: Vec<usize> = place.movements[movement]
         .turns
@@ -133,25 +134,22 @@ fn lanes(network: &Network, junction: JunctionId, movement: usize) -> usize {
 }
 
 impl Programme {
-    /// A programme of this layout that shares `cycle` out among its phases: more to larger roads.
+    /// A programme of this layout that shares `cycle` out among its phases by what is expected
+    /// to come.
     #[must_use]
-    pub fn plain(network: &Network, junction: JunctionId, layout: Layout, cycle: u32) -> Self {
-        let place = &network.junctions[junction];
+    pub fn plain(
+        network: &Network,
+        counts: &Counts,
+        junction: JunctionId,
+        layout: Layout,
+        cycle: u32,
+    ) -> Self {
         let phases = layout.phases(network, junction);
-        let weights: Vec<f64> = phases
+        // Even where nobody is counted somebody may come.
+        let weights: Vec<f64> = counts
+            .phases(junction, &phases)
             .iter()
-            .map(|bits| {
-                let mut most = 0.0_f64;
-                for index in (0..place.movements.len()).filter(|index| bits & (1 << index) != 0) {
-                    let movement = &place.movements[index];
-                    let class = network.link(movement.from).class;
-                    let rank = [3.0, 3.0, 2.6, 2.3, 1.9, 1.2, 1.0, 0.8][class as usize];
-                    let share = if movement.left { 0.45 } else { 1.0 };
-                    let wide = (lanes(network, junction, index).max(1) as f64).sqrt();
-                    most = most.max(rank * share * wide);
-                }
-                most.max(0.5)
-            })
+            .map(|most| most + 20.0)
             .collect();
         let greens = cycle.saturating_sub(CHANGE * phases.len() as u32);
         let mut programme = Self {

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use greenwave_sim::demand::{Demand, END, Hour};
 use greenwave_sim::import;
+use greenwave_sim::network::Control;
 use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::Bundled;
 use greenwave_sim::vehicle::{Kind, Place, TICKS_PER_SECOND};
@@ -90,21 +91,28 @@ fn main() {
         .find(|hour| Some(hour.name().to_lowercase()) == args.get(1).cloned())
         .unwrap_or(Hour::Morning);
     let seed = args.get(2).map_or(1, |text| text.parse().expect("a seed"));
-    let (district, usual) = match Bundled::find(place) {
-        Some(bundled) => (bundled.open(), bundled.volume),
+    let district = match Bundled::find(place) {
+        Some(bundled) => bundled.open(),
         None => {
             let bytes = std::fs::read(place).expect("a district or a file");
-            (
-                Arc::new(District::new(
-                    import::read(place, &bytes).expect("a district"),
-                )),
-                1.0,
-            )
+            let plain = import::read(place, &bytes).expect("a district");
+            Arc::new(District::new(plain))
         }
     };
     let volume = args
         .get(3)
-        .map_or(usual, |text| text.parse().expect("a volume"));
+        .map_or(1.0, |text| text.parse().expect("a volume"));
+    println!("traffic {:.2}", district.traffic);
+    for (junction, control) in district.controls.iter().enumerate() {
+        if let Control::Signals(programme) = control {
+            let greens: Vec<u32> = programme.phases.iter().map(|phase| phase.seconds).collect();
+            println!(
+                "signals {junction} {}: load {:.2}, greens {greens:?}",
+                district.network.name(junction),
+                district.counts.load(junction, programme) * district.traffic
+            );
+        }
+    }
     let begun = std::time::Instant::now();
     let demand = Arc::new(Demand::new(&district, hour, seed, volume));
     println!(

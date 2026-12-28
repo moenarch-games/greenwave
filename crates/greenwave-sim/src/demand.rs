@@ -83,8 +83,8 @@ pub struct Demand {
 
 /// A place where trips begin or end.
 #[derive(Clone, Copy)]
-struct End {
-    link: LinkId,
+pub(crate) struct End {
+    pub(crate) link: LinkId,
     at: f64,
     place: DVec2,
     class: Option<Class>,
@@ -124,7 +124,7 @@ impl Demand {
                     .collect()
             };
             let from = totals(&origins);
-            let hourly = from[from.len() - 1] * volume;
+            let hourly = from[from.len() - 1] * volume * district.traffic;
             let count = (hourly * SPAN as f64 / 3600.0).round() as usize;
             let mut known: BTreeMap<(LinkId, LinkId), Option<f64>> = BTreeMap::new();
             let cost: Vec<f64> = (0..network.links().len())
@@ -223,7 +223,7 @@ fn moment(scatter: &mut Scatter) -> f64 {
     }
 }
 
-fn suits(origin: &End, target: &End) -> f64 {
+pub(crate) fn suits(origin: &End, target: &End) -> f64 {
     let apart = origin.place.distance(target.place);
     if apart < 200.0 {
         return 0.0;
@@ -239,7 +239,11 @@ fn suits(origin: &End, target: &End) -> f64 {
 
 /// Where trips begin and where they end, each with how many an hour.
 #[allow(clippy::type_complexity)]
-fn ends(network: &Network, hour: Hour, bicycles: bool) -> (Vec<(End, f64)>, Vec<(End, f64)>) {
+pub(crate) fn ends(
+    network: &Network,
+    hour: Hour,
+    bicycles: bool,
+) -> (Vec<(End, f64)>, Vec<(End, f64)>) {
     let (mut origins, mut targets) = (Vec::new(), Vec::new());
     let centre = {
         let gates = &network.plain.gates;

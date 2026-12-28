@@ -23,19 +23,19 @@ pub enum Whereabouts {
 }
 
 impl Whereabouts {
-    /// The district, and its traffic against what its roads suggest.
+    /// Opens the district.
     ///
     /// # Errors
     ///
     /// If the game has no such district.
-    pub fn open(&self) -> Result<(Arc<District>, f64), String> {
+    pub fn open(&self) -> Result<Arc<District>, String> {
         match self {
             Self::Bundled(id) => {
                 let district = Bundled::find(id)
                     .ok_or("the save is from a district the game no longer has")?;
-                Ok((district.open(), district.volume))
+                Ok(district.open())
             }
-            Self::Own(plain) => Ok((Arc::new(District::new((**plain).clone())), 1.0)),
+            Self::Own(plain) => Ok(Arc::new(District::new((**plain).clone()))),
         }
     }
 }
@@ -70,8 +70,8 @@ impl Session {
     ///
     /// If there is no such district.
     pub fn new(place: Whereabouts, hour: Hour, seed: u64) -> Result<Self, String> {
-        let (district, volume) = place.open()?;
-        let demand = Arc::new(Demand::new(&district, hour, seed, volume));
+        let district = place.open()?;
+        let demand = Arc::new(Demand::new(&district, hour, seed, 1.0));
         Ok(Self::of(place, district, demand, Plan::default()))
     }
 
@@ -135,12 +135,12 @@ impl Session {
         if record.version != VERSION {
             return Err("the save is from another version of the game".into());
         }
-        let (district, volume) = record.place.open()?;
+        let district = record.place.open()?;
         if district.hash != record.network {
             return Err("the save's district is not the one the game has now".into());
         }
         let plan = checked(&district, record.plan)?;
-        let demand = Arc::new(Demand::new(&district, record.hour, record.seed, volume));
+        let demand = Arc::new(Demand::new(&district, record.hour, record.seed, 1.0));
         let mut session = Self::of(record.place, district, demand, plan);
         for (tick, command) in record.commands {
             while session.world.tick < tick && !session.world.is_over() {

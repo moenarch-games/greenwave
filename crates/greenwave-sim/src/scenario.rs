@@ -16,8 +16,6 @@ pub struct Bundled {
     pub id: &'static str,
     pub name: &'static str,
     pub about: &'static str,
-    /// Traffic against what the size of its roads suggests.
-    pub volume: f64,
     file: &'static [u8],
 }
 
@@ -26,21 +24,18 @@ pub const DISTRICTS: [Bundled; 3] = [
         id: "hammer-strasse",
         name: "Münster, Hammer Straße",
         about: "Two roads into town side by side, with signals close together and many bicycles.",
-        volume: 1.0,
         file: include_bytes!("../districts/hammer-strasse.osm.gz"),
     },
     Bundled {
         id: "kolde-ring",
         name: "Münster, Kolde-Ring",
         about: "Where a ring road crosses a road into town.",
-        volume: 1.0,
         file: include_bytes!("../districts/kolde-ring.osm.gz"),
     },
     Bundled {
         id: "eberstadt",
         name: "Eberstadt and the A 5",
         about: "A motorway with its slip roads, and the road from them into a small town.",
-        volume: 1.0,
         file: include_bytes!("../districts/eberstadt.osm.gz"),
     },
 ];
@@ -64,7 +59,7 @@ impl Bundled {
 
     #[must_use]
     pub fn demand(&self, district: &District, hour: Hour, seed: u64) -> Arc<Demand> {
-        Arc::new(Demand::new(district, hour, seed, self.volume))
+        Arc::new(Demand::new(district, hour, seed, 1.0))
     }
 }
 

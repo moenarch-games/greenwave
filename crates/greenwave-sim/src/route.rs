@@ -73,6 +73,34 @@ impl Chart {
         }
         None
     }
+
+    /// The cheapest ways from `from` to everywhere: the links in the order they are reached, and
+    /// the link before each.
+    #[must_use]
+    pub fn tree(&self, kind: Kind, from: LinkId, cost: &[f64]) -> (Vec<LinkId>, Vec<LinkId>) {
+        let onward = &self.onward[usize::from(kind.is_bicycle())];
+        let price = |link: LinkId| ((cost[link] + TURN) * 1000.0) as u64;
+        let mut best = vec![u64::MAX; onward.len()];
+        let mut before = vec![usize::MAX; onward.len()];
+        let mut order = Vec::new();
+        let mut open = BinaryHeap::from([Reverse((0, from))]);
+        best[from] = 0;
+        while let Some(Reverse((spent, link))) = open.pop() {
+            if spent > best[link] {
+                continue;
+            }
+            order.push(link);
+            for &next in &onward[link] {
+                let sum = spent + price(next);
+                if sum < best[next] {
+                    best[next] = sum;
+                    before[next] = link;
+                    open.push(Reverse((sum, next)));
+                }
+            }
+        }
+        (order, before)
+    }
 }
 
 /// Seconds `kind` needs for a link nobody else is on, at this limit.

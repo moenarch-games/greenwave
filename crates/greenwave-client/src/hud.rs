@@ -667,7 +667,7 @@ fn signs(ui: &mut Ui, game: &mut Game, area: &mut Area, junction: JunctionId, co
         ui.text(row, &text, 15.0, PAPER, Align::Left);
     }
     area.row(8.0);
-    let mut programme = Programme::plain(network, junction, Layout::Facing, 60);
+    let mut programme = district.programme(junction, Layout::Facing, 60);
     programme.offset = 0;
     let signals = Control::Signals(programme);
     let cost = euros(price(&district.controls[junction], &signals));

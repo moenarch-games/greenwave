@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::count::Counts;
 use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
 use crate::network::{Class, Control, JunctionId, LinkId, Network, Plain, Sign, Turn, Way};
@@ -32,6 +33,10 @@ pub struct District {
     pub network: Network,
     pub chart: Chart,
     pub controls: Vec<Control>,
+    /// What is expected to come on an average day.
+    pub counts: Counts,
+    /// Traffic against what the size of the roads suggests.
+    pub traffic: f64,
     pub hash: u64,
 }
 
@@ -40,12 +45,14 @@ impl District {
     pub fn new(plain: Plain) -> Self {
         let network = Network::new(plain);
         let hash = network.hash();
+        let chart = Chart::new(&network);
+        let counts = Counts::new(&network, &chart);
         let mut scatter = Scatter::new(hash, 1);
-        let controls = (0..network.junctions.len())
+        let controls: Vec<Control> = (0..network.junctions.len())
             .map(|junction| {
                 let first = scatter.word();
                 if network.plain.signals.contains(&junction) {
-                    let mut programme = first_programme(&network, junction);
+                    let mut programme = first_programme(&network, &counts, junction);
                     // Nobody has set these signals to each other.
                     programme.offset = (first % u64::from(programme.cycle().max(1))) as u32;
                     Control::Signals(programme)
@@ -54,12 +61,27 @@ impl District {
                 }
             })
             .collect();
+        let signals = controls
+            .iter()
+            .enumerate()
+            .filter_map(|(junction, control)| match control {
+                Control::Signals(programme) => Some((junction, programme.clone())),
+                _ => None,
+            });
         Self {
-            chart: Chart::new(&network),
+            traffic: counts.traffic(signals),
+            chart,
+            counts,
             controls,
             hash,
             network,
         }
+    }
+
+    /// A programme of this layout for an average day.
+    #[must_use]
+    pub fn programme(&self, junction: JunctionId, layout: Layout, cycle: u32) -> Programme {
+        Programme::plain(&self.network, &self.counts, junction, layout, cycle)
     }
 
     /// The limit a link was imported with, in whole kilometres an hour.
@@ -69,8 +91,8 @@ impl District {
     }
 }
 
-/// OpenStreetMap does not know programmes: this is a plain one by the size of the roads.
-fn first_programme(network: &Network, junction: JunctionId) -> Programme {
+/// OpenStreetMap does not know programmes: this is a plain one for an average day.
+fn first_programme(network: &Network, counts: &Counts, junction: JunctionId) -> Programme {
     let has_left = network.junctions[junction]
         .movements
         .iter()
@@ -80,7 +102,7 @@ fn first_programme(network: &Network, junction: JunctionId) -> Programme {
     } else {
         Layout::Facing
     };
-    let plain = |layout| Programme::plain(network, junction, layout, FIRST_CYCLE);
+    let plain = |layout| Programme::plain(network, counts, junction, layout, FIRST_CYCLE);
     let first = plain(wanted);
     if first.check(network, junction).is_ok() {
         first

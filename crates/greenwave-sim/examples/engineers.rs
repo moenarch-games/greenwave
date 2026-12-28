@@ -63,23 +63,19 @@ fn main() {
             .collect();
     }
     for place in places {
-        let (district, usual) = match Bundled::find(&place) {
-            Some(bundled) => (bundled.open(), bundled.volume),
+        let district = match Bundled::find(&place) {
+            Some(bundled) => bundled.open(),
             None => {
                 let bytes = std::fs::read(&place).expect("a district or a file");
-                (
-                    Arc::new(District::new(
-                        import::read(&place, &bytes).expect("a district"),
-                    )),
-                    1.0,
-                )
+                let plain = import::read(&place, &bytes).expect("a district");
+                Arc::new(District::new(plain))
             }
         };
         for hour in &hours {
             let seeds: Vec<u64> = (first..=last).collect();
             let demands: Vec<Arc<Demand>> = seeds
                 .iter()
-                .map(|seed| Arc::new(Demand::new(&district, *hour, *seed, usual * volume)))
+                .map(|seed| Arc::new(Demand::new(&district, *hour, *seed, volume)))
                 .collect();
             // Every engineer on every seed.
             let work = Mutex::new((0..ENGINEERS.len()).rev().collect::<Vec<_>>());
