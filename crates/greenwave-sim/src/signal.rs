@@ -81,8 +81,41 @@ impl Layout {
             }
         }
         phases.retain(|bits| *bits != 0);
+        // Whoever is in nobody's way goes along.
+        for phase in &mut phases {
+            for index in 0..place.movements.len() {
+                let is_free = (0..place.movements.len())
+                    .filter(|other| *phase & (1 << other) != 0)
+                    .all(|other| !meet(network, junction, index, other));
+                if is_free {
+                    *phase |= 1 << index;
+                }
+            }
+        }
+        // A phase in which nobody goes who does not go in another as well is not needed.
+        let mut index = 0;
+        while index < phases.len() {
+            let within = |other: usize| phases[index] & !phases[other] == 0;
+            if (0..phases.len()).any(|other| other != index && within(other)) {
+                phases.remove(index);
+            } else {
+                index += 1;
+            }
+        }
         phases
     }
+}
+
+/// Whether the paths of two movements from different roads meet anywhere.
+fn meet(network: &Network, junction: JunctionId, a: usize, b: usize) -> bool {
+    let movements = &network.junctions[junction].movements;
+    movements[a].from != movements[b].from
+        && movements[a].turns.iter().any(|turn| {
+            let conflicts = &network.turns[*turn].conflicts;
+            conflicts
+                .iter()
+                .any(|conflict| network.turns[conflict.with].movement == b)
+        })
 }
 
 /// The roads that lead to a junction, in pairs of those that face each other; the busiest first.
@@ -147,7 +180,7 @@ impl Programme {
         let phases = layout.phases(network, junction);
         // Even where nobody is counted somebody may come.
         let weights: Vec<f64> = counts
-            .phases(junction, &phases)
+            .needs(network, junction, &phases)
             .iter()
             .map(|most| most + 20.0)
             .collect();

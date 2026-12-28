@@ -27,9 +27,6 @@ pub const LIMITS: [u32; 9] = [20, 30, 40, 50, 60, 70, 80, 100, 120];
 /// The cycle signals run at before anybody has looked at them.
 const FIRST_CYCLE: u32 = 80;
 
-/// Cars an hour turning left on a lane from which on they are given a phase of their own.
-const LEFT_APART: f64 = 90.0;
-
 /// A district: the network as imported, and how it is run before the engineer comes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct District {
@@ -50,28 +47,33 @@ impl District {
         let hash = network.hash();
         let chart = Chart::new(&network);
         let counts = Counts::new(&network, &chart);
-        let controls = |traffic: f64| -> Vec<Control> {
-            let mut scatter = Scatter::new(hash, 1);
-            (0..network.junctions.len())
-                .map(|junction| {
-                    let first = scatter.word();
-                    if network.plain.signals.contains(&junction) {
-                        let mut programme = first_programme(&network, &counts, junction, traffic);
-                        // Nobody has set these signals to each other.
-                        programme.offset = (first % u64::from(programme.cycle().max(1))) as u32;
-                        Control::Signals(programme)
-                    } else {
-                        first_signs(&network, junction)
-                    }
-                })
-                .collect()
-        };
-        // How much traffic there is depends on the signals, and these on how much there is.
-        let controls = controls(counts.traffic(&controls(1.0)));
+        let choices: Vec<(JunctionId, Vec<Vec<u64>>)> = network
+            .plain
+            .signals
+            .iter()
+            .map(|junction| (*junction, layouts(&network, &counts, *junction)))
+            .filter(|(_, layouts)| !layouts.is_empty())
+            .collect();
+        let traffic = counts.traffic(&network, &choices, FIRST_CYCLE);
+        let counts = counts.scaled(traffic);
+        let mut scatter = Scatter::new(hash, 1);
+        let controls = (0..network.junctions.len())
+            .map(|junction| {
+                let first = scatter.word();
+                if network.plain.signals.contains(&junction) {
+                    let mut programme = first_programme(&network, &counts, junction);
+                    // Nobody has set these signals to each other.
+                    programme.offset = (first % u64::from(programme.cycle().max(1))) as u32;
+                    Control::Signals(programme)
+                } else {
+                    first_signs(&network, junction)
+                }
+            })
+            .collect();
         Self {
-            traffic: counts.traffic(&controls),
             chart,
             counts,
+            traffic,
             controls,
             hash,
             network,
@@ -91,32 +93,33 @@ impl District {
     }
 }
 
-/// OpenStreetMap does not know programmes: this is a plain one for an average day, when `traffic`
-/// times as many come as are counted.
-fn first_programme(
-    network: &Network,
-    counts: &Counts,
-    junction: JunctionId,
-    traffic: f64,
-) -> Programme {
-    // A few find their gap or go when the others stop; more need a phase of their own.
-    let has_left = network.junctions[junction]
-        .movements
-        .iter()
-        .zip(&counts.movements[junction])
-        .any(|(movement, count)| movement.left && count * traffic > LEFT_APART);
-    let wanted = if has_left {
-        Layout::LeftApart
-    } else {
-        Layout::Facing
-    };
+/// The phases of the layouts a junction's signals could have.
+fn layouts(network: &Network, counts: &Counts, junction: JunctionId) -> Vec<Vec<u64>> {
+    Layout::ALL
+        .into_iter()
+        .filter(|layout| {
+            let programme = Programme::plain(network, counts, junction, *layout, FIRST_CYCLE);
+            programme.check(network, junction).is_ok()
+        })
+        .map(|layout| layout.phases(network, junction))
+        .collect()
+}
+
+/// OpenStreetMap does not know programmes: this is the one with which the junction is least busy
+/// on the average day that was counted.
+fn first_programme(network: &Network, counts: &Counts, junction: JunctionId) -> Programme {
     let plain = |layout| Programme::plain(network, counts, junction, layout, FIRST_CYCLE);
-    let first = plain(wanted);
-    if first.check(network, junction).is_ok() {
-        first
-    } else {
-        plain(Layout::OneByOne)
-    }
+    Layout::ALL
+        .into_iter()
+        .filter(|layout| plain(*layout).check(network, junction).is_ok())
+        .min_by(|a, b| {
+            let load = |layout: &Layout| {
+                let phases = layout.phases(network, junction);
+                counts.load(network, junction, &phases, FIRST_CYCLE)
+            };
+            load(a).total_cmp(&load(b))
+        })
+        .map_or_else(|| plain(Layout::OneByOne), plain)
 }
 
 fn first_signs(network: &Network, junction: JunctionId) -> Control {

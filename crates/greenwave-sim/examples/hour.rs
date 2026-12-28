@@ -8,6 +8,7 @@ use greenwave_sim::import;
 use greenwave_sim::network::Control;
 use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::Bundled;
+use greenwave_sim::signal::Programme;
 use greenwave_sim::vehicle::{Kind, Place, TICKS_PER_SECOND};
 use greenwave_sim::world::{Hold, World};
 
@@ -103,13 +104,18 @@ fn main() {
         .get(3)
         .map_or(1.0, |text| text.parse().expect("a volume"));
     println!("traffic {:.2}", district.traffic);
+    let load = |junction, programme: &Programme| {
+        let phases: Vec<u64> = programme.phases.iter().map(|phase| phase.green).collect();
+        let counts = &district.counts;
+        counts.load(&district.network, junction, &phases, programme.cycle())
+    };
     for (junction, control) in district.controls.iter().enumerate() {
         if let Control::Signals(programme) = control {
             let greens: Vec<u32> = programme.phases.iter().map(|phase| phase.seconds).collect();
             println!(
                 "signals {junction} {}: load {:.2}, greens {greens:?}",
                 district.network.name(junction),
-                district.counts.load(junction, programme) * district.traffic
+                load(junction, programme)
             );
         }
     }
