@@ -3,12 +3,21 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use greenwave_sim::demand::{Demand, Hour};
+use greenwave_sim::demand::{Demand, END, Hour};
 use greenwave_sim::import;
 use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::Bundled;
-use greenwave_sim::vehicle::{Kind, Place};
+use greenwave_sim::vehicle::{Kind, Place, TICKS_PER_SECOND};
 use greenwave_sim::world::{Hold, World};
+
+/// The hindmost of a link.
+fn last_on(world: &World, link: usize) -> Option<usize> {
+    let on_it = |one: &&greenwave_sim::vehicle::Vehicle| matches!(one.place, Place::Link(id, _) if id == link);
+    let on_it = world.vehicles.iter().flatten().filter(on_it);
+    on_it
+        .min_by(|a, b| a.at.total_cmp(&b.at))
+        .map(|one| one.trip)
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -42,8 +51,22 @@ fn main() {
     );
     let begun = std::time::Instant::now();
     let mut world = World::new(Arc::clone(&district), demand, Plan::default());
+    // Why those who stand for long stood in the last minutes.
+    let mut reasons: BTreeMap<usize, BTreeMap<String, u32>> = BTreeMap::new();
     while !world.is_over() {
         world.tick();
+        if world.tick + 300 > END * TICKS_PER_SECOND {
+            for me in world.vehicles.iter().flatten().filter(|me| me.stood > 60) {
+                let why = match (world.why(me.trip), world.before(me.trip)) {
+                    (Some(Hold::Behind), Some(other)) => format!("behind {other}"),
+                    (Some(why), _) => format!("{why:?}"),
+                    (None, Some(other)) => format!("free, behind {other}"),
+                    (None, None) => "free".into(),
+                };
+                let of = reasons.entry(me.trip).or_default();
+                *of.entry(why).or_default() += 1;
+            }
+        }
         if world.tick.is_multiple_of(600) {
             let report = world.report();
             let on_road = world.vehicles.iter().flatten();
@@ -105,6 +128,7 @@ fn main() {
         loop {
             let next = match world.why(at) {
                 Some(Hold::Crossing(other)) => Some(other),
+                Some(Hold::Room(link)) => last_on(&world, link),
                 _ => world.before(at),
             };
             match next {
@@ -169,8 +193,15 @@ fn main() {
                 me.lanes,
                 me.granted.len()
             );
+            if let Some(of) = reasons.get(&at) {
+                let mut of: Vec<_> = of.iter().collect();
+                of.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
+                of.truncate(6);
+                println!("      lately {of:?}");
+            }
             let next = match why {
                 Some(Hold::Crossing(other)) => Some(other),
+                Some(Hold::Room(link)) => last_on(&world, link),
                 _ => before,
             };
             match next {

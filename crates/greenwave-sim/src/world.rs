@@ -31,7 +31,7 @@ const STANDS: f64 = 0.5;
 /// Ticks after which whoever stands at the front and may not go is no longer waited for.
 const PATIENCE: u32 = 4;
 /// Ticks somebody waits at the end of the wrong lane before he takes the way it leads.
-const RESIGNS: u32 = 40;
+const RESIGNS: u32 = 10;
 /// Ticks somebody waits for room behind the junction before he looks for another way.
 const TURNS_OFF: u32 = 90;
 /// Ticks after which whoever stands gives back the way he was given and could not take.
@@ -1039,6 +1039,7 @@ impl World {
                         (false, true) if gap < 0.0 => {
                             // Level with it: it goes first.
                             most = most.min(other.speed * 0.7);
+                            before.set(Some(other.trip));
                         }
                         _ => follow(&mut most, gap, other),
                     }
