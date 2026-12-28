@@ -10,7 +10,7 @@
       { "name": "Harbour Road", "class": "Primary", "limit": 50, "lanes": [2, 2], "along": [1, 0, 2] },
       { "name": "Granary Street", "class": "Secondary", "limit": 50, "lanes": [2, 2], "along": [3, 0, 4] }
     ],
-    "signals": [{ "at": 0, "layout": "LeftApart", "greens": [25, 10, 25, 10] }],
+    "signals": [{ "at": 0, "layout": "OneByOne", "greens": [20, 20, 20, 20] }],
     "streams": [
       { "from": 1, "to": 2, "cars": 80, "lorries": 12 },
       { "from": 2, "to": 1, "cars": 80, "lorries": 12 },

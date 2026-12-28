@@ -12,8 +12,8 @@
       { "name": "Hospital Road", "class": "Secondary", "limit": 50, "lanes": [1, 1], "along": [6, 1, 7] }
     ],
     "signals": [
-      { "at": 0, "layout": "Facing", "greens": [25, 25] },
-      { "at": 1, "layout": "Facing", "greens": [25, 25], "offset": 20 }
+      { "at": 0, "layout": "Facing", "greens": [18, 32] },
+      { "at": 1, "layout": "Facing", "greens": [18, 32], "offset": 20 }
     ],
     "streams": [
       { "from": 2, "to": 3, "cars": 380 },

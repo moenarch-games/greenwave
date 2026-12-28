@@ -1,10 +1,11 @@
-//! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON…]`. Each lesson
+//! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…]`. Each lesson
 //! is to be passed by those who do what it teaches and failed by those who do not.
 use std::sync::Arc;
 
 use greenwave_sim::engineer::Engineer;
-use greenwave_sim::lesson::LESSONS;
+use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::Report;
+use greenwave_sim::network::Control;
 use greenwave_sim::plan::Plan;
 use greenwave_sim::scenario::Standing;
 use greenwave_sim::signal::Runs;
@@ -29,10 +30,15 @@ fn main() {
     let mut number = || args.next().and_then(|text| text.parse::<u64>().ok());
     let (first, last) = (number().expect("FIRST"), number().expect("LAST"));
     let only: Vec<String> = args.collect();
-    for lesson in &LESSONS {
-        if !only.is_empty() && !only.iter().any(|id| id == lesson.id) {
-            continue;
+    let mut lessons = LESSONS.to_vec();
+    if !only.is_empty() {
+        lessons.retain(|lesson| only.iter().any(|id| id == lesson.id));
+        for path in only.iter().filter(|path| path.ends_with(".json")) {
+            let text = std::fs::read_to_string(path).expect("a file");
+            lessons.push(Lesson::draft(path.clone().leak(), text.leak()));
         }
+    }
+    for lesson in &lessons {
         let (district, goal) = (lesson.open(), lesson.goal());
         println!(
             "\n## {}: {}, {:.0} % for € {}\n",
@@ -44,6 +50,7 @@ fn main() {
         println!("| Engineer | cost | lost each | cars | saved | passed |");
         println!("| --- | --- | --- | --- | --- | --- |");
         let mut found: Vec<Report> = Vec::new();
+        let mut made = Vec::new();
         for engineer in ENGINEERS {
             let plan = engineer.plan(&district, &lesson.demand(&district, first), &goal);
             let cost = plan.cost(&district);
@@ -69,6 +76,17 @@ fn main() {
                 cars / games,
                 saved / games * 100.0
             );
+            for (junction, control) in &plan.controls {
+                if let Control::Signals(programme) = control {
+                    let greens: Vec<u32> = programme.phases.iter().map(|one| one.seconds).collect();
+                    let from = programme.offset;
+                    made.push(format!(
+                        "{}: {junction} {greens:?} from {from}",
+                        engineer.name()
+                    ));
+                }
+            }
         }
+        println!("\n{}", made.join("\n"));
     }
 }

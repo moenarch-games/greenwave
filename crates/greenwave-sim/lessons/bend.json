@@ -12,8 +12,8 @@
     ],
     "signals": [{ "at": 0, "layout": "Facing", "greens": [20, 20] }],
     "streams": [
-      { "from": 1, "to": 3, "cars": 440, "lorries": 50 },
-      { "from": 2, "to": 3, "cars": 440, "lorries": 50 },
+      { "from": 1, "to": 3, "cars": 500, "lorries": 50 },
+      { "from": 2, "to": 3, "cars": 500, "lorries": 50 },
       { "from": 3, "to": 2, "cars": 200 }
     ]
   }

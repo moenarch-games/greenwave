@@ -11,10 +11,10 @@
       { "name": "Ladder Lane", "class": "Secondary", "limit": 50, "lanes": [1, 1], "along": [3, 0, 4] }
     ],
     "streams": [
-      { "from": 1, "to": 2, "cars": 460, "lorries": 40 },
-      { "from": 2, "to": 1, "cars": 420, "lorries": 40 },
-      { "from": 3, "to": 4, "cars": 70 },
-      { "from": 4, "to": 3, "cars": 70 }
+      { "from": 1, "to": 2, "cars": 620, "lorries": 40 },
+      { "from": 2, "to": 1, "cars": 580, "lorries": 40 },
+      { "from": 3, "to": 4, "cars": 150 },
+      { "from": 4, "to": 3, "cars": 150 }
     ]
   }
 }

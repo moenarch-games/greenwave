@@ -47,6 +47,12 @@ pub struct Book {
 }
 
 impl Lesson {
+    /// A lesson that is not in the game yet, to try it out.
+    #[must_use]
+    pub const fn draft(id: &'static str, file: &'static str) -> Self {
+        lesson(id, file)
+    }
+
     #[must_use]
     pub fn find(id: &str) -> Option<&'static Self> {
         LESSONS.iter().find(|lesson| lesson.id == id)
