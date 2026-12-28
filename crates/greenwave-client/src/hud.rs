@@ -843,9 +843,9 @@ fn causes(ui: &mut Ui) {
         (Bound::Turn, "turning"),
         (Bound::Gaining, "getting going"),
         (Bound::Behind, "the queue"),
-        (Bound::Line, "the line"),
+        (Bound::Line, "a red light"),
     ];
-    let area = Area::new(ui.size.x / 2.0 - 270.0, ui.size.y - 40.0, 540.0, 30.0);
+    let area = Area::new(LEFT + 24.0, 66.0, 540.0, 30.0);
     ui.panel(area);
     let mut row = area.inset(6.0);
     for (cause, name) in all {
