@@ -3,10 +3,10 @@
 //   node scripts/check-web.mjs PLAYWRIGHT_DIRECTORY OUTPUT_DIRECTORY [URL]
 //
 // With target/shots/clicks.json, which the client's --screenshot writes, it plays the first lesson
-// to its end, starts a district, gives a junction's first phase more green, and compares the figures the page shows with those
-// the native client came to: the hour is the same everywhere. Then it takes the change back, lets the
-// same signals answer to who comes, takes that back too, goes to the menu, and opens a file of its
-// own.
+// to its end, starts a district, gives a junction's first phase more green, and compares the figures
+// the page shows with those the native client came to: the hour is the same everywhere. Then it takes
+// the change back, lets the same signals answer to who comes, takes that back too, goes to the menu,
+// and opens a file of its own.
 //
 // Fails if the page reports an error, never draws, or comes to other figures. Chromium has no
 // WebGPU here, so this looks at the WebGL 2 page, drawn on the CPU.

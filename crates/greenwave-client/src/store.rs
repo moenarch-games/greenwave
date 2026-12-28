@@ -79,6 +79,8 @@ pub struct Options {
     registry: SettingsRegistry,
     state: SettingsState,
     preserved: PreservedEntries,
+    /// Whether changes are written down.
+    is_kept: bool,
 }
 
 fn id(key: &str) -> SettingId {
@@ -88,17 +90,17 @@ fn id(key: &str) -> SettingId {
 impl Options {
     #[must_use]
     pub fn load() -> Self {
-        Self::from_json(place::read(OPTIONS).as_deref())
+        Self::from_json(place::read(OPTIONS).as_deref(), true)
     }
 
-    /// The options as they come.
+    /// The options as they come, for pictures: what changes is not kept.
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
     pub fn fresh() -> Self {
-        Self::from_json(None)
+        Self::from_json(None, false)
     }
 
-    fn from_json(saved: Option<&str>) -> Self {
+    fn from_json(saved: Option<&str>, is_kept: bool) -> Self {
         let mut registry = SettingsRegistry::new();
         let definitions = [
             (
@@ -145,6 +147,7 @@ impl Options {
             registry,
             state,
             preserved,
+            is_kept,
         }
     }
 
@@ -161,6 +164,9 @@ impl Options {
     fn set(&mut self, key: &str, value: SettingValue) {
         if let Err(error) = self.state.set(&self.registry, &id(key), value) {
             crate::log(&format!("{key}: {error}"));
+            return;
+        }
+        if !self.is_kept {
             return;
         }
         let user = SettingScope::User;
