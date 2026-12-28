@@ -485,7 +485,6 @@ fn clusters(web: &Web, signals: &BTreeSet<usize>) -> Vec<usize> {
         .filter(|edge| edge.road.ring)
         .flat_map(|edge| [edge.a, edge.b])
         .collect();
-    let alone: Vec<usize> = (0..web.at.len()).collect();
     let mut order: Vec<(f64, usize)> = web
         .edges
         .iter()
@@ -493,11 +492,26 @@ fn clusters(web: &Web, signals: &BTreeSet<usize>) -> Vec<usize> {
         .map(|(id, edge)| (length(&edge.path), id))
         .collect();
     order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    for (long, id) in order {
-        let edge = &web.edges[id];
-        if on_ring.contains(&edge.a) || on_ring.contains(&edge.b) {
-            continue;
+    let mut unite = |parent: &mut Vec<usize>, edge: &Edge| {
+        let (a, b) = (root(parent, edge.a), root(parent, edge.b));
+        let (low, high) = (bounds[a].0.min(bounds[b].0), bounds[a].1.max(bounds[b].1));
+        if a == b || low.distance(high) > WIDEST {
+            return false;
         }
+        let (a, b) = (a.min(b), a.max(b));
+        parent[b] = a;
+        bounds[a] = (low, high);
+        true
+    };
+    let near: Vec<(f64, usize)> = order
+        .into_iter()
+        .filter(|(_, id)| {
+            let edge = &web.edges[*id];
+            !on_ring.contains(&edge.a) && !on_ring.contains(&edge.b)
+        })
+        .collect();
+    for (long, id) in &near {
+        let edge = &web.edges[*id];
         let forks = web.is_fork(edge.a) && web.is_fork(edge.b);
         let reach = if edge.road.class <= Class::Trunk {
             6.0
@@ -507,25 +521,49 @@ fn clusters(web: &Web, signals: &BTreeSet<usize>) -> Vec<usize> {
         } else if signals.contains(&edge.a) || signals.contains(&edge.b) {
             NEAR_SIGNALS
         } else {
-            // Between two junctions a car has to fit, or it stands in both.
-            let own = |node| trim(web, &alone, id, node);
-            NEAR.max(own(edge.a) + own(edge.b) + ROOM)
+            NEAR
         };
-        if long > reach {
-            continue;
+        if *long <= reach {
+            unite(&mut parent, edge);
         }
-        let (a, b) = (root(&mut parent, edge.a), root(&mut parent, edge.b));
-        let (low, high) = (bounds[a].0.min(bounds[b].0), bounds[a].1.max(bounds[b].1));
-        if a == b || low.distance(high) > WIDEST {
-            continue;
-        }
-        let (a, b) = (a.min(b), a.max(b));
-        parent[b] = a;
-        bounds[a] = (low, high);
     }
-    (0..web.at.len())
-        .map(|node| root(&mut parent, node))
-        .collect()
+    // Between two junctions a car has to fit, or it stands in both. The larger a junction gets,
+    // the further off its roads begin.
+    loop {
+        let cluster: Vec<usize> = (0..web.at.len())
+            .map(|node| root(&mut parent, node))
+            .collect();
+        let large = large(&cluster);
+        let mut has_grown = false;
+        for (long, id) in &near {
+            let edge = &web.edges[*id];
+            if cluster[edge.a] == cluster[edge.b] || edge.road.class <= Class::Trunk {
+                continue;
+            }
+            let is_junction = |node: usize| web.is_fork(node) || large[node];
+            let room = if is_junction(edge.a) && is_junction(edge.b) {
+                ROOM
+            } else {
+                6.0
+            };
+            let own = |node| trim(web, &large, *id, node);
+            if long - own(edge.a) - own(edge.b) < room {
+                has_grown |= unite(&mut parent, edge);
+            }
+        }
+        if !has_grown {
+            return cluster;
+        }
+    }
+}
+
+/// Whether each node's junction has other nodes too.
+fn large(cluster: &[usize]) -> Vec<bool> {
+    let mut nodes = vec![0_usize; cluster.len()];
+    for one in cluster {
+        nodes[*one] += 1;
+    }
+    cluster.iter().map(|one| nodes[*one] > 1).collect()
 }
 
 /// Turn restrictions: at a node, coming by a way, which ways are forbidden or the only ones.
@@ -585,6 +623,7 @@ fn assemble(
     signals: &BTreeSet<usize>,
 ) -> Plain {
     let rules = Rules::new(elements);
+    let large = large(cluster);
     let is_inside =
         |edge: &Edge| cluster[edge.a] == cluster[edge.b] && length(&edge.path) < 2.0 * NEAR_SIGNALS;
     let course = |half: Half| -> Option<&Course> {
@@ -647,7 +686,7 @@ fn assemble(
         let to = number(edge.b, &mut plain, &mut members);
         members[from].push(edge.a);
         members[to].push(edge.b);
-        let ends = [edge.a, edge.b].map(|node| trim(web, cluster, id, node));
+        let ends = [edge.a, edge.b].map(|node| trim(web, &large, id, node));
         let long = length(&edge.path);
         let most = (long * 0.35).max(0.0);
         let mut path = cut(&edge.path, ends[0].min(most), long - ends[1].min(most));
@@ -773,7 +812,7 @@ fn assemble(
 }
 
 /// How far before `node` a link ends, so that it leaves the junction free.
-fn trim(web: &Web, cluster: &[usize], edge: usize, node: usize) -> f64 {
+fn trim(web: &Web, large: &[bool], edge: usize, node: usize) -> f64 {
     let own = heading(&web.edges[edge].path, web.edges[edge].b == node);
     let mut widest: f64 = 0.0;
     let mut others = 0;
@@ -792,10 +831,9 @@ fn trim(web: &Web, cluster: &[usize], edge: usize, node: usize) -> f64 {
         let wide = lanes(&other.road.there) + lanes(&other.road.back);
         widest = widest.max(across * wide / 2.0);
     }
-    let is_large = (0..cluster.len()).any(|other| other != node && cluster[other] == cluster[node]);
     if others == 0 {
         0.0
-    } else if others == 1 && !is_large {
+    } else if others == 1 && !large[node] {
         1.0
     } else {
         widest + 3.0

@@ -749,7 +749,7 @@ impl Game {
                 "data-clock",
                 self.session
                     .as_ref()
-                    .map_or(0, |session| session.world.tick / 200)
+                    .map_or(0, |session| session.world.tick)
                     .to_string(),
             ),
         ]

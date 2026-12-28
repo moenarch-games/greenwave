@@ -104,7 +104,7 @@ try {
   // Meanwhile the hour on the map went on.
   const clock = Number(await told("clock"));
   await frames(20);
-  if (!(Number(await told("clock")) >= clock) || clock === 0) problems.push("the hour does not go on");
+  if (!(Number(await told("clock")) > clock)) problems.push("the hour does not go on");
   await click(places.found);
   await judged();
   await same("lost by each once it is as found again", "now", places.imported);

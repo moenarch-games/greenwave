@@ -44,6 +44,18 @@ fn main() {
         sum(|link| link.homes),
         sum(|link| link.jobs)
     );
+    let mut short: Vec<usize> = (0..plain.links.len())
+        .filter(|id| plain.links[*id].length < 12.0)
+        .collect();
+    short.sort_by(|a, b| plain.links[*a].length.total_cmp(&plain.links[*b].length));
+    for id in &short {
+        let link = &plain.links[*id];
+        let at = network.junctions[link.to].at;
+        println!(
+            "short link {id} {:?} {}: {:.1} m, {} to {} ({:.0} {:.0}), ring {}",
+            link.class, link.name, link.length, link.from, link.to, at.x, at.y, link.ring
+        );
+    }
     for gate in &plain.gates {
         let link = gate.into.or(gate.out).unwrap();
         let link = &plain.links[link];

@@ -10,7 +10,7 @@ use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
 use greenwave_sim::plan::{main_road, price};
 use greenwave_sim::scenario::GOAL;
 use greenwave_sim::signal::{Layout, Light, Programme};
-use greenwave_sim::vehicle::Kind;
+use greenwave_sim::vehicle::{Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave;
 
 use crate::controls::Controls;
@@ -82,7 +82,7 @@ fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
     ui.panel(bar);
     bar = bar.inset(8.0);
     bar.column(6.0);
-    let clock = world.clock();
+    let clock = world.clock() / TICKS_PER_SECOND;
     let clock = format!("{:02}:{:02}", clock / 3600, clock / 60 % 60);
     ui.text(bar.column(62.0), &clock, 22.0, PAPER, Align::Left);
     let name = &world.district.network.plain.name;
@@ -234,7 +234,14 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
 
     // Each column is the same hour with the same people.
     let columns = ["as found", "before", "now"];
-    heading(ui, &mut area, "The whole hour, each loses", columns);
+    ui.text(
+        area.row(LINE),
+        "What each loses in the whole hour",
+        15.0,
+        BRASS,
+        Align::Left,
+    );
+    heading(ui, &mut area, "", columns);
     let judged = [&game.imported, &game.before, &game.now];
     type Figure = fn(&Report) -> Fared;
     let rows: [(&str, Figure); 4] = [
