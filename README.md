@@ -29,7 +29,7 @@ colour the road behind them yellow, orange and red.
    what is between the two.
 6. **Click a road** for its limit, how fast it is driven and why not faster, and a junction without signals for its right of way: right before
    left, give way, stop, and which road goes first.
-7. **Meet the goal**: 10 % less lost than as found, for no more than €40,000, with as many arriving,
+7. **Meet the goal**: a quarter less lost than as found, for no more than €40,000, with as many arriving,
    and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
