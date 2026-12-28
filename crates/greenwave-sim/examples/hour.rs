@@ -1,5 +1,6 @@
 //! Tells how one hour goes as imported, minute by minute, and where people stand:
 //! `hour DISTRICT|FILE.osm [morning|midday|evening] [SEED] [VOLUME]`.
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use greenwave_sim::demand::{Demand, Hour};
@@ -7,7 +8,7 @@ use greenwave_sim::import;
 use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::Bundled;
 use greenwave_sim::vehicle::{Kind, Place};
-use greenwave_sim::world::World;
+use greenwave_sim::world::{Hold, World};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -91,49 +92,90 @@ fn main() {
             network.plain.signals.contains(&road.to)
         );
     }
-    // Who stands first in his lane at the end, for how long, and why.
-    let mut first: Vec<_> = world
-        .on_lane
+    // Whom everybody who stands waits for in the end, and why that one does not go.
+    let mut roots: BTreeMap<usize, (usize, u32)> = BTreeMap::new();
+    for me in world
+        .vehicles
         .iter()
-        .filter_map(|list| world.vehicles[*list.first()?].as_ref())
+        .flatten()
         .filter(|one| one.stood > 120)
-        .collect();
-    first.sort_by_key(|one| std::cmp::Reverse(one.stood));
-    for me in first.into_iter().take(25) {
-        let Place::Link(id, lane) = me.place else {
-            continue;
-        };
-        let link = network.link(id);
-        let place = network.junctions[link.to].at;
-        let next = me.route.get(me.leg + 1);
-        println!(
-            "trip {} {:?} on {id} lane {lane} at {:.0}/{:.0} m before {} ({:.0} {:.0}), stood {} s, wants {next:?} by lanes {:b}: {:?}",
-            me.trip,
-            me.kind,
-            me.at,
-            link.length,
-            link.to,
-            place.x,
-            place.y,
-            me.stood / 2,
-            me.lanes,
-            world.why(me.trip)
-        );
+    {
+        let mut at = me.trip;
+        let mut seen = vec![at];
+        loop {
+            let next = match world.why(at) {
+                Some(Hold::Crossing(other)) => Some(other),
+                _ => world.before(at),
+            };
+            match next {
+                Some(next) if !seen.contains(&next) => {
+                    seen.push(next);
+                    at = next;
+                }
+                // A ring is named by its least.
+                Some(next) => {
+                    let begins = seen.iter().position(|one| *one == next).unwrap_or(0);
+                    at = seen[begins..].iter().copied().min().unwrap_or(at);
+                    break;
+                }
+                None => break,
+            }
+        }
+        let entry = roots.entry(at).or_default();
+        entry.0 += 1;
+        entry.1 = entry.1.max(me.stood);
     }
-    for list in &world.on_turn {
-        for me in list
-            .iter()
-            .filter_map(|trip| world.vehicles[*trip].as_ref())
-        {
-            if me.stood > 120 {
-                println!(
-                    "trip {} {:?} on {:?} at {:.0}, stood {} s",
-                    me.trip,
-                    me.kind,
-                    me.place,
-                    me.at,
-                    me.stood / 2
-                );
+    let mut roots: Vec<_> = roots.into_iter().collect();
+    roots.sort_by_key(|(_, (count, _))| std::cmp::Reverse(*count));
+    for (root, (count, longest)) in roots.into_iter().take(6) {
+        println!(
+            "{count} stand because of trip {root}, the longest {} s:",
+            longest / 2
+        );
+        let mut at = root;
+        for _ in 0..12 {
+            let Some(me) = world.vehicles[at].as_ref() else {
+                break;
+            };
+            let why = world.why(at);
+            let before = world.before(at);
+            let place = match me.place {
+                Place::Link(id, lane) => {
+                    let link = network.link(id);
+                    let on = network.junctions[link.to].at;
+                    format!(
+                        "link {id} lane {lane}, {:.0} of {:.0} m, to {} ({:.0} {:.0})",
+                        me.at, link.length, link.to, on.x, on.y
+                    )
+                }
+                Place::Turn(id) => {
+                    let turn = &network.turns[id];
+                    format!(
+                        "turn {id} from {}/{} to {}/{} at {}, {:.0} of {:.0} m",
+                        turn.from,
+                        turn.from_lane,
+                        turn.to,
+                        turn.to_lane,
+                        turn.junction,
+                        me.at,
+                        turn.length
+                    )
+                }
+            };
+            println!(
+                "  trip {at} {:?} on {place}, stood {} s, lanes {:b}, {} granted: {why:?}, behind {before:?}",
+                me.kind,
+                me.stood / 2,
+                me.lanes,
+                me.granted.len()
+            );
+            let next = match why {
+                Some(Hold::Crossing(other)) => Some(other),
+                _ => before,
+            };
+            match next {
+                Some(next) if next != root => at = next,
+                _ => break,
             }
         }
     }

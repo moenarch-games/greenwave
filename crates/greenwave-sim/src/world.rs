@@ -6,6 +6,7 @@
 //! and goes over a junction only when the light, those with the right of way and the room behind
 //! the junction let it. A queue that has filled a road therefore holds up the junction before it.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
@@ -926,16 +927,17 @@ impl World {
 
     fn drive(&mut self) {
         let mut speeds: Vec<(usize, f64, bool)> = Vec::new();
+        let before = Cell::new(None);
         for lane in 0..self.on_lane.len() {
             for place in 0..self.on_lane[lane].len() {
                 let trip = self.on_lane[lane][place];
-                let (speed, passing) = self.speed(trip, Some((lane, place)));
+                let (speed, passing) = self.speed(trip, Some((lane, place)), &before);
                 speeds.push((trip, speed, passing));
             }
         }
         for turn in 0..self.on_turn.len() {
             for trip in &self.on_turn[turn] {
-                let (speed, passing) = self.speed(*trip, None);
+                let (speed, passing) = self.speed(*trip, None, &before);
                 speeds.push((*trip, speed, passing));
             }
         }
@@ -965,8 +967,30 @@ impl World {
         }
     }
 
-    /// How fast somebody goes next, and whether he overtakes a bicycle.
-    fn speed(&self, trip: usize, place: Option<(usize, usize)>) -> (f64, bool) {
+    /// The vehicle somebody keeps behind, if any is near enough.
+    #[must_use]
+    pub fn before(&self, trip: usize) -> Option<usize> {
+        let place = match self.vehicles[trip].as_ref()?.place {
+            Place::Link(link, lane) => {
+                let list = self.district.network.lane(link, lane);
+                let place = self.on_lane[list].iter().position(|other| *other == trip)?;
+                Some((list, place))
+            }
+            Place::Turn(_) => None,
+        };
+        let before = Cell::new(None);
+        self.speed(trip, place, &before);
+        before.get()
+    }
+
+    /// How fast somebody goes next, and whether he overtakes a bicycle. `before` is told whom he
+    /// keeps behind.
+    fn speed(
+        &self,
+        trip: usize,
+        place: Option<(usize, usize)>,
+        before: &Cell<Option<usize>>,
+    ) -> (f64, bool) {
         let network = &self.district.network;
         let me = self.vehicle(trip);
         let kind = me.kind;
@@ -975,8 +999,12 @@ impl World {
         // As far as anything ahead matters.
         let sight = me.speed * me.speed / (2.0 * kind.brake()) + 2.5 * me.speed + 12.0;
         let allowed = |link: LinkId| (self.limits[link].min(kind.fastest())) * me.haste;
-        let follow = |most: &mut f64, gap: f64, speed: f64| {
-            *most = most.min(safe(kind, gap - kind.gap(), speed));
+        let follow = |most: &mut f64, gap: f64, other: &Vehicle| {
+            let speed = safe(kind, gap - kind.gap(), other.speed);
+            if speed < *most {
+                *most = speed;
+                before.set(Some(other.trip));
+            }
         };
         let mut leg = me.leg;
         let mut ahead;
@@ -1011,7 +1039,7 @@ impl World {
                             // Level with it: it goes first.
                             most = most.min(other.speed * 0.7);
                         }
-                        _ => follow(&mut most, gap, other.speed),
+                        _ => follow(&mut most, gap, other),
                     }
                     found = true;
                     break;
@@ -1059,7 +1087,7 @@ impl World {
         id: TurnId,
         me: &Vehicle,
         ahead: f64,
-        follow: &impl Fn(&mut f64, f64, f64),
+        follow: &impl Fn(&mut f64, f64, &Vehicle),
         most: &mut f64,
     ) -> bool {
         let network = &self.district.network;
@@ -1071,7 +1099,7 @@ impl World {
                 continue;
             }
             let other = self.vehicle(*other);
-            follow(most, ahead + other.rear(), other.speed);
+            follow(most, ahead + other.rear(), other);
             found = true;
             break;
         }
@@ -1088,7 +1116,7 @@ impl World {
                         && !beside
                         && other.at + ahead > 0.0
                     {
-                        follow(most, ahead + other.rear().max(0.0), other.speed);
+                        follow(most, ahead + other.rear().max(0.0), other);
                     }
                 }
             }
@@ -1102,7 +1130,7 @@ impl World {
                 let mine = ahead + turn.length;
                 let is_before = theirs < mine || (theirs <= mine && other.trip < me.trip);
                 if other.at > conflict.there && is_before {
-                    follow(most, mine - theirs - other.kind.length(), other.speed);
+                    follow(most, mine - theirs - other.kind.length(), other);
                 }
             }
         }
@@ -1116,7 +1144,7 @@ impl World {
         lane: usize,
         me: &Vehicle,
         ahead: f64,
-        follow: &impl Fn(&mut f64, f64, f64),
+        follow: &impl Fn(&mut f64, f64, &Vehicle),
         most: &mut f64,
     ) -> bool {
         let list = &self.on_lane[self.district.network.lane(link, lane)];
@@ -1125,7 +1153,7 @@ impl World {
             if me.kind.is_bicycle() && !other.kind.is_bicycle() && other.speed < 4.0 {
                 continue;
             }
-            follow(most, ahead + other.rear(), other.speed);
+            follow(most, ahead + other.rear(), other);
             return true;
         }
         false
