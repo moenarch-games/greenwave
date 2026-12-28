@@ -13,8 +13,8 @@ use crate::vehicle::Kind;
 
 /// Cars an hour that one lane lets over a junction while it has green.
 const DISCHARGE: f64 = 1_700.0;
-/// The part of that the busiest signals are used to on the average day.
-const USED: f64 = 0.85;
+/// The part of that the busiest signals get on the average day; at the peak it is half as much again.
+const USED: f64 = 0.6;
 /// Traffic against what the size of the roads suggests, at the least and at the most.
 const TRAFFIC: std::ops::RangeInclusive<f64> = 0.2..=1.6;
 /// Whence trips are followed at the most; of more, every second or third stands for its neighbours.
