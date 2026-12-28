@@ -244,20 +244,27 @@ fn alone_on_the_road_nobody_loses_much() {
     assert!((0.0..60.0).contains(&report.lost()), "{}", report.lost());
 }
 
-/// A road of 800 metres with a bend of `radius` metres by a right angle in the middle.
-fn bent(radius: f64) -> String {
+/// A road with a bend of `radius` metres by a right angle, or as long and straight without one.
+fn bent(radius: Option<f64>) -> String {
     let (mut nodes, mut refs) = (String::new(), String::new());
-    let mut places = vec![(-400.0, 0.0)];
+    let mut places = vec![(-200.0, 0.0)];
+    let around = radius.unwrap_or(20.0);
     for step in 0..=9 {
         let angle = f64::from(step) * 10.0_f64.to_radians();
-        places.push((
-            libm::sin(angle) * radius,
-            radius - libm::cos(angle) * radius,
-        ));
+        places.push(match radius {
+            Some(_) => (
+                libm::sin(angle) * around,
+                around - libm::cos(angle) * around,
+            ),
+            None => (angle * around, 0.0),
+        });
     }
-    places.push((radius, 400.0 + radius));
+    places.push(match radius {
+        Some(_) => (around, 100.0 + around),
+        None => (100.0 + around * std::f64::consts::FRAC_PI_2, 0.0),
+    });
     // A lane on the way, or it would be no network of roads.
-    places.extend([(-300.0, 0.0), (-300.0, -150.0)]);
+    places.extend([(-120.0, 0.0), (-120.0, -150.0)]);
     for (id, (x, y)) in (1..).zip(places) {
         let (lon, lat) = (x / STEP / 1000.0, y / STEP / 1000.0);
         write!(nodes, r#"<node id="{id}" lon="{lon:.7}" lat="{lat:.7}"/>"#).unwrap();
@@ -276,7 +283,7 @@ fn bent(radius: f64) -> String {
 #[test]
 fn a_bend_slows_whoever_drives_and_lorries_most() {
     // Seconds one of each kind takes, alone, and the slowest it gets on the way.
-    let drive = |radius: f64, kind: Kind| -> (f64, f64) {
+    let drive = |radius: Option<f64>, kind: Kind| -> (f64, f64) {
         let district = own(&bent(radius));
         let mut demand = Demand::new(&district, Hour::Midday, 1, 1.0);
         let name = |link: usize| &district.network.link(link).name;
@@ -297,18 +304,16 @@ fn a_bend_slows_whoever_drives_and_lorries_most() {
         let ticks = course.ended.unwrap() - course.begun.unwrap();
         (ticks as f64 / TICKS_PER_SECOND as f64, slowest)
     };
-    let (wide, tight) = (drive(300.0, Kind::Car), drive(20.0, Kind::Car));
-    println!("cars {wide:?} and {tight:?} s, m/s");
-    assert!(wide.1 > 12.0 && (5.5..8.5).contains(&tight.1));
-    let long = |radius: f64| 800.0 + radius * std::f64::consts::FRAC_PI_2;
-    let lost = tight.0 - wide.0 * long(20.0) / long(300.0);
-    assert!((2.5..12.0).contains(&lost), "{lost} s lost by the bend");
-    let lorry = drive(20.0, Kind::Lorry);
+    let (straight, tight) = (drive(None, Kind::Car), drive(Some(20.0), Kind::Car));
+    println!("cars {straight:?} and {tight:?}, in s and m/s");
+    assert!(straight.1 > 12.0 && (5.5..8.5).contains(&tight.1));
+    assert!((2.0..10.0).contains(&(tight.0 - straight.0)));
+    let lorry = drive(Some(20.0), Kind::Lorry);
     println!("a lorry {lorry:?}");
-    assert!(lorry.1 < tight.1 * 0.85);
+    assert!(lorry.1 < tight.1 * 0.85 && lorry.0 > tight.0);
     // A bicycle leans into it and is no faster on the straight anyway.
-    let (straight, round) = (drive(300.0, Kind::Bicycle), drive(20.0, Kind::Bicycle));
-    assert!(round.1 > straight.1 * 0.9, "{straight:?} {round:?}");
+    let bicycles = [None, Some(20.0)].map(|radius| drive(radius, Kind::Bicycle).1);
+    assert!(bicycles[1] > bicycles[0] * 0.9, "{bicycles:?}");
 }
 
 #[test]
