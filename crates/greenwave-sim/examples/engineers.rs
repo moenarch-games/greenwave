@@ -29,6 +29,9 @@ const ENGINEERS: [Engineer; 11] = [
     Engineer::Both { trials: 40 },
 ];
 
+/// What a plan costs and how each morning went with it.
+type Played = (u32, Vec<Report>);
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut number = || {
@@ -80,8 +83,7 @@ fn main() {
                 .collect();
             // Every engineer on every seed.
             let work = Mutex::new((0..ENGINEERS.len()).rev().collect::<Vec<_>>());
-            let found: Mutex<Vec<Option<(u32, Vec<Report>)>>> =
-                Mutex::new(vec![None; ENGINEERS.len()]);
+            let found: Mutex<Vec<Option<Played>>> = Mutex::new(vec![None; ENGINEERS.len()]);
             std::thread::scope(|scope| {
                 for _ in 0..threads {
                     scope.spawn(|| {
@@ -100,8 +102,7 @@ fn main() {
                     });
                 }
             });
-            let found: Vec<(u32, Vec<Report>)> =
-                found.into_inner().unwrap().into_iter().flatten().collect();
+            let found: Vec<Played> = found.into_inner().unwrap().into_iter().flatten().collect();
             let idle = &found[0].1;
             println!(
                 "\n## {place}, {}, {} trips, seeds {first} to {last}\n",
@@ -132,10 +133,9 @@ fn main() {
                     .filter(|(after, before)| Standing::new(&GOAL, *cost, before, after).is_met())
                     .count();
                 println!(
-                    "| {} | €{},{:03} | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
+                    "| {} | € {} | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
                     engineer.name(),
-                    cost / 1000,
-                    cost % 1000,
+                    cost,
                     mean(&|report| report.all().lost()),
                     mean(&|report| report.motors().lost()),
                     mean(&|report| report.kinds[2].lost()),
