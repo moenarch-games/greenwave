@@ -116,6 +116,14 @@ mod web {
         }
     }
 
+    /// The value of `name` in the page's address.
+    pub fn query(name: &str) -> Option<String> {
+        let search = web_sys::window()?.location().search().ok()?;
+        web_sys::UrlSearchParams::new_with_str(&search)
+            .ok()?
+            .get(name)
+    }
+
     /// The largest file the game reads, in bytes: the page asks before it loads one.
     #[wasm_bindgen]
     #[must_use]
