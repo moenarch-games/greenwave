@@ -256,8 +256,8 @@ fn bent(radius: f64) -> String {
         ));
     }
     places.push((radius, 400.0 + radius));
-    // A lane at the very beginning, or it would be no network of roads.
-    places.extend([(-390.0, 0.0), (-390.0, -150.0)]);
+    // A lane on the way, or it would be no network of roads.
+    places.extend([(-300.0, 0.0), (-300.0, -150.0)]);
     for (id, (x, y)) in (1..).zip(places) {
         let (lon, lat) = (x / STEP / 1000.0, y / STEP / 1000.0);
         write!(nodes, r#"<node id="{id}" lon="{lon:.7}" lat="{lat:.7}"/>"#).unwrap();

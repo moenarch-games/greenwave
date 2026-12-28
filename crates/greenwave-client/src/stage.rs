@@ -134,6 +134,18 @@ impl Stage {
         }
     }
 
+    /// Somebody near `at` whom a turn slows.
+    fn who_turns(&self, at: DVec2) -> Option<usize> {
+        let world = &self.game.session.as_ref()?.world;
+        let mut all = world.vehicles.iter().flatten();
+        all.find(|one| {
+            one.speed > 1.0
+                && matches!(one.bound, Bound::Turn | Bound::Bend)
+                && world.position(one).0.distance(at) < 60.0
+        })
+        .map(|one| one.trip)
+    }
+
     /// The signals where most time is stood.
     fn worst_signals(&self) -> Option<usize> {
         let session = self.game.session.as_ref()?;
@@ -183,17 +195,15 @@ impl Stage {
                     }
                     "vehicle" => {
                         self.look(at, 110.0, 0.5, 0.6);
-                        // Whoever just turns there.
-                        let session = self.game.session.as_ref().ok_or("no session")?;
-                        let world = &session.world;
-                        let slowed = |one: &&greenwave_sim::vehicle::Vehicle| {
-                            one.speed > 1.0
-                                && matches!(one.bound, Bound::Turn | Bound::Bend)
-                                && world.position(one).0.distance(at) < 60.0
-                        };
-                        let near = world.vehicles.iter().flatten().find(slowed);
-                        let trip = near.ok_or("nobody turns")?.trip;
-                        self.game.choose(Chosen::Vehicle(trip));
+                        // Whoever is the next to turn there.
+                        for _ in 0..600 {
+                            self.run(1);
+                            if let Some(trip) = self.who_turns(at) {
+                                self.game.choose(Chosen::Vehicle(trip));
+                                return Ok(());
+                            }
+                        }
+                        return Err("nobody turns".into());
                     }
                     "close" => self.look(at, 110.0, 0.5, 0.6),
                     "road" => {
