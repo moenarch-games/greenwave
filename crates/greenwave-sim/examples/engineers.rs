@@ -10,7 +10,8 @@ use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::engineer::Engineer;
 use greenwave_sim::import;
 use greenwave_sim::measure::Report;
-use greenwave_sim::plan::District;
+use greenwave_sim::network::Control;
+use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
 use greenwave_sim::signal::Layout;
 use greenwave_sim::trial::run;
@@ -32,7 +33,7 @@ const ENGINEERS: [Engineer; 13] = [
 ];
 
 /// What a plan costs and how each morning went with it.
-type Played = (u32, Vec<Report>);
+type Played = (Plan, Vec<Report>);
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -94,7 +95,7 @@ fn main() {
                                 .iter()
                                 .map(|demand| run(&district, demand, plan.clone()).report)
                                 .collect();
-                            let entry = (plan.cost(&district), reports);
+                            let entry = (plan, reports);
                             found.lock().unwrap()[index] = Some(entry);
                         }
                     });
@@ -111,7 +112,8 @@ fn main() {
                 "| Engineer | cost | lost each | cars | bicycles | arrived | saved, own seed | saved, other seeds | better on | goal |"
             );
             println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-            for (engineer, (cost, reports)) in ENGINEERS.iter().zip(&found) {
+            for (engineer, (plan, reports)) in ENGINEERS.iter().zip(&found) {
+                let cost = plan.cost(&district);
                 let mean = |of: &dyn Fn(&Report) -> f64| {
                     reports.iter().map(of).sum::<f64>() / reports.len() as f64
                 };
@@ -128,7 +130,7 @@ fn main() {
                 let met = reports
                     .iter()
                     .zip(idle)
-                    .filter(|(after, before)| Standing::new(&GOAL, *cost, before, after).is_met())
+                    .filter(|(after, before)| Standing::new(&GOAL, cost, before, after).is_met())
                     .count();
                 println!(
                     "| {} | € {} | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
@@ -144,6 +146,25 @@ fn main() {
                     others.iter().filter(|one| **one > 0.0).count(),
                     others.len(),
                     reports.len(),
+                );
+            }
+            // What the one who looks a little did, to try it by hand.
+            let looks = ENGINEERS
+                .iter()
+                .position(|one| *one == Engineer::Looks { trials: 12 });
+            let greens = |control: &Control| match control {
+                Control::Signals(programme) => {
+                    let greens: Vec<u32> = programme.phases.iter().map(|one| one.seconds).collect();
+                    format!("greens {greens:?} from {} s", programme.offset)
+                }
+                _ => "no signals".into(),
+            };
+            for (junction, control) in &found[looks.expect("somebody looks")].0.controls {
+                println!(
+                    "\n{}: {} instead of {}",
+                    district.network.name(*junction),
+                    greens(control),
+                    greens(&district.controls[*junction])
                 );
             }
         }

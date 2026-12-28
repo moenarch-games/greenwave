@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
-use crate::geometry::bend;
+use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
 use crate::network::{Class, LinkId, Network};
 use crate::plan::District;
@@ -87,7 +87,14 @@ pub(crate) struct End {
     pub(crate) link: LinkId,
     at: f64,
     place: DVec2,
-    class: Option<Class>,
+    gate: Option<Way>,
+}
+
+/// The road that leads in or out where a trip begins or ends at the edge.
+#[derive(Clone, Copy)]
+struct Way {
+    class: Class,
+    heads: DVec2,
 }
 
 /// Cars an hour in the morning on each lane that leads in, by the road's class.
@@ -154,7 +161,7 @@ impl Demand {
                 let kind = if bicycles {
                     Kind::Bicycle
                 } else if lorry
-                    < if origin.class == Some(Class::Motorway) {
+                    < if origin.gate.is_some_and(|way| way.class == Class::Motorway) {
                         0.12
                     } else {
                         0.04
@@ -223,18 +230,24 @@ fn moment(scatter: &mut Scatter) -> f64 {
     }
 }
 
+/// How much rather than elsewhere somebody from `origin` goes to `target`.
 pub(crate) fn suits(origin: &End, target: &End) -> f64 {
     let apart = origin.place.distance(target.place);
     if apart < 200.0 {
         return 0.0;
     }
-    match (origin.class, target.class) {
-        // Most who come along the motorway stay on it.
-        (Some(Class::Motorway), Some(Class::Motorway)) => 6.0,
-        // Nobody leaves a road out of town to go back the way he came, a little beside it.
-        (Some(_), Some(_)) if apart < 400.0 => 0.15,
-        _ => 1.0,
-    }
+    let (Some(from), Some(to)) = (&origin.gate, &target.gate) else {
+        return 1.0;
+    };
+    // Most who only pass through stay on their road; nobody comes to go back beside it.
+    let ahead = match bend(from.heads, to.heads).abs() {
+        angle if angle < 0.6 => 4.0,
+        angle if angle < 1.2 => 2.0,
+        angle if angle < 2.2 => 0.8,
+        _ => 0.1,
+    };
+    let same = if from.class == to.class { 1.5 } else { 1.0 };
+    ahead * same
 }
 
 /// Where trips begin and where they end, each with how many an hour.
@@ -278,7 +291,10 @@ pub(crate) fn ends(
             link,
             at,
             place,
-            class: Some(network.link(link).class),
+            gate: Some(Way {
+                class: network.link(link).class,
+                heads: heading(&network.link(link).path, at > 0.0),
+            }),
         };
         if let Some(link) = gate.into {
             origins.push((end(link, 0.0), volume(link) * tide * hour.volume()));
@@ -298,7 +314,7 @@ pub(crate) fn ends(
             link: id,
             at,
             place: link.place(0, at).0,
-            class: None,
+            gate: None,
         };
         let (live, work) = hour.leaving();
         origins.push((end, (link.homes * live + link.jobs * work) * share));

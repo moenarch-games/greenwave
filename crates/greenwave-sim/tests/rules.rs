@@ -12,6 +12,7 @@ use greenwave_sim::scenario::{Bundled, DISTRICTS};
 use greenwave_sim::signal::Programme;
 use greenwave_sim::trial::run;
 use greenwave_sim::vehicle::{Kind, TICKS_PER_SECOND};
+use greenwave_sim::wave::approaches;
 
 /// Metres in a thousandth of a degree of latitude.
 const STEP: f64 = 111.195;
@@ -344,6 +345,47 @@ fn what_is_taken_back_costs_nothing_and_changes_nothing() {
         control: None,
     };
     assert_eq!(dark.with(&district, &back).unwrap(), first);
+}
+
+#[test]
+fn matched_signals_let_the_road_flow() {
+    let district = own(&arterial(300.0));
+    let network = &district.network;
+    let (first, second) = (at(network, 0.0), at(network, 1.0));
+    let start = Plan::default();
+    // How long cars stand on the way from the first signal to the second.
+    let between = network
+        .links()
+        .iter()
+        .position(|link| link.from == first && link.to == second)
+        .unwrap();
+    let stood = |programme: &Programme| -> f64 {
+        let plan = start
+            .with(&district, &set(second, programme.clone()))
+            .unwrap();
+        (1..=3)
+            .map(|seed| {
+                let demand = Arc::new(Demand::new(&district, Hour::Midday, seed, 1.0));
+                run(&district, &demand, plan.clone()).strain.stood[between][0] / 180.0
+            })
+            .sum()
+    };
+    let approach = approaches(&district, &start, second)
+        .into_iter()
+        .find(|approach| approach.from == first)
+        .unwrap();
+    let matched = approach.matched(&district, &start).unwrap();
+    let cycle = matched.cycle();
+    let by_offset: Vec<f64> = (0..8)
+        .map(|step| {
+            let mut other = matched.clone();
+            other.offset = (matched.offset + step * cycle / 8) % cycle;
+            stood(&other)
+        })
+        .collect();
+    println!("minutes stood, each an eighth of the cycle later than matched: {by_offset:.0?}");
+    let worst = by_offset.iter().copied().fold(0.0, f64::max);
+    assert!(by_offset[0] < worst / 2.0, "{by_offset:?}");
 }
 
 #[test]
