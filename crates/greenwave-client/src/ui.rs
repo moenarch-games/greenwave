@@ -279,6 +279,9 @@ pub struct Ui {
     pub clicked: bool,
     /// The pointer is over a panel, so not over the map.
     pub covered: bool,
+    /// The buttons drawn, by label, with their middle in frame pixels: the picture stage presses
+    /// them as a hand would.
+    pub buttons: Vec<(String, Vec2)>,
 }
 
 impl Ui {
@@ -292,6 +295,7 @@ impl Ui {
             pointer: pointer / scale,
             clicked,
             covered: false,
+            buttons: Vec::new(),
         }
     }
 
@@ -350,6 +354,8 @@ impl Ui {
 
     /// A button; `on` marks the chosen one of several. True when clicked.
     pub fn button(&mut self, area: Area, label: &str, on: bool) -> bool {
+        let middle = (area.at + area.size / 2.0) * self.scale;
+        self.buttons.push((label.into(), middle.round()));
         let hot = area.contains(self.pointer);
         let (back, ink) = match (on, hot) {
             (true, _) => (BRASS, INK),

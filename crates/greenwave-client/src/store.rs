@@ -88,6 +88,13 @@ impl Options {
         Self::from_json(place::read(OPTIONS).as_deref())
     }
 
+    /// The options as they come.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn fresh() -> Self {
+        Self::from_json(None)
+    }
+
     fn from_json(saved: Option<&str>) -> Self {
         let mut registry = SettingsRegistry::new();
         let definitions = [

@@ -69,14 +69,19 @@ impl Mold {
             mesh.colors.push(rgb(color).extend(1.0));
         }
         for index in 1..corners.len() as u32 - 1 {
-            mesh.indices.extend([first, first + index, first + index + 1]);
+            mesh.indices
+                .extend([first, first + index, first + index + 1]);
         }
     }
 
     /// A box between two corners.
     fn block(&mut self, low: [f32; 3], high: [f32; 3], color: u32) {
         let at = |x: usize, y: usize, z: usize| {
-            Vec3::new([low[0], high[0]][x], [low[1], high[1]][y], [low[2], high[2]][z])
+            Vec3::new(
+                [low[0], high[0]][x],
+                [low[1], high[1]][y],
+                [low[2], high[2]][z],
+            )
         };
         self.face(&[at(0, 1, 1), at(1, 1, 1), at(1, 1, 0), at(0, 1, 0)], color);
         self.face(&[at(0, 0, 1), at(1, 0, 1), at(1, 1, 1), at(0, 1, 1)], color);
@@ -93,7 +98,11 @@ impl Mold {
                 let before = path[index.saturating_sub(1)];
                 let after = path[(index + 1).min(path.len() - 1)];
                 let to = (after - before).normalize_or(DVec2::X);
-                let first = if index > 0 { path[index] - before } else { after - path[index] };
+                let first = if index > 0 {
+                    path[index] - before
+                } else {
+                    after - path[index]
+                };
                 let slant = first.normalize_or(to).dot(to).max(0.6);
                 let right = side(to) / slant;
                 let middle = path[index];
@@ -121,7 +130,12 @@ impl Mold {
         for (index, a) in ring.iter().enumerate() {
             let b = ring[(index + 1) % ring.len()];
             self.face(
-                &[placed(*a, 0.0), placed(b, 0.0), placed(b, height), placed(*a, height)],
+                &[
+                    placed(*a, 0.0),
+                    placed(b, 0.0),
+                    placed(b, height),
+                    placed(*a, height),
+                ],
                 color,
             );
         }
@@ -151,7 +165,11 @@ fn triangles(ring: &[DVec2]) -> Vec<[usize; 3]> {
         });
         // An outline that crosses itself has no ear at some point: the rest stays open.
         let Some(ear) = ear else { return found };
-        found.push([left[(ear + count - 1) % count], left[ear], left[(ear + 1) % count]]);
+        found.push([
+            left[(ear + count - 1) % count],
+            left[ear],
+            left[(ear + 1) % count],
+        ]);
         left.remove(ear);
     }
     if left.len() == 3 {
@@ -252,7 +270,12 @@ impl View {
         // Across the lane, one metre each way.
         let mut bar = Mold::default();
         bar.face(
-            &[Vec3::new(-0.5, 0.0, 0.5), Vec3::new(0.5, 0.0, 0.5), Vec3::new(0.5, 0.0, -0.5), Vec3::new(-0.5, 0.0, -0.5)],
+            &[
+                Vec3::new(-0.5, 0.0, 0.5),
+                Vec3::new(0.5, 0.0, 0.5),
+                Vec3::new(0.5, 0.0, -0.5),
+                Vec3::new(-0.5, 0.0, -0.5),
+            ],
             0xffffff,
         );
         let mut ring = Mold::default();
@@ -261,7 +284,15 @@ impl View {
                 let angle = index as f32 / 40.0 * std::f32::consts::TAU;
                 Vec3::new(angle.cos() * far, 0.0, -angle.sin() * far)
             };
-            ring.face(&[at(index, 0.86), at(index, 1.0), at(index + 1, 1.0), at(index + 1, 0.86)], 0xffffff);
+            ring.face(
+                &[
+                    at(index, 0.86),
+                    at(index, 1.0),
+                    at(index + 1, 1.0),
+                    at(index + 1, 0.86),
+                ],
+                0xffffff,
+            );
         }
         Self {
             plain,
@@ -282,13 +313,22 @@ impl View {
 
     /// Shows `district` instead of what was there.
     pub fn show(&mut self, world: &mut Drawn, district: &District) {
-        for list in [&mut self.fixed, &mut self.vehicles, &mut self.lights, &mut self.marked] {
+        for list in [
+            &mut self.fixed,
+            &mut self.vehicles,
+            &mut self.lights,
+            &mut self.marked,
+        ] {
             for instance in list.drain(..) {
                 world.remove_instance(instance);
             }
         }
         self.marks = Marks::default();
-        for mesh in self.owned.drain(..).chain(std::mem::take(&mut self.bands).into_values()) {
+        for mesh in self
+            .owned
+            .drain(..)
+            .chain(std::mem::take(&mut self.bands).into_values())
+        {
             world.remove_mesh(mesh);
         }
         let network = &district.network;
@@ -325,7 +365,11 @@ impl View {
             for house in houses {
                 let color = if house.is_home { HOME } else { WORK };
                 // Low, so that they do not hide the streets behind them.
-                block.house(&house.outline, (house.height * 0.55).min(14.0) as f32, color);
+                block.house(
+                    &house.outline,
+                    (house.height * 0.55).min(14.0) as f32,
+                    color,
+                );
             }
             self.fix(world, block);
         }
@@ -346,10 +390,17 @@ impl View {
 
     /// Brings vehicles and lights up to date. `seen` gives the place and heading to draw a trip's
     /// vehicle at.
-    pub fn update(&mut self, world: &mut Drawn, sim: &World, seen: impl Fn(usize) -> Option<(DVec2, DVec2)>) {
+    pub fn update(
+        &mut self,
+        world: &mut Drawn,
+        sim: &World,
+        seen: impl Fn(usize) -> Option<(DVec2, DVec2)>,
+    ) {
         let mut wanted = Vec::new();
         for me in sim.vehicles.iter().flatten() {
-            let Some((at, to)) = seen(me.trip) else { continue };
+            let Some((at, to)) = seen(me.trip) else {
+                continue;
+            };
             let paint = match me.kind {
                 Kind::Car => CARS[me.trip * 7 % CARS.len()],
                 Kind::Lorry => LORRIES[me.trip % LORRIES.len()],
@@ -357,8 +408,15 @@ impl View {
             };
             wanted.push(Instance {
                 shadow: ShadowCasting::ALL,
-                appearance: Appearance { tint: rgb(paint), ..Appearance::DEFAULT },
-                ..copy(self.meshes[me.kind as usize], self.plain, facing(placed(at, ROAD_UP), to))
+                appearance: Appearance {
+                    tint: rgb(paint),
+                    ..Appearance::DEFAULT
+                },
+                ..copy(
+                    self.meshes[me.kind as usize],
+                    self.plain,
+                    facing(placed(at, ROAD_UP), to),
+                )
             });
         }
         keep(world, &mut self.vehicles, &wanted);
@@ -370,7 +428,8 @@ impl View {
             for lane in 0..link.lanes.len() {
                 let turns = &network.onward[id][lane];
                 // A lane that leads two ways shows the better light: each half of the line one.
-                let mut lights: Vec<Light> = turns.iter().filter_map(|turn| sim.light(*turn)).collect();
+                let mut lights: Vec<Light> =
+                    turns.iter().filter_map(|turn| sim.light(*turn)).collect();
                 lights.dedup();
                 let count = lights.len().min(2);
                 let (at, to) = link.place(lane, link.length - 0.8);
@@ -386,7 +445,10 @@ impl View {
                     let place = facing(placed(at - side(to) * aside, LIGHT_UP), to)
                         * Mat4::from_scale(Vec3::new(1.7, 1.0, part as f32));
                     wanted.push(Instance {
-                        appearance: Appearance { tint: rgb(color), ..Appearance::DEFAULT },
+                        appearance: Appearance {
+                            tint: rgb(color),
+                            ..Appearance::DEFAULT
+                        },
                         ..copy(self.bar, self.glow, place)
                     });
                 }
@@ -411,14 +473,21 @@ impl View {
                 world.add_mesh(&band.0)
             });
             wanted.push(Instance {
-                appearance: Appearance { tint: rgb(*color), ..Appearance::DEFAULT },
+                appearance: Appearance {
+                    tint: rgb(*color),
+                    ..Appearance::DEFAULT
+                },
                 ..copy(mesh, self.veil, Mat4::IDENTITY)
             });
         }
         for (at, radius, color) in &marks.rings {
-            let place = Mat4::from_translation(placed(*at, 0.6)) * Mat4::from_scale(Vec3::new(*radius, 1.0, *radius));
+            let place = Mat4::from_translation(placed(*at, 0.6))
+                * Mat4::from_scale(Vec3::new(*radius, 1.0, *radius));
             wanted.push(Instance {
-                appearance: Appearance { tint: rgb(*color), ..Appearance::DEFAULT },
+                appearance: Appearance {
+                    tint: rgb(*color),
+                    ..Appearance::DEFAULT
+                },
                 ..copy(self.ring, self.glow, place)
             });
         }
@@ -431,15 +500,27 @@ impl View {
 #[must_use]
 pub fn extent(network: &Network) -> (DVec2, DVec2) {
     let points = network.links().iter().flat_map(|link| &link.path);
-    points.fold((DVec2::MAX, DVec2::MIN), |(low, high), at| (low.min(*at), high.max(*at)))
+    points.fold((DVec2::MAX, DVec2::MIN), |(low, high), at| {
+        (low.min(*at), high.max(*at))
+    })
 }
 
 /// Paves a link and paints its lanes.
 fn road(mold: &mut Mold, network: &Network, id: LinkId) {
     let link = network.link(id);
     for (index, lane) in link.lanes.iter().enumerate() {
-        let color = if lane.of == Use::Bicycles { CYCLING } else { ASPHALT };
-        mold.band(&link.path, link.aside(index), lane.width() / 2.0 + 0.05, ROAD_UP, color);
+        let color = if lane.of == Use::Bicycles {
+            CYCLING
+        } else {
+            ASPHALT
+        };
+        mold.band(
+            &link.path,
+            link.aside(index),
+            lane.width() / 2.0 + 0.05,
+            ROAD_UP,
+            color,
+        );
     }
     // Dashes between lanes, a line towards those who come the other way.
     for index in 1..link.lanes.len() {
@@ -451,7 +532,10 @@ fn road(mold: &mut Mold, network: &Network, id: LinkId) {
             at += 8.0;
         }
     }
-    if link.opposite.is_some_and(|other| other > id) && link.for_cars() && link.class <= greenwave_sim::network::Class::Tertiary {
+    if link.opposite.is_some_and(|other| other > id)
+        && link.for_cars()
+        && link.class <= greenwave_sim::network::Class::Tertiary
+    {
         mold.band(&link.path, 0.0, 0.09, PAINT_UP, PAINT);
     }
 }
@@ -521,9 +605,16 @@ mod tests {
 
     #[test]
     fn a_bent_house_gets_a_whole_roof() {
-        let ring: Vec<DVec2> = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (1.0, 1.0), (1.0, 4.0), (0.0, 4.0)]
-            .map(DVec2::from)
-            .to_vec();
+        let ring: Vec<DVec2> = [
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 4.0),
+            (0.0, 4.0),
+        ]
+        .map(DVec2::from)
+        .to_vec();
         let area: f64 = triangles(&ring)
             .iter()
             .map(|corner| {
@@ -537,7 +628,13 @@ mod tests {
     #[test]
     fn roads_and_vehicles_face_up() {
         let mut mold = Mold::default();
-        mold.band(&[DVec2::ZERO, DVec2::new(5.0, 5.0), DVec2::new(5.0, 10.0)], 1.0, 1.0, 0.1, PAINT);
+        mold.band(
+            &[DVec2::ZERO, DVec2::new(5.0, 5.0), DVec2::new(5.0, 10.0)],
+            1.0,
+            1.0,
+            0.1,
+            PAINT,
+        );
         assert!(mold.0.normals.iter().all(|normal| normal.y > 0.99));
         for mesh in [car(), lorry(), bicycle()] {
             // Seen from above there are roofs.

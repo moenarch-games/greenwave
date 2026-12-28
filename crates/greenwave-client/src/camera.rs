@@ -155,7 +155,9 @@ mod tests {
         camera.settle(10.0);
         let size = Vec2::new(1280.0, 720.0);
         let at = DVec2::new(160.0, 20.0);
-        let pixel = camera.project(DVec3::new(at.x, 0.0, at.y), size).expect("in view");
+        let pixel = camera
+            .project(DVec3::new(at.x, 0.0, at.y), size)
+            .expect("in view");
         let found = camera.ground(pixel, size).expect("on the ground");
         assert!(found.distance(at) < 0.5, "{found} for {at}");
     }

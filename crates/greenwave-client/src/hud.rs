@@ -1,0 +1,1096 @@
+//! The panels over the map: the hour and the money, how people fare, what the last change was
+//! worth, the junction or road that is chosen, and the pages before and beside the game.
+use std::collections::BTreeMap;
+
+use glam::{DVec2, Vec2};
+use greenwave_sim::demand::Hour;
+use greenwave_sim::geometry::heading;
+use greenwave_sim::measure::{Fared, Report};
+use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
+use greenwave_sim::plan::price;
+use greenwave_sim::scenario::GOAL;
+use greenwave_sim::signal::{Layout, Light, Programme};
+use greenwave_sim::vehicle::Kind;
+use greenwave_sim::wave;
+
+use crate::controls::Controls;
+use crate::game::{Chosen, Game, Judged, Page, districts};
+use crate::store::Options;
+use crate::ui::{Align, Area, BRASS, FADED, GREEN, INK, PAPER, RED, Ui};
+use crate::view::placed;
+
+/// Height of a line of text in a panel.
+const LINE: f32 = 21.0;
+const LEFT: f32 = 336.0;
+const RIGHT: f32 = 356.0;
+
+/// Draws everything and does what is clicked.
+pub fn draw(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options) {
+    match game.page {
+        Page::Title => title(ui, game),
+        Page::Help => {
+            // Under the help the map stays, but no click reaches it.
+            help(ui, game, controls, options);
+            ui.covered = true;
+        }
+        Page::Play => {
+            let first = ui.items.len();
+            top(ui, game, controls);
+            let low = fares(ui, game);
+            if options.hints() {
+                first_steps(ui, game, options, low);
+            }
+            match game.chosen {
+                Chosen::Junction(junction) => junction_panel(ui, game, junction),
+                Chosen::Road(link) => road_panel(ui, game, link),
+                Chosen::Nothing => {}
+            }
+            over(ui, game);
+            // The names lie under the panels, but the panels take the pointer first.
+            let panels = ui.items.split_off(first);
+            names(ui, game);
+            ui.items.extend(panels);
+        }
+    }
+    credit(ui);
+    notice(ui, game);
+}
+
+/// Euros with thousands apart.
+fn euros(amount: u32) -> String {
+    let digits = amount.to_string();
+    let mut text = String::from("€");
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+/// Minutes and seconds.
+fn time(seconds: f64) -> String {
+    let seconds = seconds.round().max(0.0) as u64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
+    let Some(session) = &game.session else { return };
+    let world = &session.world;
+    let mut bar = Area::new(12.0, 10.0, ui.size.x - 24.0, 46.0);
+    ui.panel(bar);
+    bar = bar.inset(8.0);
+    bar.column(6.0);
+    let clock = world.clock();
+    let clock = format!("{:02}:{:02}", clock / 3600, clock / 60 % 60);
+    ui.text(bar.column(62.0), &clock, 22.0, PAPER, Align::Left);
+    let name = &world.district.network.plain.name;
+    let mut place = bar.column(210.0);
+    place.size.x -= 8.0;
+    ui.text(
+        place,
+        &shortened(ui, name, 16.0, place.size.x),
+        16.0,
+        FADED,
+        Align::Left,
+    );
+
+    let cost = game.cost();
+    let color = if cost > GOAL.budget { RED } else { PAPER };
+    let money = format!("{} of {}", euros(cost), euros(GOAL.budget));
+    ui.text(bar.column(142.0), &money, 16.0, color, Align::Left);
+    let (text, color, share) = match game.standing() {
+        Some(standing) => {
+            let color = if standing.is_met() {
+                GREEN
+            } else if standing.saved < 0.0 {
+                RED
+            } else {
+                BRASS
+            };
+            let word = if standing.saved < 0.0 {
+                "more lost"
+            } else {
+                "less lost"
+            };
+            let part = (standing.saved.abs() * 100.0).round();
+            let text = format!("{part}% {word}, goal {:.0}%", GOAL.saving * 100.0);
+            (text, color, standing.saved / GOAL.saving)
+        }
+        None => ("The hour is played ahead…".into(), FADED, 0.0),
+    };
+    let mut goal = bar.column(166.0);
+    ui.text(goal.row(18.0), &text, 15.0, color, Align::Left);
+    goal.row(3.0);
+    goal.size.y = 7.0;
+    ui.bar(goal, share as f32, color);
+
+    if ui.button(bar.right(58.0), "Menu", false) {
+        game.leave();
+    }
+    bar.right(6.0);
+    let help = format!("Help {}", controls.name("help"));
+    if ui.button(bar.right(62.0), &help, false) {
+        game.page = Page::Help;
+    }
+    bar.right(6.0);
+    let label = format!("{} {}", game.overlay.name(), controls.name("queues"));
+    if ui.button(bar.right(168.0), &label, false) {
+        game.next_overlay();
+    }
+    bar.right(6.0);
+    let again = format!("Again {}", controls.name("again"));
+    if ui.button(bar.right(70.0), &again, false) {
+        game.again();
+    }
+    bar.right(12.0);
+    for (index, label) in [(3, "30x"), (2, "6x"), (1, "1x"), (0, "Pause")] {
+        let width = if index == 0 { 56.0 } else { 40.0 };
+        if ui.button(bar.right(width), label, game.speed == index) {
+            game.speed = index;
+        }
+        bar.right(5.0);
+    }
+}
+
+/// `text`, cut where it is wider than `width`.
+fn shortened(ui: &Ui, text: &str, size: f32, width: f32) -> String {
+    if ui.width(text, size) <= width {
+        return text.into();
+    }
+    let mut short = text.to_string();
+    while short.pop().is_some() {
+        let cut = format!("{}…", short.trim_end());
+        if ui.width(&cut, size) <= width {
+            return cut;
+        }
+    }
+    short
+}
+
+/// How people fare now, and what the hour comes to with the plan. Returns where the panel ends.
+fn fares(ui: &mut Ui, game: &Game) -> f32 {
+    let Some(session) = &game.session else {
+        return 0.0;
+    };
+    let world = &session.world;
+    let panel = Area::new(12.0, 66.0, LEFT, 326.0);
+    ui.panel(panel);
+    let mut area = panel.inset(12.0);
+    let heading = |ui: &mut Ui, area: &mut Area, text: &str, columns: [&str; 3]| {
+        let mut row = area.row(LINE);
+        for column in columns.iter().rev() {
+            ui.text(row.right(68.0), column, 13.0, FADED, Align::Right);
+        }
+        ui.text(row, text, 15.0, BRASS, Align::Left);
+    };
+    heading(
+        ui,
+        &mut area,
+        "On the road now",
+        ["on the way", "arrived", "lost each"],
+    );
+    let report = world.report();
+    let mut going = [0_usize; 3];
+    for one in world.vehicles.iter().flatten() {
+        going[one.kind as usize] += 1;
+    }
+    for kind in [Kind::Car, Kind::Lorry, Kind::Bicycle] {
+        let fared = report.of(kind);
+        let mut row = area.row(LINE);
+        ui.text(
+            row.right(68.0),
+            &time(fared.lost()),
+            15.0,
+            PAPER,
+            Align::Right,
+        );
+        ui.text(
+            row.right(68.0),
+            &fared.arrived.to_string(),
+            15.0,
+            PAPER,
+            Align::Right,
+        );
+        ui.text(
+            row.right(68.0),
+            &going[kind as usize].to_string(),
+            15.0,
+            PAPER,
+            Align::Right,
+        );
+        ui.text(row, plural(kind), 15.0, PAPER, Align::Left);
+    }
+    let waiting = world.waiting();
+    let line = if waiting > 0 {
+        format!("{waiting} more cannot get into the district yet")
+    } else {
+        "Everybody who set out is on the road".into()
+    };
+    let color = if waiting > 20 { RED } else { FADED };
+    ui.text(area.row(LINE), &line, 14.0, color, Align::Left);
+    area.row(8.0);
+
+    // Each column is the same hour with the same people.
+    let columns = ["as found", "before", "now"];
+    heading(ui, &mut area, "The whole hour, each loses", columns);
+    let judged = [&game.imported, &game.before, &game.now];
+    type Figure = fn(&Report) -> Fared;
+    let rows: [(&str, Figure); 4] = [
+        ("Cars", |report| report.kinds[0]),
+        ("Lorries", |report| report.kinds[1]),
+        ("Bicycles", |report| report.kinds[2]),
+        ("All", Report::all),
+    ];
+    for (name, figure) in rows {
+        let mut row = area.row(LINE);
+        let first = game
+            .imported
+            .as_ref()
+            .map(|one| figure(&one.verdict.report).lost());
+        for one in judged.iter().rev() {
+            let place = row.right(68.0);
+            let Some(one) = one else {
+                ui.text(place, "–", 15.0, FADED, Align::Right);
+                continue;
+            };
+            let lost = figure(&one.verdict.report).lost();
+            let color = match first {
+                Some(first) if lost < first * 0.98 - 0.5 => GREEN,
+                Some(first) if lost > first * 1.02 + 0.5 => RED,
+                _ => PAPER,
+            };
+            ui.text(place, &time(lost), 15.0, color, Align::Right);
+        }
+        ui.text(row, name, 15.0, PAPER, Align::Left);
+    }
+    let mut row = area.row(LINE);
+    for one in judged.iter().rev() {
+        let text = one.as_ref().map_or("–".into(), |one| {
+            format!("{:.0}%", one.verdict.report.all().arrived_share() * 100.0)
+        });
+        ui.text(row.right(68.0), &text, 15.0, PAPER, Align::Right);
+    }
+    ui.text(row, "Arrived", 15.0, PAPER, Align::Left);
+    area.row(6.0);
+    if game.is_trying() {
+        let mut row = area.row(LINE);
+        ui.text(
+            row.column(180.0),
+            "Playing the hour with the plan",
+            14.0,
+            FADED,
+            Align::Left,
+        );
+        row.at.y += 7.0;
+        row.size.y = 7.0;
+        ui.bar(row, game.trial_done() as f32, BRASS);
+    } else {
+        let (text, color) = verdict(game);
+        ui.text(area.row(LINE), &text, 14.0, color, Align::Left);
+    }
+    panel.at.y + panel.size.y
+}
+
+fn plural(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Car => "Cars",
+        Kind::Lorry => "Lorries",
+        Kind::Bicycle => "Bicycles",
+    }
+}
+
+/// The one thing that still keeps the plan from its goal.
+fn verdict(game: &Game) -> (String, u32) {
+    let Some(standing) = game.standing() else {
+        return (String::new(), FADED);
+    };
+    if standing.is_met() {
+        return ("The goal is met.".into(), GREEN);
+    }
+    if game.cost() == 0 {
+        let text = format!(
+            "The goal: {:.0}% less lost, for {}",
+            GOAL.saving * 100.0,
+            euros(GOAL.budget)
+        );
+        return (text, FADED);
+    }
+    let text = if !standing.all_arrive {
+        "Not good: fewer arrive than before."
+    } else if !standing.spares_bicycles {
+        "Not good: it is paid for by those who cycle."
+    } else if !standing.spares_motors {
+        "Not good: it is paid for by those who drive."
+    } else if !standing.saves_enough {
+        "Not enough saved yet."
+    } else {
+        "It works, but costs more than there is."
+    };
+    (text.into(), if standing.saved < 0.0 { RED } else { BRASS })
+}
+
+/// A panel at the right with a heading. Returns the room for its lines; true if it was closed.
+fn side_panel(ui: &mut Ui, height: f32, name: &str, about: &str) -> (Area, bool) {
+    let panel = Area::new(
+        ui.size.x - RIGHT - 12.0,
+        66.0,
+        RIGHT,
+        height.min(ui.size.y - 104.0),
+    );
+    ui.panel(panel);
+    let mut area = panel.inset(12.0);
+    let mut head = area.row(26.0);
+    let closed = ui.button(head.right(26.0), "x", false);
+    let name = shortened(ui, name, 19.0, head.size.x - 6.0);
+    ui.text(head, &name, 19.0, PAPER, Align::Left);
+    ui.text(area.row(20.0), about, 14.0, FADED, Align::Left);
+    area.row(6.0);
+    (area, closed)
+}
+
+/// The side a road comes from.
+fn side_of(network: &Network, link: LinkId) -> &'static str {
+    let from = -heading(&network.link(link).path, true);
+    let eighth = (from.x.atan2(from.y) / std::f64::consts::FRAC_PI_4).round() as i32;
+    ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][eighth.rem_euclid(8) as usize]
+}
+
+fn road_name(network: &Network, link: LinkId) -> String {
+    let link = network.link(link);
+    if !link.name.is_empty() {
+        return link.name.clone();
+    }
+    match link.class {
+        Class::Cycleway => "Cycle path".into(),
+        _ => "Road without a name".into(),
+    }
+}
+
+/// Who has green in a phase: the sides they come from.
+fn told(network: &Network, junction: JunctionId, green: u64) -> String {
+    let movements = &network.junctions[junction].movements;
+    let mut straight: Vec<&str> = Vec::new();
+    let mut left: Vec<&str> = Vec::new();
+    for (index, movement) in movements.iter().enumerate() {
+        if green & (1 << index) == 0 {
+            continue;
+        }
+        let list = if movement.left {
+            &mut left
+        } else {
+            &mut straight
+        };
+        let side = side_of(network, movement.from);
+        if !list.contains(&side) {
+            list.push(side);
+        }
+    }
+    match (straight.is_empty(), left.is_empty()) {
+        (false, true) => format!("From {}", straight.join(", ")),
+        (true, _) => format!("From {}, turning left", left.join(", ")),
+        (false, false) if left.iter().all(|side| straight.contains(side)) => {
+            format!("From {}, left as well", straight.join(", "))
+        }
+        _ => format!(
+            "From {}; left from {}",
+            straight.join(", "),
+            left.join(", ")
+        ),
+    }
+}
+
+fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
+    let Some(session) = &game.session else { return };
+    let district = std::sync::Arc::clone(&session.world.district);
+    let control = session.world.plan.control(&district, junction).clone();
+    let name = district.network.name(junction);
+    let is_changed = session.world.plan.controls.contains_key(&junction);
+    let paid = price(&district.controls[junction], &control);
+    let about = match &control {
+        Control::Signals(programme) => format!("Signals, a cycle of {} s", programme.cycle()),
+        Control::Priority { halt: true, .. } => "Who has a stop sign waits".into(),
+        Control::Priority { .. } => "Who comes from the side road gives way".into(),
+        Control::RightFirst => "Whoever comes from the right goes first".into(),
+    };
+    let about = if is_changed {
+        format!("{about} ({})", euros(paid))
+    } else {
+        about
+    };
+    let height = match &control {
+        Control::Signals(programme) => {
+            let near = wave::approaches(&district, &session.world.plan, junction).len();
+            250.0 + 44.0 * programme.phases.len() as f32 + 27.0 * near.min(4) as f32
+        }
+        _ => 190.0 + 28.0 * district.network.junctions[junction].arriving.len() as f32,
+    };
+    let (mut area, closed) = side_panel(ui, height, &name, &about);
+    if closed {
+        game.choose(Chosen::Nothing);
+        return;
+    }
+    match &control {
+        Control::Signals(programme) => signals(ui, game, &mut area, junction, programme),
+        _ => signs(ui, game, &mut area, junction, &control),
+    }
+    area.row(6.0);
+    let mut row = area.row(30.0);
+    if is_changed {
+        if ui.button(row.column(110.0), "As found", false) {
+            game.set(junction, None);
+        }
+    } else {
+        ui.disabled(row.column(110.0), "As found");
+    }
+}
+
+fn signals(
+    ui: &mut Ui,
+    game: &mut Game,
+    area: &mut Area,
+    junction: JunctionId,
+    programme: &Programme,
+) {
+    let Some(session) = &game.session else { return };
+    let district = std::sync::Arc::clone(&session.world.district);
+    let network = &district.network;
+    let place = &network.junctions[junction];
+    let mut row = area.row(28.0);
+    let layout = game.layout();
+    let mut wanted = None;
+    for (one, label, width) in [
+        (Layout::Facing, "Facing", 104.0),
+        (Layout::LeftApart, "Left apart", 110.0),
+        (Layout::OneByOne, "One by one", 106.0),
+    ] {
+        if ui.button(row.column(width), label, layout == Some(one)) && layout != Some(one) {
+            wanted = Some(one);
+        }
+        row.column(6.0);
+    }
+    if let Some(wanted) = wanted {
+        game.lay_out(wanted);
+        return;
+    }
+    area.row(8.0);
+    let mut change = None;
+    let world = &session.world;
+    let stood = game
+        .now
+        .as_ref()
+        .map(|now| &now.verdict.strain.movements[junction]);
+    for (index, phase) in programme.phases.iter().enumerate() {
+        let mut row = area.row(24.0);
+        let light = (0..place.movements.len())
+            .filter(|movement| phase.green & (1 << movement) != 0)
+            .filter_map(|movement| world.light(*place.movements[movement].turns.first()?))
+            .next();
+        let mut dot = row.column(18.0);
+        dot.at += Vec2::new(1.0, 7.0);
+        dot.size = Vec2::splat(10.0);
+        let color = match light {
+            Some(Light::Green) => 0x3ddc6a,
+            Some(Light::Amber) => 0xffc02e,
+            _ => 0xa0382e,
+        };
+        ui.fill(dot, 5.0, color, 1.0);
+        if ui.button(row.right(28.0), "+", false) {
+            change = Some((index, 2));
+        }
+        ui.text(
+            row.right(48.0),
+            &format!("{} s", phase.seconds),
+            16.0,
+            PAPER,
+            Align::Center,
+        );
+        if ui.button(row.right(28.0), "-", false) {
+            change = Some((index, -2));
+        }
+        let color = if index == game.phase { BRASS } else { PAPER };
+        let text = shortened(
+            ui,
+            &told(network, junction, phase.green),
+            15.0,
+            row.size.x - 6.0,
+        );
+        ui.text(row, &text, 15.0, color, Align::Left);
+        let mut row = area.row(20.0);
+        row.column(18.0);
+        if let Some(stood) = stood {
+            let sum: f64 = stood
+                .iter()
+                .enumerate()
+                .filter(|(movement, _)| phase.green & (1 << movement) != 0)
+                .map(|(_, seconds)| seconds)
+                .sum();
+            let text = format!("stood {:.0} min in the hour", sum / 60.0);
+            ui.text(row, &text, 13.0, FADED, Align::Left);
+        }
+    }
+    if let Some((phase, by)) = change {
+        game.phase = phase;
+        game.lengthen(phase, by);
+        return;
+    }
+    area.row(4.0);
+    let mut row = area.row(26.0);
+    let mut by = 0;
+    if ui.button(row.right(28.0), ">", false) {
+        by = 2;
+    }
+    ui.text(
+        row.right(48.0),
+        &format!("{} s", programme.offset),
+        16.0,
+        PAPER,
+        Align::Center,
+    );
+    if ui.button(row.right(28.0), "<", false) {
+        by = -2;
+    }
+    ui.text(row, "The cycle begins at", 15.0, PAPER, Align::Left);
+    if by != 0 {
+        game.shift(by);
+        return;
+    }
+    area.row(6.0);
+    let approaches = wave::approaches(&district, &world.plan, junction);
+    ui.text(
+        area.row(LINE),
+        "Those the next signals let go",
+        15.0,
+        BRASS,
+        Align::Left,
+    );
+    let mut joined = None;
+    if approaches.is_empty() {
+        ui.text(
+            area.row(LINE),
+            "No other signals are near.",
+            14.0,
+            FADED,
+            Align::Left,
+        );
+    }
+    for approach in approaches.iter().take(4) {
+        let mut row = area.row(27.0);
+        row.size.y = 24.0;
+        if ui.button(row.right(60.0), "Match", false) {
+            joined = Some(approach.clone());
+        }
+        let side = side_of(network, approach.links[approach.links.len() - 1]);
+        let far = approach.metres.round();
+        let (text, color) = match approach.late(&district, &world.plan) {
+            None => (format!("From {side}, {far} m: another cycle"), FADED),
+            Some(late) if late > 1 => (format!("From {side}, {far} m: wait {late} s"), PAPER),
+            Some(late) if late > -10 => (format!("From {side}, {far} m: find green"), GREEN),
+            Some(late) => (
+                format!("From {side}, {far} m: {} s into green", -late),
+                PAPER,
+            ),
+        };
+        ui.text(row, &text, 14.0, color, Align::Left);
+    }
+    if let Some(approach) = joined {
+        game.join(&approach);
+        return;
+    }
+    area.row(6.0);
+    let row = area.row(28.0);
+    let off = Control::RightFirst;
+    let label = format!(
+        "Switch the signals off: {}",
+        euros(price(&district.controls[junction], &off))
+    );
+    if ui.button(row, &label, false) {
+        let major = main_road(network, junction);
+        game.set(junction, Some(Control::Priority { major, halt: false }));
+    }
+}
+
+/// The roads to a junction that are the largest of those there.
+fn main_road(network: &Network, junction: JunctionId) -> std::collections::BTreeSet<LinkId> {
+    let arriving = &network.junctions[junction].arriving;
+    let best = arriving.iter().map(|link| network.link(*link).class).min();
+    arriving
+        .iter()
+        .copied()
+        .filter(|link| Some(network.link(*link).class) == best)
+        .collect()
+}
+
+fn signs(ui: &mut Ui, game: &mut Game, area: &mut Area, junction: JunctionId, control: &Control) {
+    let Some(session) = &game.session else { return };
+    let district = std::sync::Arc::clone(&session.world.district);
+    let network = &district.network;
+    let (major, halt) = match control {
+        Control::Priority { major, halt } => (major.clone(), *halt),
+        _ => (main_road(network, junction), false),
+    };
+    let is_right = *control == Control::RightFirst;
+    let mut wanted = None;
+    let mut row = area.row(28.0);
+    if ui.button(row.column(108.0), "Right first", is_right) {
+        wanted = Some(Control::RightFirst);
+    }
+    row.column(6.0);
+    let with = |halt| Control::Priority {
+        major: major.clone(),
+        halt,
+    };
+    if ui.button(row.column(108.0), "Give way", !is_right && !halt) {
+        wanted = Some(with(false));
+    }
+    row.column(6.0);
+    if ui.button(row.column(100.0), "Stop", !is_right && halt) {
+        wanted = Some(with(true));
+    }
+    area.row(8.0);
+    for link in &network.junctions[junction].arriving {
+        let mut row = area.row(28.0);
+        row.size.y = 25.0;
+        let is_major = major.contains(link);
+        if is_right {
+            ui.text(row.right(96.0), "as it comes", 14.0, FADED, Align::Right);
+        } else if ui.button(
+            row.right(96.0),
+            if is_major { "goes first" } else { "waits" },
+            is_major,
+        ) {
+            let mut major = major.clone();
+            if !major.remove(link) {
+                major.insert(*link);
+            }
+            wanted = Some(Control::Priority { major, halt });
+        }
+        let text = format!("{} {}", side_of(network, *link), road_name(network, *link));
+        let text = shortened(ui, &text, 15.0, row.size.x - 6.0);
+        ui.text(row, &text, 15.0, PAPER, Align::Left);
+    }
+    area.row(8.0);
+    let mut programme = Programme::plain(network, junction, Layout::Facing, 60);
+    programme.offset = 0;
+    let signals = Control::Signals(programme);
+    let cost = euros(price(&district.controls[junction], &signals));
+    let row = area.row(28.0);
+    if ui.button(row, &format!("Put up signals: {cost}"), false) {
+        wanted = Some(signals);
+    }
+    if let Some(wanted) = wanted.filter(|wanted| wanted != control) {
+        game.set(junction, Some(wanted));
+    }
+}
+
+fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
+    let Some(session) = &game.session else { return };
+    let world = &session.world;
+    let district = std::sync::Arc::clone(&world.district);
+    let link = district.network.link(id);
+    let limit = world.plan.limit(&district, id);
+    let lanes = link.car_lanes().count();
+    let about = format!(
+        "{:.0} m, {lanes} {} this way{}",
+        link.length,
+        if lanes == 1 { "lane" } else { "lanes" },
+        match (link.cycle_lane().is_some(), link.cycling) {
+            (true, _) => ", bicycles apart",
+            (false, true) => ", bicycles among the cars",
+            _ => ", no bicycles",
+        }
+    );
+    let now = game.now.as_ref().map(|now| {
+        let strain = &now.verdict.strain;
+        (strain.stood[id], strain.longest[id], strain.full[id])
+    });
+    let (mut area, closed) = side_panel(ui, 268.0, &road_name(&district.network, id), &about);
+    if closed {
+        game.choose(Chosen::Nothing);
+        return;
+    }
+    if let Some((stood, longest, full)) = now {
+        let text = format!(
+            "Stood here: drivers {:.0} min, cyclists {:.0} min",
+            stood[0] / 60.0,
+            stood[1] / 60.0
+        );
+        ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+        let text = if full > 0.0 {
+            format!(
+                "The queue filled it for {} and blocked the junction",
+                time(full)
+            )
+        } else {
+            format!("The longest queue filled {:.0}% of it", longest * 100.0)
+        };
+        let color = if full > 0.0 { RED } else { FADED };
+        ui.text(area.row(LINE), &text, 14.0, color, Align::Left);
+    }
+    area.row(8.0);
+    ui.text(area.row(LINE), "Limit in km/h", 15.0, BRASS, Align::Left);
+    let mut wanted = None;
+    let limits = game.limits(id);
+    let mut row = area.row(30.0);
+    for one in &limits {
+        if ui.button(row.column(38.0), &one.to_string(), *one == limit) && *one != limit {
+            wanted = Some(*one);
+        }
+        row.column(4.0);
+    }
+    area.row(8.0);
+    let mut row = area.row(28.0);
+    if ui.button(row.column(150.0), "The whole street", game.whole_street) {
+        game.whole_street = true;
+        game.choose(Chosen::Road(id));
+    }
+    row.column(6.0);
+    if ui.button(row.column(150.0), "This stretch", !game.whole_street) {
+        game.whole_street = false;
+        game.choose(Chosen::Road(id));
+    }
+    area.row(6.0);
+    let first = format!("The last is how it was found: {} km/h.", district.limit(id));
+    ui.text(area.row(LINE), &first, 14.0, FADED, Align::Left);
+    if let Some(wanted) = wanted {
+        game.limit(id, wanted);
+    }
+}
+
+/// What to do first, ticked off as it is done.
+fn first_steps(ui: &mut Ui, game: &Game, options: &mut Options, top: f32) {
+    let judged = |one: &Option<Judged>| one.is_some();
+    let steps = [
+        (
+            "Wait until the hour as found is judged",
+            judged(&game.imported),
+        ),
+        (
+            "Click a white ring: a junction with signals",
+            game.programme().is_some() || game.cost() > 0,
+        ),
+        ("Give more green where more people stand", game.cost() > 0),
+        ("See what the same hour comes to now", judged(&game.before)),
+        (
+            "Match the signals along a main road",
+            game.session
+                .as_ref()
+                .is_some_and(|session| session.world.plan.controls.len() > 1),
+        ),
+        (
+            "Meet the goal",
+            game.standing().is_some_and(|standing| standing.is_met()),
+        ),
+    ];
+    if steps.iter().all(|(_, done)| *done) {
+        options.set_hints(false);
+        return;
+    }
+    let panel = Area::new(12.0, top + 10.0, LEFT, 42.0 + 23.0 * steps.len() as f32);
+    ui.panel(panel);
+    let mut area = panel.inset(10.0);
+    let mut head = area.row(22.0);
+    if ui.button(head.right(50.0), "Hide", false) {
+        options.set_hints(false);
+    }
+    ui.text(head, "First steps", 16.0, BRASS, Align::Left);
+    let current = steps.iter().position(|(_, done)| !done);
+    for (index, (text, done)) in steps.iter().enumerate() {
+        let mut row = area.row(23.0);
+        let mut dot = row.column(18.0);
+        dot.at += Vec2::new(1.0, 7.0);
+        dot.size = Vec2::splat(9.0);
+        ui.fill(dot, 4.5, if *done { GREEN } else { 0x55636a }, 1.0);
+        let color = if current == Some(index) { PAPER } else { FADED };
+        ui.text(row, text, 15.0, color, Align::Left);
+    }
+}
+
+/// The hour is over: it can be played again.
+fn over(ui: &mut Ui, game: &mut Game) {
+    if !game
+        .session
+        .as_ref()
+        .is_some_and(|session| session.world.is_over())
+    {
+        return;
+    }
+    let area = Area::new(ui.size.x / 2.0 - 190.0, ui.size.y - 104.0, 380.0, 52.0);
+    ui.panel(area);
+    let mut row = area.inset(10.0);
+    if ui.button(row.right(130.0), "Play it again", true) {
+        game.again();
+    }
+    ui.text(row, "The hour is over.", 17.0, PAPER, Align::Left);
+}
+
+/// The names of the larger streets, each once.
+fn names(ui: &mut Ui, game: &Game) {
+    let Some(session) = &game.session else { return };
+    let network = &session.world.district.network;
+    let size = ui.size * ui.scale;
+    let mut best: BTreeMap<&str, (f64, DVec2)> = BTreeMap::new();
+    let most = if game.camera.distance < 500.0 {
+        Class::Street
+    } else {
+        Class::Tertiary
+    };
+    for link in network.links() {
+        if link.name.is_empty() || link.class > most {
+            continue;
+        }
+        let at = link.place(0, link.length / 2.0).0;
+        let Some(seen) = game.camera.project(placed(at, 0.0).as_dvec3(), size) else {
+            continue;
+        };
+        if seen.cmplt(Vec2::ZERO).any() || seen.cmpgt(size).any() {
+            continue;
+        }
+        let entry = best.entry(&link.name).or_insert((0.0, at));
+        if link.length > entry.0 {
+            *entry = (link.length, at);
+        }
+    }
+    let mut longest: Vec<(&str, f64, DVec2)> = best
+        .into_iter()
+        .map(|(name, (length, at))| (name, length, at))
+        .collect();
+    longest.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut taken: Vec<Area> = Vec::new();
+    for (name, _, at) in longest.into_iter().take(16) {
+        let Some(seen) = game.camera.project(placed(at, 0.0).as_dvec3(), size) else {
+            continue;
+        };
+        let width = ui.width(name, 13.0) + 12.0;
+        let area = Area {
+            at: seen / ui.scale - Vec2::new(width / 2.0, 9.0),
+            size: Vec2::new(width, 18.0),
+        };
+        let meets = |other: &Area| {
+            (area.at - other.at).cmplt(other.size).all()
+                && (other.at - area.at).cmplt(area.size).all()
+        };
+        if taken.iter().any(meets) {
+            continue;
+        }
+        ui.fill(area, 4.0, INK, 0.72);
+        ui.text(area, name, 13.0, PAPER, Align::Center);
+        taken.push(area);
+    }
+}
+
+/// Where the map is from. The licence asks for it wherever the map shows.
+fn credit(ui: &mut Ui) {
+    let text = "Map data © OpenStreetMap contributors, ODbL: openstreetmap.org/copyright";
+    let width = ui.width(text, 13.0) + 16.0;
+    let area = Area::new(ui.size.x - width - 12.0, ui.size.y - 28.0, width, 20.0);
+    ui.fill(area, 4.0, INK, 0.82);
+    ui.text(area, text, 13.0, PAPER, Align::Center);
+}
+
+fn notice(ui: &mut Ui, game: &Game) {
+    let text = match (&game.opening, &game.notice) {
+        (Some((name, ..)), _) => format!("Reading {name}…"),
+        (None, Some((text, _))) => text.clone(),
+        _ => return,
+    };
+    // In as many lines as it takes.
+    let mut lines = vec![String::new()];
+    for word in text.split(' ') {
+        let last = lines.len() - 1;
+        let longer = format!("{} {word}", lines[last]);
+        if ui.width(&longer, 16.0) > 560.0 {
+            lines.push(word.into());
+        } else {
+            lines[last] = longer.trim_start().into();
+        }
+    }
+    let height = 20.0 + LINE * lines.len() as f32;
+    let area = Area::new(
+        ui.size.x / 2.0 - 300.0,
+        ui.size.y - 116.0 - height,
+        600.0,
+        height,
+    );
+    ui.fill(area, 7.0, INK, 0.97);
+    ui.fill(
+        Area::new(area.at.x + 8.0, area.at.y + 10.0, 4.0, height - 20.0),
+        2.0,
+        BRASS,
+        1.0,
+    );
+    let mut rows = area.inset(10.0);
+    for line in lines {
+        ui.text(rows.row(LINE), &line, 16.0, PAPER, Align::Center);
+    }
+}
+
+/// A panel in the middle.
+fn middle(ui: &mut Ui, width: f32, height: f32) -> Area {
+    let area = Area {
+        at: (ui.size - Vec2::new(width, height)) / 2.0,
+        size: Vec2::new(width, height),
+    };
+    ui.panel(area);
+    area.inset(24.0)
+}
+
+fn title(ui: &mut Ui, game: &mut Game) {
+    let mut area = middle(ui, 640.0, 520.0);
+    ui.text(area.row(46.0), "GREEN WAVE", 44.0, BRASS, Align::Center);
+    area.row(6.0);
+    for line in [
+        "You are the traffic engineer of a real place. Its roads are what they are;",
+        "you change how they are used, so that people lose less time on them.",
+    ] {
+        ui.text(area.row(LINE), line, 16.0, PAPER, Align::Center);
+    }
+    area.row(12.0);
+    let begun = game.session.is_some();
+    if (begun || game.has_save) && game.opening.is_none() {
+        if ui.button(
+            area.row(36.0),
+            if begun {
+                "Back to the game"
+            } else {
+                "Go on with the saved game"
+            },
+            true,
+        ) {
+            if begun {
+                game.page = Page::Play;
+            } else {
+                game.resume();
+            }
+            return;
+        }
+    } else {
+        area.row(36.0);
+    }
+    area.row(12.0);
+    let mut row = area.row(30.0);
+    ui.text(row.column(90.0), "The hour", 16.0, FADED, Align::Left);
+    for hour in [Hour::Morning, Hour::Midday, Hour::Evening] {
+        if ui.button(row.column(120.0), hour.name(), game.hour == hour) {
+            game.hour = hour;
+        }
+        row.column(8.0);
+    }
+    area.row(10.0);
+    for district in districts() {
+        let mut row = area.row(58.0);
+        row.size.y = 52.0;
+        ui.fill(row, 6.0, 0x2b3439, 1.0);
+        let mut inner = row.inset(8.0);
+        let begin = inner.right(90.0);
+        if ui.button(begin, "Begin", false) {
+            game.begin(district);
+            return;
+        }
+        ui.text(inner.row(19.0), district.name, 17.0, PAPER, Align::Left);
+        ui.text(inner.row(18.0), district.about, 13.0, FADED, Align::Left);
+    }
+    area.row(4.0);
+    let mut row = area.row(34.0);
+    let open = row.column(170.0);
+    if cfg!(target_arch = "wasm32") {
+        if ui.button(open, "Open a map file", false) {
+            game.wants_file = true;
+        }
+    } else {
+        ui.disabled(open, "Drop a map file");
+    }
+    row.column(12.0);
+    let about = "A few square km from openstreetmap.org, Export: .osm or .osm.pbf";
+    ui.text(row, about, 14.0, FADED, Align::Left);
+}
+
+fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options) {
+    let mut area = middle(ui, 720.0, 640.0);
+    let mut head = area.row(34.0);
+    if ui.button(head.right(80.0), "Close", true) {
+        game.page = Page::Play;
+    }
+    ui.text(
+        head,
+        "How to make a district flow",
+        26.0,
+        BRASS,
+        Align::Left,
+    );
+    area.row(6.0);
+    let key = |action| controls.name(action);
+    let lines = [
+        "Everybody has somewhere to go. What they lose is the time they take over the same way on empty roads.".into(),
+        "After each change the whole hour is played again behind the map, with the same people on the same".into(),
+        "errands. So the figures at the left differ by your change and by nothing else.".into(),
+        format!(
+            "The goal: {:.0}% less lost than as found, for {} at most, and neither those who drive nor those who",
+            GOAL.saving * 100.0,
+            euros(GOAL.budget)
+        ),
+        "cycle may pay for it. What you take back costs nothing.".into(),
+        String::new(),
+        "White rings are junctions with signals. A longer cycle lets more through but makes everybody wait".into(),
+        "longer; between two phases nobody goes for five seconds. Where few turn left, let them go together".into(),
+        "with those they cross; where many do, they need a phase of their own.".into(),
+        "A queue that reaches back to the last junction blocks it. Less green there can then be better.".into(),
+        "Signals close together work as one: with the same cycle, begun the right time apart, those the one".into(),
+        "lets go find the next one green. That suits one direction, and cars and bicycles differ in speed.".into(),
+        "A lower limit costs time on an empty road, but shortens the gaps that others need to get in.".into(),
+        "Bicycles without a lane of their own ride among the cars, and cars wait for room to pass them.".into(),
+        "A map does not know how signals are timed: what you find is a guess, and so is where people go.".into(),
+        String::new(),
+        "Drag the map to move it, drag with the right button to turn it, scroll to come nearer.".into(),
+        format!(
+            "{}{}{}{} move, {} and {} turn. {} pauses, 1, 2 and 3 set the speed, {} plays the hour again.",
+            key("north"), key("west"), key("south"), key("east"),
+            key("turn_left"), key("turn_right"), key("pause"), key("again")
+        ),
+        format!(
+            "{} goes to the next signals, {} to the next phase, {} and {} give it more or less green,",
+            key("next"), key("phase"), key("longer"), key("shorter")
+        ),
+        format!(
+            "{} and {} shift the cycle, {} puts the movements together otherwise, {} changes what the map shows.",
+            key("earlier"), key("later"), key("layout"), key("queues")
+        ),
+        "The game saves itself.".into(),
+    ];
+    for line in lines {
+        ui.text(area.row(LINE), &line, 15.0, PAPER, Align::Left);
+    }
+    area.row(12.0);
+    let mut row = area.row(30.0);
+    ui.text(row.column(64.0), "Sound", 15.0, FADED, Align::Left);
+    for (label, volume) in [("Off", 0.0), ("Low", 0.3), ("Full", 0.6)] {
+        let on = (options.volume() - volume).abs() < 0.05;
+        if ui.button(row.column(54.0), label, on) {
+            options.set_volume(volume);
+        }
+        row.column(6.0);
+    }
+    row.column(20.0);
+    let shadows = options.shadows();
+    if ui.button(row.column(110.0), "Shadows", shadows) {
+        options.set_shadows(!shadows);
+    }
+    row.column(6.0);
+    let hints = options.hints();
+    if ui.button(row.column(110.0), "First steps", hints) {
+        options.set_hints(!hints);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn figures_read_well() {
+        assert_eq!(euros(1_500), "€1,500");
+        assert_eq!(euros(400), "€400");
+        assert_eq!(time(83.4), "1:23");
+    }
+}

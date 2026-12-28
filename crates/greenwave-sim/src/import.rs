@@ -25,6 +25,19 @@ pub const MOST_LINKS: usize = 3_000;
 /// Fewer links than this are no district.
 const FEWEST_LINKS: usize = 4;
 
+const SMALLER: &str = "Take a smaller piece: on openstreetmap.org, Export gives one of a few \
+                       square kilometres.";
+
+/// What to say to a file of more than [`LARGEST_FILE`] bytes, which need not even be read.
+#[must_use]
+pub fn too_large(bytes: u64) -> String {
+    format!(
+        "The file has {} MB, and {} MB is the most the game takes. {SMALLER}",
+        bytes >> 20,
+        LARGEST_FILE >> 20
+    )
+}
+
 /// Metres in a degree of latitude.
 const DEGREE: f64 = 111_195.0;
 
@@ -60,14 +73,8 @@ impl Ground {
 ///
 /// Why no district can be made of it, in a sentence for the player.
 pub fn read(name: &str, bytes: &[u8]) -> Result<Plain, String> {
-    const SMALLER: &str = "Take a smaller piece: on openstreetmap.org, Export gives one of a few \
-                           square kilometres.";
     if bytes.len() > LARGEST_FILE {
-        return Err(format!(
-            "The file has {} MB, and {} MB is the most the game takes. {SMALLER}",
-            bytes.len() >> 20,
-            LARGEST_FILE >> 20
-        ));
+        return Err(too_large(bytes.len() as u64));
     }
     let unpacked;
     let bytes = if bytes.starts_with(&[0x1f, 0x8b]) {

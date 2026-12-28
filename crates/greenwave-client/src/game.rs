@@ -111,6 +111,9 @@ pub struct Game {
     pub replaced: bool,
     /// The player asked to open a file.
     pub wants_file: bool,
+    /// A file that is about to be read, and the frames until then: reading takes a moment in which
+    /// nothing moves, and the player is told before.
+    pub opening: Option<(String, Vec<u8>, u8)>,
     owed: f64,
     last_places: Vec<Option<(DVec2, DVec2)>>,
     since_saved: f64,
@@ -140,6 +143,7 @@ impl Default for Game {
             sounds: Vec::new(),
             replaced: false,
             wants_file: false,
+            opening: None,
             owed: 0.0,
             last_places: Vec::new(),
             since_saved: 0.0,
@@ -184,6 +188,14 @@ impl Game {
         }
     }
 
+    /// A file came in, or did not.
+    pub fn arrive(&mut self, name: &str, read: Result<Vec<u8>, String>) {
+        match read {
+            Ok(bytes) => self.opening = Some((name.into(), bytes, 3)),
+            Err(why) => self.refuse(&why),
+        }
+    }
+
     pub fn refuse(&mut self, why: &str) {
         self.say(why);
         self.sounds.push("refused");
@@ -191,7 +203,10 @@ impl Game {
 
     /// Goes on with the saved game.
     pub fn resume(&mut self) {
-        match store::saved_game().ok_or("there is no saved game".into()).and_then(Session::resume) {
+        match store::saved_game()
+            .ok_or("there is no saved game".into())
+            .and_then(Session::resume)
+        {
             Ok(session) => self.take_up(session),
             Err(why) => self.refuse(&why),
         }
@@ -206,7 +221,11 @@ impl Game {
         let focus = if signals.is_empty() {
             middle
         } else {
-            signals.iter().map(|one| network.junctions[*one].at).sum::<DVec2>() / signals.len() as f64
+            signals
+                .iter()
+                .map(|one| network.junctions[*one].at)
+                .sum::<DVec2>()
+                / signals.len() as f64
         };
         self.camera = Camera::over(DVec2::new(focus.x, -focus.y), 900.0);
         let reach = low.abs().max(high.abs());
@@ -245,14 +264,20 @@ impl Game {
     /// Gives a command; the hour on show goes on with it, and is played again from the beginning
     /// behind it.
     pub fn give(&mut self, command: Command) {
-        let Some(session) = &mut self.session else { return };
+        let Some(session) = &mut self.session else {
+            return;
+        };
         match session.apply(command) {
             Ok(()) => {
                 self.sounds.push("changed");
                 let plan = session.world.plan.clone();
                 // What was asked for before does not matter any more, but the hour as imported does.
                 self.pending.retain(|plan| *plan == Plan::default());
-                if self.trial.as_ref().is_some_and(|trial| *trial.plan() != Plan::default()) {
+                if self
+                    .trial
+                    .as_ref()
+                    .is_some_and(|trial| *trial.plan() != Plan::default())
+                {
                     self.trial = None;
                 }
                 if self.now.as_ref().is_none_or(|now| now.plan != plan) {
@@ -315,7 +340,9 @@ impl Game {
     }
 
     pub fn lay_out(&mut self, layout: Layout) {
-        let Some((junction, old)) = self.programme() else { return };
+        let Some((junction, old)) = self.programme() else {
+            return;
+        };
         let Some(session) = &self.session else { return };
         let network = &session.world.district.network;
         let mut programme = Programme::plain(network, junction, layout, old.cycle());
@@ -330,7 +357,9 @@ impl Game {
         let (junction, programme) = self.programme()?;
         let network = &self.session.as_ref()?.world.district.network;
         let greens: Vec<u64> = programme.phases.iter().map(|phase| phase.green).collect();
-        Layout::ALL.into_iter().find(|layout| layout.phases(network, junction) == greens)
+        Layout::ALL
+            .into_iter()
+            .find(|layout| layout.phases(network, junction) == greens)
     }
 
     /// Sets the signals chosen so that those the neighbour lets go arrive on green.
@@ -348,7 +377,10 @@ impl Game {
         let links = if self.whole_street {
             network.street(link)
         } else {
-            [Some(link), network.link(link).opposite].into_iter().flatten().collect()
+            [Some(link), network.link(link).opposite]
+                .into_iter()
+                .flatten()
+                .collect()
         };
         self.give(Command::SetLimit { links, limit });
     }
@@ -356,7 +388,9 @@ impl Game {
     /// The limits that can be put up on a road, the one it came with last.
     #[must_use]
     pub fn limits(&self, link: LinkId) -> Vec<u32> {
-        let Some(session) = &self.session else { return Vec::new() };
+        let Some(session) = &self.session else {
+            return Vec::new();
+        };
         let first = session.world.district.limit(link);
         let lower = LIMITS.into_iter().filter(|limit| *limit < first);
         lower.chain([first]).collect()
@@ -380,7 +414,10 @@ impl Game {
             Chosen::Junction(junction) => junction + 1,
             _ => 0,
         };
-        let next = all.iter().find(|(junction, _)| *junction >= after).or(all.first());
+        let next = all
+            .iter()
+            .find(|(junction, _)| *junction >= after)
+            .or(all.first());
         if let Some((junction, _)) = next {
             let at = world.district.network.junctions[*junction].at;
             self.choose(Chosen::Junction(*junction));
@@ -402,9 +439,15 @@ impl Game {
             return;
         }
         let far = self.camera.distance * seconds * 0.9;
-        let by = DVec2::new(controls.axis("west", "east"), controls.axis("south", "north"));
+        let by = DVec2::new(
+            controls.axis("west", "east"),
+            controls.axis("south", "north"),
+        );
         self.camera.pan(by * far);
-        self.camera.turn(controls.axis("turn_left", "turn_right") * seconds * 1.6, 0.0);
+        self.camera.turn(
+            controls.axis("turn_left", "turn_right") * seconds * 1.6,
+            0.0,
+        );
         let nearer = controls.axis("nearer", "farther");
         self.camera.zoom((nearer * seconds * 1.5).exp(), None);
         for speed in 1..SPEEDS.len() {
@@ -434,7 +477,9 @@ impl Game {
         if controls.pressed("next") {
             self.next_signals();
         }
-        let phases = self.programme().map_or(0, |(_, programme)| programme.phases.len());
+        let phases = self
+            .programme()
+            .map_or(0, |(_, programme)| programme.phases.len());
         if phases > 0 {
             if controls.pressed("phase") {
                 self.phase = (self.phase + 1) % phases;
@@ -450,7 +495,9 @@ impl Game {
                 }
             }
             if controls.pressed("layout") {
-                let at = Layout::ALL.iter().position(|layout| Some(*layout) == self.layout());
+                let at = Layout::ALL
+                    .iter()
+                    .position(|layout| Some(*layout) == self.layout());
                 self.lay_out(Layout::ALL[at.map_or(0, |at| (at + 1) % Layout::ALL.len())]);
             }
         }
@@ -491,7 +538,8 @@ impl Game {
             return;
         }
         if pointer.wheel != 0.0 {
-            self.camera.zoom(f64::from(-pointer.wheel * 0.16).exp(), ground);
+            self.camera
+                .zoom(f64::from(-pointer.wheel * 0.16).exp(), ground);
         }
         if pointer.back {
             self.choose(Chosen::Nothing);
@@ -504,16 +552,22 @@ impl Game {
 
     /// What lies under the pointer: a junction where something can be decided, else a road.
     fn at(&self, pixel: Vec2, ground: DVec2, size: Vec2) -> Chosen {
-        let Some(session) = &self.session else { return Chosen::Nothing };
+        let Some(session) = &self.session else {
+            return Chosen::Nothing;
+        };
         let network = &session.world.district.network;
         let at = DVec2::new(ground.x, -ground.y);
         let near = network
             .junctions
             .iter()
             .enumerate()
-            .filter(|(_, junction)| junction.at.distance(at) < 80.0 && junction.is_crossing(network))
+            .filter(|(_, junction)| {
+                junction.at.distance(at) < 80.0 && junction.is_crossing(network)
+            })
             .filter_map(|(id, junction)| {
-                let seen = self.camera.project(placed(junction.at, 0.0).as_dvec3(), size)?;
+                let seen = self
+                    .camera
+                    .project(placed(junction.at, 0.0).as_dvec3(), size)?;
                 let apart = seen.distance(pixel);
                 let is_on = apart < NEAR || junction.at.distance(at) < 9.0;
                 is_on.then_some((apart, id))
@@ -555,6 +609,15 @@ impl Game {
             }
         }
         self.since_marked += seconds;
+        if let Some((name, bytes, frames)) = &mut self.opening {
+            *frames -= 1;
+            if *frames == 0 {
+                let (name, bytes) = (std::mem::take(name), std::mem::take(bytes));
+                self.opening = None;
+                self.open_file(&name, &bytes);
+            }
+            return;
+        }
         if self.page != Page::Play {
             return;
         }
@@ -562,7 +625,9 @@ impl Game {
         if self.since_saved > SAVES {
             self.save();
         }
-        let Some(session) = &mut self.session else { return };
+        let Some(session) = &mut self.session else {
+            return;
+        };
         self.owed += seconds * SPEEDS[self.speed] * TICKS_PER_SECOND as f64;
         let ticks = self.owed.floor();
         self.owed -= ticks;
@@ -591,7 +656,9 @@ impl Game {
         let Some(session) = &self.session else { return };
         let world = &session.world;
         if self.trial.is_none() {
-            let Some(plan) = self.pending.pop_front() else { return };
+            let Some(plan) = self.pending.pop_front() else {
+                return;
+            };
             self.trial = Some(Trial::new(&world.district, &world.demand, plan));
         }
         let Some(trial) = &mut self.trial else { return };
@@ -626,7 +693,11 @@ impl Game {
             self.imported = Some(judged.clone());
         } else if let Some(now) = &self.now {
             let lost = |judged: &Judged| judged.verdict.report.all().lost();
-            self.sounds.push(if lost(&judged) < lost(now) { "better" } else { "worse" });
+            self.sounds.push(if lost(&judged) < lost(now) {
+                "better"
+            } else {
+                "worse"
+            });
         }
         self.before = self.now.replace(judged);
         self.since_marked = f64::MAX;
@@ -646,7 +717,9 @@ impl Game {
     /// What the plan costs.
     #[must_use]
     pub fn cost(&self) -> u32 {
-        self.session.as_ref().map_or(0, |session| session.world.plan.cost(&session.world.district))
+        self.session.as_ref().map_or(0, |session| {
+            session.world.plan.cost(&session.world.district)
+        })
     }
 
     /// How the plan as last judged stands against the goal.
@@ -654,7 +727,37 @@ impl Game {
     pub fn standing(&self) -> Option<Standing> {
         let (imported, now) = (self.imported.as_ref()?, self.now.as_ref()?);
         let cost = now.plan.cost(&self.session.as_ref()?.world.district);
-        Some(Standing::new(&GOAL, cost, &imported.verdict.report, &now.verdict.report))
+        Some(Standing::new(
+            &GOAL,
+            cost,
+            &imported.verdict.report,
+            &now.verdict.report,
+        ))
+    }
+
+    /// The game in figures, for whoever looks at the page from outside.
+    #[cfg(target_arch = "wasm32")]
+    pub fn figures(&self) -> Vec<(&'static str, String)> {
+        let lost = |judged: &Option<Judged>| {
+            judged.as_ref().map_or(String::new(), |judged| {
+                format!("{:.2}", judged.verdict.report.all().lost())
+            })
+        };
+        vec![
+            ("data-page", format!("{:?}", self.page).to_lowercase()),
+            ("data-imported", lost(&self.imported)),
+            ("data-before", lost(&self.before)),
+            ("data-now", lost(&self.now)),
+            ("data-trying", self.is_trying().to_string()),
+            ("data-cost", self.cost().to_string()),
+            (
+                "data-clock",
+                self.session
+                    .as_ref()
+                    .map_or(0, |session| session.world.tick / 200)
+                    .to_string(),
+            ),
+        ]
     }
 
     // For the picture.
@@ -671,7 +774,10 @@ impl Game {
         if before.0.distance(now.0) > 40.0 {
             return Some(now);
         }
-        Some((before.0.lerp(now.0, share), before.1.lerp(now.1, share).normalize_or(now.1)))
+        Some((
+            before.0.lerp(now.0, share),
+            before.1.lerp(now.1, share).normalize_or(now.1),
+        ))
     }
 
     /// What to lay over the map. Queues are looked at twice a second, or the picture flickers.
@@ -680,7 +786,9 @@ impl Game {
             return self.marks.clone();
         }
         self.since_marked = 0.0;
-        let Some(session) = &self.session else { return Marks::default() };
+        let Some(session) = &self.session else {
+            return Marks::default();
+        };
         let world = &session.world;
         let network = &world.district.network;
         let mut marks = Marks::default();
@@ -714,16 +822,26 @@ impl Game {
             Overlay::Nothing => {}
         }
         for (junction, _) in greenwave_sim::engineer::signals(&world.district, &world.plan) {
-            marks.rings.push((network.junctions[junction].at, 10.0, 0xf4f1e6));
+            marks
+                .rings
+                .push((network.junctions[junction].at, 10.0, 0xf4f1e6));
         }
         match self.chosen {
             Chosen::Junction(junction) => {
-                marks.rings.push((network.junctions[junction].at, 22.0, 0xe2b04a));
+                marks
+                    .rings
+                    .push((network.junctions[junction].at, 22.0, 0xe2b04a));
             }
             Chosen::Road(link) => {
-                let links = if self.whole_street { network.street(link) } else { vec![link] };
+                let links = if self.whole_street {
+                    network.street(link)
+                } else {
+                    vec![link]
+                };
                 marks.links.retain(|(id, _)| !links.contains(id));
-                marks.links.extend(links.into_iter().map(|link| (link, 0xe2b04a)));
+                marks
+                    .links
+                    .extend(links.into_iter().map(|link| (link, 0xe2b04a)));
             }
             Chosen::Nothing => {}
         }
@@ -767,7 +885,11 @@ mod tests {
             .iter()
             .find_map(|(junction, _)| Some((*junction, game.seen(*junction, size)?)))
             .unwrap();
-        let click = Pointer { at, click: true, ..Pointer::default() };
+        let click = Pointer {
+            at,
+            click: true,
+            ..Pointer::default()
+        };
         game.point(&click, size, false);
         assert_eq!(game.chosen, Chosen::Junction(junction));
         game.lengthen(0, 10);
