@@ -199,12 +199,20 @@ fn alone(district: &Arc<District>) {
 
 /// How many leave a lane in the first twenty seconds of a green, where so many stand that the
 /// lane does not run empty; by how many of them are lorries.
-fn greens(district: &Arc<District>, volume: f64) {
+fn greens(district: &Arc<District>, volume: f64, only_straight: bool) {
     let network = &district.network;
     let mut counts: BTreeMap<(&str, usize), Vec<f64>> = BTreeMap::new();
     let mut heads: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+    let mut held: BTreeMap<(String, Option<bool>, usize), u32> = BTreeMap::new();
     for seed in 1..=2 {
-        let demand = Arc::new(Demand::new(district, Hour::Morning, seed, volume));
+        let mut demand = Demand::new(district, Hour::Morning, seed, volume);
+        if only_straight {
+            demand.trips.retain(|trip| {
+                let same = network.link(trip.from).name == network.link(trip.to).name;
+                same && !trip.kind.is_bicycle()
+            });
+        }
+        let demand = Arc::new(demand);
         let mut world = World::new(Arc::clone(district), demand, Plan::default());
         struct Run {
             since: u64,
@@ -280,6 +288,14 @@ fn greens(district: &Arc<District>, volume: f64) {
                     }
                     if world.tick - run.since >= 20 * TICKS_PER_SECOND || !green {
                         if green {
+                            if run.left < 4
+                                && let Some(trip) = run.queue.get(run.left)
+                            {
+                                let why = format!("{:?}", world.why(*trip));
+                                let why = why.split('(').take(2).collect::<Vec<_>>().join("(");
+                                let me = world.vehicles[*trip].as_ref().map(|me| me.speed > 0.0);
+                                *held.entry((why, me, run.left)).or_default() += 1;
+                            }
                             let way = if run.turned * 2 > run.left {
                                 "mostly turning"
                             } else {
@@ -303,6 +319,7 @@ fn greens(district: &Arc<District>, volume: f64) {
             mean(&all)
         );
     }
+    println!("- held after 20 s: {held:?}");
     for (kind, all) in heads {
         println!(
             "- seconds from the one before to {kind}, from the fifth on: {}",
@@ -312,16 +329,27 @@ fn greens(district: &Arc<District>, volume: f64) {
 }
 
 /// Signals in a row, each shifted against the one before by the way's time and more or less.
-fn row(apart: f64, volume: f64) {
+fn row(apart: f64, volume: f64, only_straight: bool) {
     let district = corridor(4, apart);
     let network = &district.network;
+    let drawn = |seed| {
+        let mut demand = Demand::new(&district, Hour::Midday, seed, volume);
+        if only_straight {
+            demand.trips.retain(|trip| {
+                let same = network.link(trip.from).name == network.link(trip.to).name;
+                same && !trip.kind.is_bicycle()
+            });
+        }
+        Arc::new(demand)
+    };
     let mut chain = signals(&district, &Plan::default());
     chain.sort_by(|a, b| {
         let x = |junction: usize| network.junctions[junction].at.x;
         x(a.0).total_cmp(&x(b.0))
     });
     println!(
-        "\nFour signals {apart} m apart, {volume} times the traffic; seconds lost by each who drives, all and by direction:\n"
+        "\nFour signals {apart} m apart, {volume} times the traffic{}; seconds lost by each who drives, all and by direction:\n",
+        if only_straight { ", nobody turns" } else { "" }
     );
     println!("| Shift from one to the next | all | eastward | westward | side roads |");
     println!("| --- | --- | --- | --- | --- |");
@@ -350,7 +378,7 @@ fn row(apart: f64, volume: f64) {
         let mut lost = [0.0; 4];
         let mut many = [0.0; 4];
         for seed in 1..=4 {
-            let demand = Arc::new(Demand::new(&district, Hour::Midday, seed, volume));
+            let demand = drawn(seed);
             let mut world = World::new(Arc::clone(&district), Arc::clone(&demand), plan.clone());
             while !world.is_over() {
                 world.tick();
@@ -413,7 +441,7 @@ fn main() {
         println!("| --- | --- | --- | --- | --- | --- |");
         alone(&district);
         println!();
-        greens(&district, 1.3);
+        greens(&district, 1.3, false);
     }
     println!("\n## A straight road\n");
     let straight = corridor(1, 300.0);
@@ -423,8 +451,10 @@ fn main() {
     println!("| --- | --- | --- | --- | --- | --- |");
     alone(&straight);
     println!();
-    greens(&straight, 1.5);
-    for (apart, volume) in [(300.0, 0.7), (300.0, 1.0)] {
-        row(apart, volume);
+    greens(&straight, 1.5, false);
+    println!("\nThe same without bicycles and where nobody turns:\n");
+    greens(&straight, 5.0, true);
+    for (volume, only_straight) in [(0.7, false), (1.2, true), (2.0, true), (3.0, true)] {
+        row(300.0, volume, only_straight);
     }
 }

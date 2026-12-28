@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::count::Counts;
+use crate::count::{Counts, DISCHARGE};
 use crate::geometry::{bend, heading};
 use crate::network::{JunctionId, Network, Way};
 
@@ -18,6 +18,9 @@ pub const GREEN: std::ops::RangeInclusive<u32> = 5..=90;
 /// The shortest and the longest cycle.
 pub const CYCLE: std::ops::RangeInclusive<u32> = 25..=150;
 
+/// Beyond this a longer cycle only lets the queues grow.
+const LONGEST_WORKED_OUT: u32 = 120;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Phase {
     /// The movements that have green, one bit each.
@@ -25,11 +28,30 @@ pub struct Phase {
     pub seconds: u32,
 }
 
+/// What decides when a phase ends and which is next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Runs {
+    /// The clock: each phase in its turn, as long as it is set.
+    #[default]
+    Fixed,
+    /// Whoever is there: green stays while vehicles come, no longer than it is set where somebody
+    /// else waits, and a phase nobody waits for is left out.
+    Answers,
+    /// The queues: the phase with most vehicles before it and fewest behind it goes next.
+    Pressure,
+}
+
+impl Runs {
+    pub const ALL: [Self; 3] = [Self::Fixed, Self::Answers, Self::Pressure];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Programme {
     pub phases: Vec<Phase>,
-    /// Seconds after the full cycle at which the first phase begins.
+    /// Seconds after the full cycle at which the first phase begins, where the clock decides.
     pub offset: u32,
+    #[serde(default)]
+    pub runs: Runs,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,8 +216,40 @@ impl Programme {
                 })
                 .collect(),
             offset: 0,
+            runs: Runs::Fixed,
         };
         programme.share(&weights, greens);
+        programme
+    }
+
+    /// Times worked out from the traffic that was counted (Webster's rule): the cycle is as long as
+    /// the junction is busy, and each phase gets its part of it by those who need it most.
+    #[must_use]
+    pub fn worked_out(
+        network: &Network,
+        counts: &Counts,
+        junction: JunctionId,
+        phases: &[u64],
+    ) -> Self {
+        let needs = counts.needs(network, junction, phases);
+        let busy = (needs.iter().sum::<f64>() / DISCHARGE).min(0.95);
+        let changes = f64::from(CHANGE) * phases.len() as f64;
+        let cycle = ((1.5 * changes + 5.0) / (1.0 - busy)).round() as u32;
+        let least = (GREEN.start() + CHANGE) * phases.len() as u32;
+        let cycle = cycle.clamp(least.max(*CYCLE.start()), LONGEST_WORKED_OUT.max(least));
+        let mut programme = Self {
+            phases: phases
+                .iter()
+                .map(|green| Phase {
+                    green: *green,
+                    seconds: *GREEN.start(),
+                })
+                .collect(),
+            offset: 0,
+            runs: Runs::Fixed,
+        };
+        let weights: Vec<f64> = needs.iter().map(|need| need + 20.0).collect();
+        programme.share(&weights, cycle.saturating_sub(CHANGE * phases.len() as u32));
         programme
     }
 
@@ -355,6 +409,7 @@ mod tests {
                 },
             ],
             offset: 7,
+            runs: Runs::Fixed,
         }
     }
 

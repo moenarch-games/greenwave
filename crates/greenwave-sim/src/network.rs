@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
-use crate::geometry::{self, along, bend, crossing, heading, length, side};
+use crate::geometry::{self, Bend, along, bend, crossing, heading, length, side};
 use crate::hash::Hasher;
 use crate::signal::Programme;
 
@@ -192,8 +192,8 @@ pub struct Turn {
     pub cycles: bool,
     pub path: Vec<DVec2>,
     pub length: f64,
-    /// As fast as its bend allows.
-    pub speed: f64,
+    /// The radius of its bend; without end where it goes straight on.
+    pub radius: f64,
     /// Which of its junction's movements it belongs to.
     pub movement: usize,
     pub conflicts: Vec<Conflict>,
@@ -283,6 +283,8 @@ pub struct Network {
     /// The number of the first lane of each link, counted through the network.
     pub first_lane: Vec<usize>,
     pub lanes: usize,
+    /// The bends of each link.
+    pub bends: Vec<Vec<Bend>>,
 }
 
 impl Network {
@@ -305,6 +307,7 @@ impl Network {
             network.first_lane.push(network.lanes);
             network.lanes += link.lanes.len();
             network.onward.push(vec![Vec::new(); link.lanes.len()]);
+            network.bends.push(geometry::bends(&link.path));
         }
         network.plain = plain;
         for from in 0..network.plain.links.len() {
@@ -335,12 +338,16 @@ impl Network {
     #[must_use]
     pub fn hash(&self) -> u64 {
         let mut hasher = Hasher::default();
-        for link in self.links() {
+        for (id, link) in self.links().iter().enumerate() {
             hasher.word(link.from as u64);
             hasher.word(link.to as u64);
             hasher.word(link.lanes.len() as u64);
             hasher.real(link.length);
             hasher.real(link.limit);
+            hasher.word(self.bends[id].len() as u64);
+            for bend in &self.bends[id] {
+                hasher.real(bend.radius);
+            }
             hasher.real(link.homes);
             hasher.real(link.jobs);
         }
@@ -348,7 +355,7 @@ impl Network {
             hasher.word(turn.from_lane as u64);
             hasher.word(turn.to_lane as u64);
             hasher.real(turn.length);
-            hasher.real(turn.speed);
+            hasher.real(turn.radius.min(1e9));
             hasher.word(turn.conflicts.len() as u64);
         }
         hasher.finish()
@@ -401,11 +408,18 @@ impl Network {
             let path = geometry::curve(start, out, end, into);
             let length = length(&path).max(1.0);
             let angle = bend(out, into).abs();
-            // Two and a half metres a second squared to the side.
-            let speed = if angle < 0.15 {
+            // The bend may begin before the junction and end behind it.
+            let near = |link: &Link, end: bool| {
+                let path = &link.path;
+                let last = if end { path.len() - 1 } else { 1 };
+                path[last].distance(path[last - 1]) / 2.0
+            };
+            let links = &self.plain.links;
+            let room = length / 2.0 + near(&links[from], true).min(near(&links[to], false));
+            let radius = if angle < 0.02 {
                 f64::MAX
             } else {
-                (2.5 * length / angle).sqrt().max(3.0)
+                geometry::fillet(angle, room).max(length / angle)
             };
             let left = own_left && way >= Way::Left && !cycles;
             let id = self.turns.len();
@@ -434,7 +448,7 @@ impl Network {
                 cycles,
                 path,
                 length,
-                speed,
+                radius,
                 movement,
                 conflicts: Vec::new(),
             });

@@ -90,6 +90,114 @@ pub fn curve(a: DVec2, out: DVec2, b: DVec2, into: DVec2) -> Vec<DVec2> {
         .collect()
 }
 
+/// A bend of a path: where along it, and how tight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bend {
+    pub begin: f64,
+    pub end: f64,
+    pub radius: f64,
+}
+
+/// How far a road may lie from where it is drawn: smaller jogs of the line are not driven.
+const DRAWN: f64 = 1.0;
+/// How far inside a drawn corner people pass it.
+const CUTS: f64 = 3.0;
+/// Bends wider than this slow nobody down.
+const STRAIGHT: f64 = 900.0;
+
+/// The widest arc that leaves one line and joins another turned by `angle`, begins at most `room`
+/// metres before the corner and passes it at most [`CUTS`] inside.
+#[must_use]
+pub fn fillet(angle: f64, room: f64) -> f64 {
+    let half = (angle.abs() / 2.0).min(1.5);
+    if half < 1e-4 {
+        return f64::MAX;
+    }
+    let inside = CUTS / (1.0 / libm::cos(half) - 1.0);
+    inside.min(room / libm::tan(half))
+}
+
+/// Corners of one curve that lie no further apart than this are looked at together.
+const TOGETHER: f64 = 10.0;
+
+/// The bends of a path that is drawn with straight strokes. A curve drawn with many strokes has
+/// the radius of the circle they touch; a corner drawn with two is rounded as people drive it.
+#[must_use]
+pub fn bends(path: &[DVec2]) -> Vec<Bend> {
+    let mut runs = vec![0.0];
+    for pair in path.windows(2) {
+        runs.push(runs[runs.len() - 1] + pair[0].distance(pair[1]));
+    }
+    let kept = simplified(path);
+    let last = kept.len().saturating_sub(3);
+    // Each corner by itself, with the angle it turns by.
+    let mut corners: Vec<(Bend, f64)> = Vec::new();
+    for (index, corner) in kept.windows(3).enumerate() {
+        let [a, b, c] = [path[corner[0]], path[corner[1]], path[corner[2]]];
+        let angle = bend(b - a, c - b);
+        // The next corner needs half of the stroke between.
+        let before = a.distance(b) * if index == 0 { 1.0 } else { 0.5 };
+        let after = b.distance(c) * if index == last { 1.0 } else { 0.5 };
+        let radius = fillet(angle, before.min(after));
+        let reach = (radius * libm::tan((angle.abs() / 2.0).min(1.5))).min(before.min(after));
+        let at = runs[corner[1]];
+        let one = Bend {
+            begin: at - reach,
+            end: at + reach,
+            radius,
+        };
+        corners.push((one, angle));
+    }
+    // Strokes of unequal length make a curve look tighter here and wider there than it is.
+    let evened = |index: usize| {
+        let (own, angle) = corners[index];
+        let (mut begin, mut end, mut turned) = (own.begin, own.end, angle);
+        if let Some((other, by)) = index.checked_sub(1).map(|index| corners[index])
+            && by * angle > 0.0
+            && own.begin - other.end < TOGETHER
+        {
+            (begin, turned) = (other.begin, turned + by);
+        }
+        if let Some((other, by)) = corners.get(index + 1)
+            && by * angle > 0.0
+            && other.begin - own.end < TOGETHER
+        {
+            (end, turned) = (other.end, turned + by);
+        }
+        let together = (end - begin) / turned.abs().max(1e-6);
+        Bend {
+            radius: together.clamp(own.radius, 2.0 * own.radius),
+            ..own
+        }
+    };
+    (0..corners.len())
+        .map(evened)
+        .filter(|bend| bend.radius < STRAIGHT)
+        .collect()
+}
+
+/// The points of a path without which it would run more than [`DRAWN`] metres off (Douglas and
+/// Peucker's rule).
+fn simplified(path: &[DVec2]) -> Vec<usize> {
+    let mut kept = vec![0];
+    let mut open = vec![(0, path.len().saturating_sub(1))];
+    while let Some((first, last)) = open.pop() {
+        let chord = [path[first], path[last]];
+        let farthest = (first + 1..last)
+            .map(|index| (nearest(&chord, path[index]).0, index))
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
+        match farthest {
+            Some((apart, index)) if apart > DRAWN => {
+                open.push((index, last));
+                open.push((first, index));
+            }
+            _ if last > first => kept.push(last),
+            _ => {}
+        }
+    }
+    kept
+}
+
 /// Where two paths first cross, as distances along each.
 #[must_use]
 pub fn crossing(a: &[DVec2], b: &[DVec2]) -> Option<(f64, f64)> {
@@ -184,6 +292,54 @@ mod tests {
         assert_eq!(side(DVec2::Y), DVec2::X);
         assert!(bend(DVec2::Y, DVec2::NEG_X) > 1.5);
         assert!(bend(DVec2::Y, DVec2::X) < -1.5);
+    }
+
+    /// A quarter of a circle of this radius after 100 m straight on, drawn with `strokes`.
+    fn quarter(radius: f64, strokes: u32, jog: f64) -> Vec<DVec2> {
+        let mut path = vec![DVec2::new(-100.0, 0.0)];
+        for step in 0..=strokes {
+            let angle = std::f64::consts::FRAC_PI_2 * f64::from(step) / f64::from(strokes);
+            let off = if step % 2 == 0 { jog } else { -jog };
+            let radius = radius + off;
+            path.push(DVec2::new(
+                radius * libm::sin(angle),
+                radius + off - radius * libm::cos(angle),
+            ));
+        }
+        path.push(*path.last().unwrap() + DVec2::new(0.0, 100.0));
+        path
+    }
+
+    #[test]
+    fn a_drawn_curve_has_the_radius_it_was_drawn_with() {
+        for (radius, strokes, jog) in [(30.0, 6, 0.0), (120.0, 8, 0.0), (60.0, 12, 0.3)] {
+            let bends = bends(&quarter(radius, strokes, jog));
+            assert!(!bends.is_empty());
+            let least = bends.iter().map(|one| one.radius).fold(f64::MAX, f64::min);
+            assert!(
+                (radius * 0.6..radius * 1.6).contains(&least),
+                "{least} instead of {radius}: {bends:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn jogs_are_no_bends_and_a_corner_of_three_points_is_a_street_corner() {
+        let jog = [
+            (0.0, 0.0),
+            (50.0, 0.4),
+            (60.0, -0.5),
+            (70.0, 0.3),
+            (140.0, 0.0),
+        ];
+        let jog: Vec<DVec2> = jog.iter().map(|(x, y)| DVec2::new(*x, *y)).collect();
+        assert_eq!(bends(&jog), []);
+        let corner = [DVec2::ZERO, DVec2::new(80.0, 0.0), DVec2::new(80.0, 80.0)];
+        let [one] = bends(&corner)[..] else {
+            panic!("one corner")
+        };
+        assert!((5.0..12.0).contains(&one.radius), "{one:?}");
+        assert!(one.begin < 80.0 && one.end > 80.0);
     }
 
     #[test]

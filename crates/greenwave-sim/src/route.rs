@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use crate::network::{Class, LinkId, Network};
-use crate::vehicle::Kind;
+use crate::vehicle::{DT, Kind};
 
 /// Which links follow each other for cars and for bicycles, and what each costs, in seconds.
 #[derive(Clone, Debug, PartialEq)]
@@ -103,10 +103,116 @@ impl Chart {
     }
 }
 
-/// Seconds `kind` needs for a link nobody else is on, at this limit.
+/// Seconds `kind` needs for a link nobody else is on, at this limit, its bends included.
 #[must_use]
 pub fn empty(network: &Network, kind: Kind, link: LinkId, limit: f64) -> f64 {
-    network.link(link).length / limit.min(kind.fastest()).max(1.0)
+    let most = limit.min(kind.fastest()).max(1.0);
+    let bends: f64 = network.bends[link]
+        .iter()
+        .map(|bend| {
+            let slow = kind.round(bend.radius);
+            if slow >= most {
+                return 0.0;
+            }
+            let change = 1.0 / kind.ease() + 1.0 / kind.pull((slow + most) / 2.0);
+            (most - slow).powi(2) / (2.0 * most) * change
+                + (bend.end - bend.begin) * (1.0 / slow - 1.0 / most)
+        })
+        .sum();
+    network.link(link).length / most + bends
+}
+
+/// Nobody is faster than this between two places along a way.
+struct Cap {
+    begin: f64,
+    end: f64,
+    most: f64,
+}
+
+/// A way with nobody else on it and every light green.
+pub struct Alone {
+    kind: Kind,
+    caps: Vec<Cap>,
+    long: f64,
+}
+
+impl Alone {
+    /// `limit` tells each link's, in metres a second.
+    #[must_use]
+    pub fn new(
+        network: &Network,
+        kind: Kind,
+        way: &[LinkId],
+        limit: impl Fn(LinkId) -> f64,
+    ) -> Self {
+        let mut caps = Vec::new();
+        let mut run = 0.0;
+        for (index, id) in way.iter().enumerate() {
+            let link = network.link(*id);
+            let most = limit(*id).min(kind.fastest()).max(1.0);
+            caps.push(Cap {
+                begin: run,
+                end: run + link.length,
+                most,
+            });
+            caps.extend(network.bends[*id].iter().map(|bend| Cap {
+                begin: run + bend.begin,
+                end: run + bend.end + kind.length(),
+                most: kind.round(bend.radius),
+            }));
+            run += link.length;
+            let turn = way.get(index + 1).and_then(|next| {
+                let turns = network.onward[*id].iter().flatten();
+                turns
+                    .map(|turn| &network.turns[*turn])
+                    .find(|turn| turn.to == *next && turn.cycles == kind.is_bicycle())
+            });
+            if let Some(turn) = turn {
+                caps.push(Cap {
+                    begin: run,
+                    end: run + turn.length + kind.length(),
+                    most: kind.round(turn.radius).min(limit(turn.to)),
+                });
+                run += turn.length;
+            }
+        }
+        caps.sort_by(|a, b| a.begin.total_cmp(&b.begin));
+        Self {
+            kind,
+            caps,
+            long: run,
+        }
+    }
+
+    /// Metres from the beginning of the first link to the end of the last.
+    #[must_use]
+    pub fn long(&self) -> f64 {
+        self.long
+    }
+
+    /// Seconds from `begin` to `end`, both in metres along the way, setting out at `speed`.
+    #[must_use]
+    pub fn seconds(&self, begin: f64, end: f64, speed: f64) -> f64 {
+        let (mut at, mut speed, mut ticks) = (begin, speed, 0_u32);
+        while at < end && ticks < 20_000 {
+            let mut most = speed + self.kind.pull(speed) * DT;
+            let sight = speed * speed / (2.0 * self.kind.ease()) + 2.0 * speed;
+            for cap in &self.caps {
+                if cap.begin > at + sight {
+                    break;
+                }
+                if at < cap.begin {
+                    most = most.min(self.kind.slows(speed, cap.begin - at, cap.most));
+                } else if at < cap.end {
+                    most = most.min(cap.most.max(speed - self.kind.need() * DT));
+                }
+            }
+            speed = most;
+            at += speed * DT;
+            ticks += 1;
+        }
+        f64::from(ticks) * DT - (at - end).max(0.0) / speed.max(0.5)
+    }
 }
 
 /// How much longer a road feels on a bicycle than it is: people on bicycles go round roads where
@@ -127,6 +233,3 @@ pub fn unease(network: &Network, link: LinkId, limit: f64) -> f64 {
         2.6
     }
 }
-
-/// Seconds lost by setting out from standing.
-pub const START: f64 = 3.0;

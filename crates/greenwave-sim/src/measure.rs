@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::network::{LinkId, Network};
-use crate::vehicle::{Kind, TICKS_PER_SECOND};
+use crate::vehicle::{Bound, Kind, TICKS_PER_SECOND};
 use crate::world::World;
 
 /// How one kind of vehicle fared.
@@ -111,6 +111,14 @@ pub struct Strain {
     pub longest: Vec<f64>,
     /// Seconds its queue reached back to the junction before it.
     pub full: Vec<f64>,
+    /// How many cars and lorries came to a junction and wanted to take each turn. Where several
+    /// lanes lead the same way, the first of these turns has them all.
+    pub came: Vec<u32>,
+    /// Metres driven on each link in cars and lorries, and the seconds these took.
+    pub driven: Vec<[f64; 2]>,
+    /// Seconds they lost there against the limit, by what held them ([`Bound::ALL`]); the turn at
+    /// its end counts as well.
+    pub held: Vec<[f64; Bound::COUNT]>,
 }
 
 impl Strain {
@@ -126,6 +134,9 @@ impl Strain {
                 .collect(),
             longest: vec![0.0; links],
             full: vec![0.0; links],
+            came: vec![0; network.turns.len()],
+            driven: vec![[0.0; 2]; links],
+            held: vec![[0.0; Bound::COUNT]; links],
         }
     }
 
@@ -141,6 +152,29 @@ impl Strain {
         if let Some((junction, movement)) = movement {
             self.movements[junction][movement] += seconds;
         }
+    }
+
+    /// Notes somebody who drives at `speed` for `seconds` where `allowed` would do.
+    pub fn drives(&mut self, link: LinkId, speed: f64, allowed: f64, bound: Bound, seconds: f64) {
+        self.held[link][bound as usize] += seconds * (1.0 - speed / allowed).max(0.0);
+    }
+
+    /// Metres a second people drive at on a link on the average, the time they stand included.
+    #[must_use]
+    pub fn speed(&self, link: LinkId) -> Option<f64> {
+        let [metres, seconds] = self.driven[link];
+        (seconds > 0.0).then(|| metres / seconds)
+    }
+
+    /// What costs most time on a link, and which part of all that is lost there.
+    #[must_use]
+    pub fn worst(&self, link: LinkId) -> Option<(Bound, f64)> {
+        let held = &self.held[link];
+        let all: f64 = held.iter().sum();
+        let worst = Bound::ALL
+            .into_iter()
+            .max_by(|a, b| held[*a as usize].total_cmp(&held[*b as usize]))?;
+        (all > 1.0).then(|| (worst, held[worst as usize] / all))
     }
 
     pub fn reaches(&mut self, link: LinkId, share: f64, seconds: f64) {

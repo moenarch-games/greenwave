@@ -2,8 +2,10 @@
 //! other, and what it shows them then.
 
 use crate::network::{Control, JunctionId, LinkId, Way};
-use crate::plan::{District, Plan};
-use crate::signal::{CHANGE, Programme};
+use crate::plan::{Command, District, Plan};
+use crate::route::Alone;
+use crate::signal::{CHANGE, Programme, Runs};
+use crate::vehicle::Kind;
 
 /// A junction with signals and the road that leads from it to another one.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,24 +65,123 @@ pub fn approaches(district: &District, plan: &Plan, to: JunctionId) -> Vec<Appro
     found
 }
 
+/// The road a neighbour's traffic comes along, from the first signals on it to the last, each
+/// coming straight on from the one before.
+#[must_use]
+pub fn road(district: &District, plan: &Plan, over: &Approach) -> Vec<Approach> {
+    let network = &district.network;
+    let straight = |one: &Approach, next: &Approach| {
+        let from = one.links[one.links.len() - 1];
+        network.onward[from].iter().flatten().any(|turn| {
+            let turn = &network.turns[*turn];
+            turn.to == next.links[0] && turn.way == Way::Through && !turn.cycles
+        })
+    };
+    let class = |one: &Approach| {
+        let classes = one.links.iter().map(|link| network.link(*link).class);
+        (classes.max(), one.to, one.from)
+    };
+    let all: Vec<Approach> = (0..network.junctions.len())
+        .filter(|junction| matches!(plan.control(district, *junction), Control::Signals(_)))
+        .flat_map(|junction| approaches(district, plan, junction))
+        .collect();
+    let mut road = vec![over.clone()];
+    let is_new = |road: &[Approach], junction: JunctionId| {
+        road.iter()
+            .all(|one| one.from != junction && one.to != junction)
+    };
+    while let Some(next) = all
+        .iter()
+        .filter(|next| next.from == road[road.len() - 1].to && is_new(&road, next.to))
+        .filter(|next| straight(&road[road.len() - 1], next))
+        .min_by_key(|next| class(next))
+    {
+        road.push(next.clone());
+    }
+    while let Some(before) = all
+        .iter()
+        .filter(|before| before.to == road[0].from && is_new(&road, before.from))
+        .filter(|before| straight(before, &road[0]))
+        .min_by_key(|before| class(before))
+    {
+        road.insert(0, before.clone());
+    }
+    road
+}
+
+/// What makes a green wave of a road: one cycle for all its signals, the longest there is among
+/// them, and each turns green as those the one before has let go arrive.
+#[must_use]
+pub fn along(district: &District, plan: &Plan, road: &[Approach]) -> Vec<Command> {
+    let programme = |plan: &Plan, junction| match plan.control(district, junction) {
+        Control::Signals(programme) => Some(programme.clone()),
+        _ => None,
+    };
+    let Some(first) = road.first() else {
+        return Vec::new();
+    };
+    let all = road
+        .iter()
+        .map(|one| one.to)
+        .chain([first.from])
+        .collect::<Vec<_>>();
+    let cycle = all
+        .iter()
+        .filter_map(|junction| programme(plan, *junction))
+        .map(|programme| programme.cycle())
+        .max()
+        .unwrap_or(0);
+    let mut plan = plan.clone();
+    let mut commands = Vec::new();
+    let mut give = |plan: &mut Plan, junction, programme: Programme| {
+        let command = Command::SetControl {
+            junction,
+            control: Some(Control::Signals(programme)),
+        };
+        if let Ok(next) = plan.with(district, &command)
+            && next != *plan
+        {
+            *plan = next;
+            commands.push(command);
+        }
+    };
+    if let Some(old) = programme(&plan, first.from) {
+        let mut new = if old.cycle() == cycle {
+            old
+        } else {
+            old.stretched(cycle)
+        };
+        new.runs = Runs::Fixed;
+        give(&mut plan, first.from, new);
+    }
+    for approach in road {
+        if let Some(new) = approach.matched(district, &plan) {
+            give(&mut plan, approach.to, new);
+        }
+    }
+    commands
+}
+
 impl Approach {
-    /// Seconds the way takes at the limit, setting out from standing.
+    /// Seconds a car takes that sets out from standing: it has to get going, and bends slow it.
     #[must_use]
     pub fn seconds(&self, district: &District, plan: &Plan) -> f64 {
-        let way: f64 = self
-            .links
-            .iter()
-            .map(|link| {
-                district.network.link(*link).length * 3.6 / f64::from(plan.limit(district, *link))
-            })
-            .sum();
-        way + 3.0
+        let limit = |link| f64::from(plan.limit(district, link)) / 3.6;
+        let drive = Alone::new(&district.network, Kind::Car, &self.links, limit);
+        drive.seconds(0.0, drive.long(), 0.0)
     }
 
     /// Seconds from when the first of those let go at `from` arrive until the light before them
     /// turns green: nothing if it has just done so, less than nothing if it did before.
     #[must_use]
     pub fn late(&self, district: &District, plan: &Plan) -> Option<i32> {
+        for junction in [self.from, self.to] {
+            if let Control::Signals(programme) = plan.control(district, junction)
+                && programme.runs != Runs::Fixed
+            {
+                return None;
+            }
+        }
         let (sends, begins) = (self.sends(district, plan)?, self.begins(district, plan)?);
         let whole = begins.1 as i32;
         if sends.1 != begins.1 {
@@ -103,6 +204,8 @@ impl Approach {
         } else {
             old.stretched(cycle)
         };
+        // Only the clock keeps signals together.
+        programme.runs = Runs::Fixed;
         let whole = programme.cycle();
         let before = before(&programme, self.phase_to(district, &programme)?);
         // Two seconds early, so that the first need not brake.

@@ -10,11 +10,15 @@ use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
 use crate::network::{Class, Control, JunctionId, LinkId, Network, Plain, Sign, Turn, Way};
 use crate::route::Chart;
-use crate::signal::{Layout, Programme};
+use crate::signal::{Layout, Programme, Runs};
 
 /// What things cost, in euros. Interim: Q8 in the decision atlas.
 pub const RETIME: u32 = 1_500;
 pub const REPHASE: u32 = 8_000;
+/// Loops in the road that tell the signals who is there, before the line and also behind the
+/// junction.
+pub const DETECTORS: u32 = 5_000;
+pub const DETECTORS_ALL: u32 = 12_000;
 pub const SIGNS: u32 = 3_000;
 pub const SIGNALS_OFF: u32 = 10_000;
 pub const NEW_SIGNALS: u32 = 60_000;
@@ -84,6 +88,16 @@ impl District {
     #[must_use]
     pub fn programme(&self, junction: JunctionId, layout: Layout, cycle: u32) -> Programme {
         Programme::plain(&self.network, &self.counts, junction, layout, cycle)
+    }
+
+    /// The phases of `old` with times worked out from those who came in an hour that was played.
+    #[must_use]
+    pub fn worked_out(&self, junction: JunctionId, old: &Programme, came: &[u32]) -> Programme {
+        let phases: Vec<u64> = old.phases.iter().map(|phase| phase.green).collect();
+        let counts = Counts::seen(&self.network, came);
+        let mut new = Programme::worked_out(&self.network, &counts, junction, &phases);
+        new.offset = old.offset % new.cycle().max(1);
+        new
     }
 
     /// Whether there is something to decide here: ways cross, or there were signals already, as
@@ -370,6 +384,16 @@ impl Plan {
     }
 }
 
+/// What the loops cost that signals need to run so.
+#[must_use]
+pub fn detectors(runs: Runs) -> u32 {
+    match runs {
+        Runs::Fixed => 0,
+        Runs::Answers => DETECTORS,
+        Runs::Pressure => DETECTORS_ALL,
+    }
+}
+
 /// What it costs to run a junction by `new` instead of `old`.
 #[must_use]
 pub fn price(old: &Control, new: &Control) -> u32 {
@@ -379,13 +403,16 @@ pub fn price(old: &Control, new: &Control) -> u32 {
             let phases = |programme: &Programme| -> Vec<u64> {
                 programme.phases.iter().map(|phase| phase.green).collect()
             };
-            if phases(old) == phases(new) {
+            let timing = if phases(old) != phases(new) {
+                REPHASE
+            } else if (&old.phases, old.offset) != (&new.phases, new.offset) {
                 RETIME
             } else {
-                REPHASE
-            }
+                0
+            };
+            timing + detectors(new.runs).saturating_sub(detectors(old.runs))
         }
-        (_, Control::Signals(_)) => NEW_SIGNALS,
+        (_, Control::Signals(new)) => NEW_SIGNALS + detectors(new.runs),
         (Control::Signals(_), _) => SIGNALS_OFF,
         _ => SIGNS,
     }
