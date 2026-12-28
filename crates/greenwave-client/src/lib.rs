@@ -11,6 +11,7 @@ mod sound;
 mod store;
 mod ui;
 mod view;
+mod words;
 
 mod app;
 #[cfg(not(target_arch = "wasm32"))]
