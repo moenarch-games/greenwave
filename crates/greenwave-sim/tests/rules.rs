@@ -256,13 +256,20 @@ fn bent(radius: f64) -> String {
         ));
     }
     places.push((radius, 400.0 + radius));
+    // A lane at the very beginning, or it would be no network of roads.
+    places.extend([(-390.0, 0.0), (-390.0, -150.0)]);
     for (id, (x, y)) in (1..).zip(places) {
         let (lon, lat) = (x / STEP / 1000.0, y / STEP / 1000.0);
         write!(nodes, r#"<node id="{id}" lon="{lon:.7}" lat="{lat:.7}"/>"#).unwrap();
-        write!(refs, r#"<nd ref="{id}"/>"#).unwrap();
+        if id < 13 {
+            write!(refs, r#"<nd ref="{id}"/>"#).unwrap();
+        }
+        if id == 1 {
+            refs.push_str(r#"<nd ref="13"/>"#);
+        }
     }
     format!(
-        r#"<?xml version="1.0"?><osm version="0.6">{nodes}<way id="1">{refs}<tag k="highway" v="secondary"/><tag k="name" v="Bend"/><tag k="maxspeed" v="50"/></way></osm>"#
+        r#"<?xml version="1.0"?><osm version="0.6">{nodes}<way id="1">{refs}<tag k="highway" v="secondary"/><tag k="name" v="Bend"/><tag k="maxspeed" v="50"/></way><way id="2"><nd ref="13"/><nd ref="14"/><tag k="highway" v="residential"/><tag k="name" v="Lane"/></way></osm>"#
     )
 }
 
@@ -272,6 +279,10 @@ fn a_bend_slows_whoever_drives_and_lorries_most() {
     let drive = |radius: f64, kind: Kind| -> (f64, f64) {
         let district = own(&bent(radius));
         let mut demand = Demand::new(&district, Hour::Midday, 1, 1.0);
+        let name = |link: usize| &district.network.link(link).name;
+        demand
+            .trips
+            .retain(|trip| name(trip.from) == "Bend" && name(trip.to) == "Bend");
         demand.trips.truncate(1);
         demand.trips[0].kind = kind;
         let mut world = World::new(Arc::clone(&district), Arc::new(demand), Plan::default());

@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::count::{Counts, DISCHARGE};
+use crate::count::{BEGINS, Counts, DISCHARGE};
 use crate::geometry::{bend, heading};
 use crate::network::{JunctionId, Network, Way};
 
@@ -20,6 +20,9 @@ pub const CYCLE: std::ops::RangeInclusive<u32> = 25..=150;
 
 /// Beyond this a longer cycle only lets the queues grow.
 const LONGEST_WORKED_OUT: u32 = 120;
+/// What a lane lets through where lorries, bicycles and those who turn are among the cars, against
+/// cars alone.
+const MIXED: f64 = 0.85;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Phase {
@@ -232,8 +235,8 @@ impl Programme {
         phases: &[u64],
     ) -> Self {
         let needs = counts.needs(network, junction, phases);
-        let busy = (needs.iter().sum::<f64>() / DISCHARGE).min(0.95);
-        let changes = f64::from(CHANGE) * phases.len() as f64;
+        let busy = (needs.iter().sum::<f64>() / (DISCHARGE * MIXED)).min(0.95);
+        let changes = (f64::from(CHANGE) + BEGINS) * phases.len() as f64;
         let cycle = ((1.5 * changes + 5.0) / (1.0 - busy)).round() as u32;
         let least = (GREEN.start() + CHANGE) * phases.len() as u32;
         let cycle = cycle.clamp(least.max(*CYCLE.start()), LONGEST_WORKED_OUT.max(least));

@@ -30,7 +30,7 @@ struct Able {
     wakes: u32,
 }
 
-/// Cars, lorries and bicycles, as [`Kind`] numbers them. Interim: Q15 in the decision atlas.
+/// Cars, lorries and bicycles, as [`Kind`] numbers them. Interim: Q15.i2 in the decision atlas.
 const ABLE: [Able; 3] = [
     Able {
         length: 4.6,

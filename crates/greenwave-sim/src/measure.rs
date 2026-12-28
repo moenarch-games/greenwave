@@ -163,7 +163,7 @@ impl Strain {
     #[must_use]
     pub fn speed(&self, link: LinkId) -> Option<f64> {
         let [metres, seconds] = self.driven[link];
-        (seconds > 0.0).then(|| metres / seconds)
+        (seconds > 0.0).then_some(metres / seconds)
     }
 
     /// What costs most time on a link, and which part of all that is lost there.

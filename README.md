@@ -23,9 +23,13 @@ colour the road behind them yellow, orange and red.
    road has more than one lane in a direction, people on foot need them.
 4. **Match neighbours.** The panel says when those the next signals let go arrive: "wait 14 s", or
    "find green". *Match* sets the cycle so that they do. That suits one direction; the other pays.
-5. **Click a road** for its limit, and a junction without signals for its right of way: right before
+5. **See what slows people.** `V` changes what the map shows; one view colours each road by what costs
+   most time on it: a bend, a turn over the junction, getting going again, the queue, or the line.
+   Come near and click somebody on the way: the panel tells his speed, what the road allows, and
+   what is between the two.
+6. **Click a road** for its limit, how fast it is driven and why not faster, and a junction without signals for its right of way: right before
    left, give way, stop, and which road goes first.
-6. **Meet the goal**: 10 % less lost than as found, for no more than €40,000, with as many arriving,
+7. **Meet the goal**: 10 % less lost than as found, for no more than €40,000, with as many arriving,
    and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
@@ -47,13 +51,17 @@ hangs. The file stays on your computer; the save holds the roads read from it.
 
 Every car, lorry and bicycle is on the road by itself, in steps of half a second. Each has a place
 to set out from, a place to go to, and takes the way that is fastest by what it has heard of the
-queues. It drives as fast as the road, the bend and whoever is ahead allow, keeps a distance it can
-stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
+queues. It gets going as its kind does (a car takes 9 seconds to 50 km/h, a lorry 22), brakes before
+a bend or a turn to the speed it can take it at, keeps a distance it can stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
 the right, and enters a junction only when there is room behind it: a queue that reaches back blocks
 the junction before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever
 has waited for long at a side road. Bicycles are slower, need less room, may use lanes and paths
 cars may not, and share the lane with cars where they have none of their own; a car passes them
 where the lane beside is free.
+
+How tight a bend is follows from the drawn line, which is smoothed first: where a curve is drawn with
+two or three points, its speed is a guess. Turning over a junction is a tight bend like any other.
+Hills are not in the file, so a lorry climbs as fast as it rolls.
 
 It cannot show: accidents, people on foot and the green they need, parking, buses, one car
 overtaking another through the oncoming lane, impatience, or people who give up a trip because of
