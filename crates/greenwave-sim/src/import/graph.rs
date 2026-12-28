@@ -16,6 +16,8 @@ use crate::network::{Class, Gate, Lane, Link, Plain, Sign, Use};
 
 /// Nodes of one junction lie nearer to each other than this along a road.
 const NEAR: f64 = 17.0;
+/// Metres of road there are at least between two junctions that stay two.
+const ROOM: f64 = 13.0;
 /// The same where there are signals, which only large junctions have.
 const NEAR_SIGNALS: f64 = 32.0;
 /// No junction is wider.
@@ -483,6 +485,7 @@ fn clusters(web: &Web, signals: &BTreeSet<usize>) -> Vec<usize> {
         .filter(|edge| edge.road.ring)
         .flat_map(|edge| [edge.a, edge.b])
         .collect();
+    let alone: Vec<usize> = (0..web.at.len()).collect();
     let mut order: Vec<(f64, usize)> = web
         .edges
         .iter()
@@ -504,7 +507,9 @@ fn clusters(web: &Web, signals: &BTreeSet<usize>) -> Vec<usize> {
         } else if signals.contains(&edge.a) || signals.contains(&edge.b) {
             NEAR_SIGNALS
         } else {
-            NEAR
+            // Between two junctions a car has to fit, or it stands in both.
+            let own = |node| trim(web, &alone, id, node);
+            NEAR.max(own(edge.a) + own(edge.b) + ROOM)
         };
         if long > reach {
             continue;

@@ -35,6 +35,8 @@ const RESIGNS: u32 = 40;
 const TURNS_OFF: u32 = 90;
 /// Ticks after which whoever stands gives back the way he was given and could not take.
 const GIVES_BACK: u32 = 6;
+/// Ticks after which one who is stuck in the middle of a junction is driven round.
+const STEERS: u32 = 60;
 /// Seconds kept between oneself and whoever has the right of way.
 const MARGIN: f64 = 1.0;
 /// Metres of the other lane that must be free to overtake a bicycle.
@@ -844,7 +846,12 @@ impl World {
         let network = &self.district.network;
         let other = &network.turns[conflict.with];
         for trip in &self.on_turn[conflict.with] {
-            if self.vehicle(*trip).rear() < conflict.there + 0.5 {
+            let them = self.vehicle(*trip);
+            // One who is stuck before the place leaves it free, and one who stays stuck on it is
+            // driven round in the end.
+            let is_stuck = them.speed < STANDS && them.stood > PATIENCE;
+            let is_clear = is_stuck && (them.at < conflict.there - 2.0 || them.stood > STEERS);
+            if them.rear() < conflict.there + 0.5 && !is_clear {
                 return Some(*trip);
             }
         }
