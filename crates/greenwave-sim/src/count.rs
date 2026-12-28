@@ -13,8 +13,9 @@ use crate::vehicle::Kind;
 
 /// Cars an hour that one lane lets over a junction while it has green.
 pub const DISCHARGE: f64 = 1_700.0;
-/// The part of that the busiest signals get on the average day; at the peak it is half as much again.
-const USED: f64 = 0.6;
+/// The part of that the busiest signals get on the average day; at the peak it is half as much
+/// again. Who has to get going first and who waits for a gap take the rest.
+const USED: f64 = 0.47;
 /// The busiest minutes of an hour against the whole of it.
 const PEAK: f64 = 1.2;
 /// Traffic against what the size of the roads suggests, at the least and at the most.

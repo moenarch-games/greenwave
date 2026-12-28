@@ -13,6 +13,7 @@ use greenwave_sim::signal::Programme;
 use greenwave_sim::trial::run;
 use greenwave_sim::vehicle::{Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave::approaches;
+use greenwave_sim::world::World;
 
 /// Metres in a thousandth of a degree of latitude.
 const STEP: f64 = 111.195;
@@ -243,6 +244,62 @@ fn alone_on_the_road_nobody_loses_much() {
     assert!((0.0..60.0).contains(&report.lost()), "{}", report.lost());
 }
 
+/// A road of 800 metres with a bend of `radius` metres by a right angle in the middle.
+fn bent(radius: f64) -> String {
+    let (mut nodes, mut refs) = (String::new(), String::new());
+    let mut places = vec![(-400.0, 0.0)];
+    for step in 0..=9 {
+        let angle = f64::from(step) * 10.0_f64.to_radians();
+        places.push((
+            libm::sin(angle) * radius,
+            radius - libm::cos(angle) * radius,
+        ));
+    }
+    places.push((radius, 400.0 + radius));
+    for (id, (x, y)) in (1..).zip(places) {
+        let (lon, lat) = (x / STEP / 1000.0, y / STEP / 1000.0);
+        write!(nodes, r#"<node id="{id}" lon="{lon:.7}" lat="{lat:.7}"/>"#).unwrap();
+        write!(refs, r#"<nd ref="{id}"/>"#).unwrap();
+    }
+    format!(
+        r#"<?xml version="1.0"?><osm version="0.6">{nodes}<way id="1">{refs}<tag k="highway" v="secondary"/><tag k="name" v="Bend"/><tag k="maxspeed" v="50"/></way></osm>"#
+    )
+}
+
+#[test]
+fn a_bend_slows_whoever_drives_and_lorries_most() {
+    // Seconds one of each kind takes, alone, and the slowest it gets on the way.
+    let drive = |radius: f64, kind: Kind| -> (f64, f64) {
+        let district = own(&bent(radius));
+        let mut demand = Demand::new(&district, Hour::Midday, 1, 1.0);
+        demand.trips.truncate(1);
+        demand.trips[0].kind = kind;
+        let mut world = World::new(Arc::clone(&district), Arc::new(demand), Plan::default());
+        let mut slowest = f64::MAX;
+        while !world.is_over() {
+            world.tick();
+            if let Some(me) = world.vehicles.iter().flatten().next() {
+                slowest = slowest.min(me.speed);
+            }
+        }
+        let course = world.courses[0];
+        let ticks = course.ended.unwrap() - course.begun.unwrap();
+        (ticks as f64 / TICKS_PER_SECOND as f64, slowest)
+    };
+    let (wide, tight) = (drive(300.0, Kind::Car), drive(20.0, Kind::Car));
+    println!("cars {wide:?} and {tight:?} s, m/s");
+    assert!(wide.1 > 12.0 && (5.5..8.5).contains(&tight.1));
+    let long = |radius: f64| 800.0 + radius * std::f64::consts::FRAC_PI_2;
+    let lost = tight.0 - wide.0 * long(20.0) / long(300.0);
+    assert!((2.5..12.0).contains(&lost), "{lost} s lost by the bend");
+    let lorry = drive(20.0, Kind::Lorry);
+    println!("a lorry {lorry:?}");
+    assert!(lorry.1 < tight.1 * 0.85);
+    // A bicycle leans into it and is no faster on the straight anyway.
+    let (straight, round) = (drive(300.0, Kind::Bicycle), drive(20.0, Kind::Bicycle));
+    assert!(round.1 > straight.1 * 0.9, "{straight:?} {round:?}");
+}
+
 #[test]
 fn every_district_runs_and_strains() {
     for bundled in &DISTRICTS {
@@ -381,8 +438,13 @@ fn matched_signals_let_the_road_flow() {
             .unwrap();
         (1..=3)
             .map(|seed| {
-                let demand = Arc::new(Demand::new(&district, Hour::Midday, seed, 1.0));
-                run(&district, &demand, plan.clone()).strain.stood[between][0] / 180.0
+                let mut demand = Demand::new(&district, Hour::Midday, seed, 1.0);
+                // A platoon of those who go straight on, for whom the wave is.
+                let name = |link: usize| &network.link(link).name;
+                demand
+                    .trips
+                    .retain(|trip| name(trip.from) == name(trip.to) && !trip.kind.is_bicycle());
+                run(&district, &Arc::new(demand), plan.clone()).strain.stood[between][0] / 180.0
             })
             .sum()
     };

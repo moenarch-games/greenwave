@@ -40,7 +40,7 @@ const ABLE: [Able; 3] = [
         fades: 48.0,
         ease: 2.0,
         need: 6.0,
-        headway: 1.1,
+        headway: 1.4,
         sideways: 2.6,
         wakes: 1,
     },
@@ -199,6 +199,19 @@ pub enum Bound {
 }
 
 impl Bound {
+    /// What it is about, in the words of whoever watches.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Free => "as fast as is allowed",
+            Self::Gaining => "getting up to speed",
+            Self::Bend => "a bend",
+            Self::Turn => "a turn over a junction",
+            Self::Behind => "others before it",
+            Self::Line => "the line to stop at",
+        }
+    }
+
     /// How many there are.
     pub const COUNT: usize = 6;
 
@@ -227,6 +240,8 @@ pub struct Vehicle {
     /// Metres from the beginning of the link or turn to its front.
     pub at: f64,
     pub speed: f64,
+    /// It has just lost speed, by its brakes.
+    pub brakes: bool,
     /// The turns it has been given the way for, the next one first.
     pub granted: Vec<TurnId>,
     /// Ticks it has stood.

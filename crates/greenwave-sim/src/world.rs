@@ -492,6 +492,7 @@ impl World {
             place: Place::Link(trip.from, lane),
             at,
             speed,
+            brakes: false,
             granted: Vec::new(),
             stood: 0,
             woken: kind.wakes(),
@@ -855,7 +856,7 @@ impl World {
                 if me.waits_at.is_some() {
                     continue;
                 }
-                if bicycles_blocked || (cars_blocked && !rides) {
+                if (bicycles_blocked && rides) || (cars_blocked && !rides) {
                     continue;
                 }
                 let (ahead, leg, lane) = self.frontier(me);
@@ -867,11 +868,10 @@ impl World {
                     // Those behind are no nearer.
                     break;
                 }
-                if rides {
-                    bicycles_blocked = true
-                } else {
-                    cars_blocked = true
-                }
+                bicycles_blocked |= rides;
+                // Cars go past a bicycle that waits at the line for its gap, and behind one that
+                // rides on.
+                cars_blocked |= !rides || !self.steps_aside(me);
                 // On a link further on, those who are there already go first.
                 let is_later = leg > me.leg;
                 if is_later {
@@ -1164,11 +1164,13 @@ impl World {
             Control::Priority { major, .. } => major.contains(&turn.from),
             Control::RightFirst => false,
         };
+        // Those who stand at red now find him gone when their turn comes.
         let first = turn
             .conflicts
             .iter()
-            .filter(|conflict| network.turns[conflict.with].from != turn.from)
-            .map(|conflict| conflict.at)
+            .zip(&self.yielding[ask.turn])
+            .filter(|(_, yields)| **yields)
+            .map(|(conflict, _)| conflict.at)
             .fold(turn.length, f64::min);
         let place = first - BEFORE;
         let is_open = goes_first
@@ -1342,6 +1344,8 @@ impl World {
             } else if speed == 0.0 {
                 me.woken = 0;
             }
+            // Rolling out costs a little speed as well.
+            me.brakes = speed < me.speed - 0.3 * DT || (speed == 0.0 && me.brakes);
             me.speed = speed;
             me.at += speed * DT;
             me.passing = pace.passing;
@@ -1452,7 +1456,7 @@ impl World {
                     match (kind.is_bicycle(), other.kind.is_bicycle()) {
                         // Past slow cars along the kerb.
                         (true, false) if shared && (other.speed < 4.0 || gap < 0.0) => continue,
-                        (false, true) if passing => continue,
+                        (false, true) if passing || self.steps_aside(other) => continue,
                         (false, true)
                             if gap < 25.0 && self.may_pass(me, link, lane, list, place) =>
                         {
@@ -1518,6 +1522,35 @@ impl World {
             speed: most.speed.max(0.0),
             bound: most.bound,
             passing,
+        }
+    }
+
+    /// Whether a bicycle has long waited at the line and leaves room beside it.
+    fn steps_aside(&self, me: &Vehicle) -> bool {
+        me.kind.is_bicycle()
+            && me.speed < STANDS
+            && me.stood > PATIENCE
+            && matches!(me.place, Place::Link(link, _)
+                if self.district.network.link(link).length - me.at < 4.0)
+            && self.waits_for_a_gap(me)
+    }
+
+    /// Whether the light would let `me` go, if it were alone.
+    fn waits_for_a_gap(&self, me: &Vehicle) -> bool {
+        let network = &self.district.network;
+        let Some(turn) = self.first_turn(me.route[me.leg], me) else {
+            return false;
+        };
+        match self
+            .plan
+            .control(&self.district, network.turns[turn].junction)
+        {
+            Control::Signals(programme) => {
+                let movement = network.turns[turn].movement;
+                let junction = network.turns[turn].junction;
+                self.lit(junction, programme, movement) == Light::Green
+            }
+            _ => true,
         }
     }
 

@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use glam::{DVec2, Vec2};
 use greenwave_sim::scenario::Bundled;
+use greenwave_sim::vehicle::Bound;
 
 use crate::app::scale_of;
 use crate::camera::Camera;
@@ -157,7 +158,7 @@ impl Stage {
                 self.game.camera.wanted.1 = 1_700.0;
                 self.run(2_400);
             }
-            "junction" | "changed" | "losses" | "close" | "road" => {
+            "junction" | "changed" | "losses" | "slow" | "close" | "vehicle" | "road" => {
                 self.begin("kolde-ring")?;
                 self.game.finish_trials();
                 self.run(2_400);
@@ -174,6 +175,25 @@ impl Stage {
                         self.game.choose(Chosen::Nothing);
                         self.game.overlay = Overlay::Losses;
                         self.look(at, 1_800.0, 0.0, 1.2);
+                    }
+                    "slow" => {
+                        self.game.choose(Chosen::Nothing);
+                        self.game.overlay = Overlay::Slow;
+                        self.look(at, 900.0, 0.0, 1.2);
+                    }
+                    "vehicle" => {
+                        self.look(at, 110.0, 0.5, 0.6);
+                        // Whoever just turns there.
+                        let session = self.game.session.as_ref().ok_or("no session")?;
+                        let world = &session.world;
+                        let slowed = |one: &&greenwave_sim::vehicle::Vehicle| {
+                            one.speed > 1.0
+                                && matches!(one.bound, Bound::Turn | Bound::Bend)
+                                && world.position(one).0.distance(at) < 60.0
+                        };
+                        let near = world.vehicles.iter().flatten().find(slowed);
+                        let trip = near.ok_or("nobody turns")?.trip;
+                        self.game.choose(Chosen::Vehicle(trip));
                     }
                     "close" => self.look(at, 110.0, 0.5, 0.6),
                     "road" => {
@@ -207,7 +227,7 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 10] = [
+const PICTURES: [&str; 12] = [
     "title",
     "hammer-strasse",
     "kolde-ring",
@@ -215,7 +235,9 @@ const PICTURES: [&str; 10] = [
     "junction",
     "changed",
     "losses",
+    "slow",
     "close",
+    "vehicle",
     "road",
     "help",
 ];

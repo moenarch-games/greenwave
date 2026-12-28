@@ -419,6 +419,23 @@ impl View {
                 )
             });
         }
+        // Brake lights.
+        for me in sim.vehicles.iter().flatten().filter(|me| me.brakes) {
+            let Some((at, to)) = seen(me.trip) else {
+                continue;
+            };
+            let at = at - to * me.kind.length();
+            let wide = if me.kind.is_bicycle() { 0.3 } else { 1.7 };
+            let place = facing(placed(at, ROAD_UP + 0.7), to)
+                * Mat4::from_scale(Vec3::new(0.35, 1.0, wide));
+            wanted.push(Instance {
+                appearance: Appearance {
+                    tint: rgb(0xff2a1a),
+                    ..Appearance::DEFAULT
+                },
+                ..copy(self.bar, self.glow, place)
+            });
+        }
         keep(world, &mut self.vehicles, &wanted);
 
         // A light is the stop line in its colour.
