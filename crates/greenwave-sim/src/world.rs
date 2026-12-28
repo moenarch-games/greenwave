@@ -31,6 +31,10 @@ const STANDS: f64 = 0.5;
 const PATIENCE: u32 = 4;
 /// Ticks somebody waits at the end of the wrong lane before he takes the way it leads.
 const RESIGNS: u32 = 40;
+/// Ticks somebody waits for room behind the junction before he looks for another way.
+const TURNS_OFF: u32 = 90;
+/// Ticks after which whoever stands gives back the way he was given and could not take.
+const GIVES_BACK: u32 = 6;
 /// Seconds kept between oneself and whoever has the right of way.
 const MARGIN: f64 = 1.0;
 /// Metres of the other lane that must be free to overtake a bicycle.
@@ -76,6 +80,22 @@ pub struct World {
     /// The speed somebody is asked to keep to let another in, this tick.
     asked: Vec<(usize, f64)>,
     pub strain: Strain,
+}
+
+/// Why somebody at a junction has to wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    /// Somebody before him in the lane, or on the way over the junction.
+    Behind,
+    /// His lane does not lead where he wants to go.
+    Lane,
+    Light,
+    /// The stop sign.
+    Halt,
+    /// This trip's vehicle crosses his way.
+    Crossing(usize),
+    /// The road behind the junction is full.
+    Room(LinkId),
 }
 
 /// Somebody who comes to a junction and wants the way.
@@ -404,11 +424,9 @@ impl World {
                 let mut place = 0;
                 while place < self.on_lane[list].len() {
                     let trip = self.on_lane[list][place];
-                    if !self.try_lanes(id, &lanes, index, place) {
-                        place += 1;
-                    } else if self.on_lane[list].get(place) == Some(&trip) {
-                        place += 1;
-                    }
+                    let is_gone = self.try_lanes(id, &lanes, index, place)
+                        && self.on_lane[list].get(place) != Some(&trip);
+                    place += usize::from(!is_gone);
                 }
             }
         }
@@ -505,8 +523,9 @@ impl World {
                 // Whoever is behind lets one in.
                 let other = self.vehicle(other);
                 let gap = me.rear() - other.at - 1.0;
-                if other.granted.is_empty() && gap > -me.kind.length() {
-                    let speed = safe(other.kind, gap.max(0.2), me.speed).max(other.speed - 1.5);
+                // One who is level with him goes on, or neither would.
+                if other.granted.is_empty() && gap > 0.0 {
+                    let speed = safe(other.kind, gap, me.speed).max(other.speed - 1.5);
                     asked = Some((other.trip, speed));
                 }
             }
@@ -562,7 +581,29 @@ impl World {
         (ahead, leg, lane)
     }
 
+    /// Takes the way back from those who stand and cannot use it: others may wait for them.
+    fn take_back(&mut self) {
+        let district = Arc::clone(&self.district);
+        let network = &district.network;
+        for trip in 0..self.next_trip {
+            let Some(me) = &mut self.vehicles[trip] else {
+                continue;
+            };
+            if me.granted.is_empty() || me.speed >= STANDS || me.stood < GIVES_BACK {
+                continue;
+            }
+            let room = me.kind.length() + me.kind.gap();
+            for turn in std::mem::take(&mut me.granted) {
+                self.claims[turn].retain(|other| *other != trip);
+                let turn = &network.turns[turn];
+                let lane = network.lane(turn.to, turn.to_lane);
+                self.inbound[lane] = (self.inbound[lane] - room).max(0.0);
+            }
+        }
+    }
+
     fn give_way(&mut self) {
+        self.take_back();
         let mut asks: Vec<Ask> = Vec::new();
         let network = &self.district.network;
         let clock = self.clock();
@@ -618,7 +659,8 @@ impl World {
         }
         asks.sort_by_key(|ask| (ask.waits, std::cmp::Reverse(ask.stood), ask.trip));
         for ask in asks {
-            if self.may_go(&ask, clock) {
+            let held = self.held(&ask, clock);
+            if held.is_none() {
                 let network = &self.district.network;
                 let turn = &network.turns[ask.turn];
                 let lane = network.lane(turn.to, turn.to_lane);
@@ -627,7 +669,7 @@ impl World {
                 me.granted.push(ask.turn);
                 me.passing = false;
                 self.claims[ask.turn].push(ask.trip);
-            } else if ask.stood > RESIGNS {
+            } else if matches!(held, Some(Hold::Room(_))) && ask.stood > TURNS_OFF {
                 self.resign(ask.trip);
             }
         }
@@ -636,23 +678,29 @@ impl World {
             .on_lane
             .iter()
             .filter_map(|list| list.first().copied())
-            .filter(|trip| self.vehicle(*trip).stood > RESIGNS)
+            .filter(|trip| {
+                let me = self.vehicle(*trip);
+                let Place::Link(_, lane) = me.place else {
+                    return false;
+                };
+                me.stood > RESIGNS
+                    && me.leg + 1 < me.route.len()
+                    && self.next_turn(me, me.leg, lane).is_none()
+            })
             .collect();
         for trip in lost {
             self.resign(trip);
         }
     }
 
-    /// Takes whatever way the lane leads, if it does not lead where the route goes.
+    /// Takes the best way from where the lane leads: it does not lead where the route goes, or
+    /// there is no room.
     fn resign(&mut self, trip: usize) {
         let me = self.vehicle(trip);
         let Place::Link(link, lane) = me.place else {
             return;
         };
-        if !me.granted.is_empty()
-            || me.leg + 1 >= me.route.len()
-            || self.next_turn(me, me.leg, lane).is_some()
-        {
+        if !me.granted.is_empty() || me.leg + 1 >= me.route.len() {
             return;
         }
         let network = &self.district.network;
@@ -675,7 +723,45 @@ impl World {
         me.stood = 0;
     }
 
-    fn may_go(&self, ask: &Ask, clock: u64) -> bool {
+    /// Why somebody has to stand, if he does.
+    #[must_use]
+    pub fn why(&self, trip: usize) -> Option<Hold> {
+        let me = self.vehicles[trip].as_ref()?;
+        let Place::Link(link, lane) = me.place else {
+            return Some(Hold::Behind);
+        };
+        let list = &self.on_lane[self.district.network.lane(link, lane)];
+        if list.first() != Some(&trip) || !me.granted.is_empty() {
+            return Some(Hold::Behind);
+        }
+        let Some(turn) = self.next_turn(me, me.leg, lane) else {
+            return Some(Hold::Lane);
+        };
+        let ask = Ask {
+            trip,
+            turn,
+            ahead: self.district.network.link(link).length - me.at,
+            waits: self.yielding[turn].contains(&true),
+            stood: me.stood,
+        };
+        self.held(&ask, self.clock())
+    }
+
+    /// Whether anybody stands on the turn's first metres, where whoever takes it would stand too.
+    fn is_blocked(&self, id: TurnId, me: &Vehicle) -> bool {
+        let network = &self.district.network;
+        let turn = &network.turns[id];
+        network.onward[turn.from][turn.from_lane].iter().any(|one| {
+            self.on_turn[*one].iter().any(|other| {
+                let other = self.vehicle(*other);
+                let beside = me.kind.is_bicycle() != other.kind.is_bicycle();
+                other.speed < STANDS && (*one == id || (other.rear() < 3.0 && !beside))
+            })
+        })
+    }
+
+    /// What keeps somebody from taking the turn he asks for.
+    fn held(&self, ask: &Ask, clock: u64) -> Option<Hold> {
         let network = &self.district.network;
         let me = self.vehicle(ask.trip);
         let turn = &network.turns[ask.turn];
@@ -693,10 +779,10 @@ impl World {
                     // One who has waited for a gap all the while clears the junction now.
                     let clears = ask.waits && me.stood > PATIENCE && ask.ahead < 4.0;
                     if !cannot_stop && !clears {
-                        return false;
+                        return Some(Hold::Light);
                     }
                 }
-                Light::Red => return false,
+                Light::Red => return Some(Hold::Light),
             },
             Control::Priority { major, halt } => {
                 halts = *halt && !major.contains(&turn.from) && ask.waits
@@ -704,7 +790,10 @@ impl World {
             Control::RightFirst => {}
         }
         if halts && me.stood < 2 {
-            return false;
+            return Some(Hold::Halt);
+        }
+        if self.is_blocked(ask.turn, me) {
+            return Some(Hold::Behind);
         }
         if !turn.conflicts.is_empty() {
             let most = turn.speed.min(self.limits[turn.to]).min(me.kind.fastest());
@@ -712,7 +801,7 @@ impl World {
             for (conflict, yields) in turn.conflicts.iter().zip(&self.yielding[ask.turn]) {
                 let begins = reach(ask.ahead + conflict.at);
                 let ends = reach(ask.ahead + conflict.at + me.kind.length() + 1.0);
-                if self.is_taken(
+                if let Some(other) = self.taken_by(
                     conflict,
                     *yields,
                     signals.map(|programme| {
@@ -721,7 +810,7 @@ impl World {
                     begins,
                     ends,
                 ) {
-                    return false;
+                    return Some(Hold::Crossing(other));
                 }
             }
         }
@@ -733,30 +822,30 @@ impl World {
             let need = (me.kind.length() + 1.0).min(target.length * 0.8);
             let room = match self.on_lane[lane].last().map(|last| self.vehicle(*last)) {
                 Some(last) if me.kind.is_bicycle() && !last.kind.is_bicycle() => target.length,
-                Some(last) => last.rear() + last.speed * 2.5,
+                Some(last) => last.rear() + last.speed * 1.5,
                 None => target.length,
             };
             if room - self.inbound[lane] < need {
-                return false;
+                return Some(Hold::Room(turn.to));
             }
         }
-        true
+        None
     }
 
-    /// Whether somebody is where the paths meet while one is there oneself.
-    fn is_taken(
+    /// Who is where the paths meet while one is there oneself.
+    fn taken_by(
         &self,
         conflict: &Conflict,
         yields: bool,
         is_red: bool,
         begins: f64,
         ends: f64,
-    ) -> bool {
+    ) -> Option<usize> {
         let network = &self.district.network;
         let other = &network.turns[conflict.with];
         for trip in &self.on_turn[conflict.with] {
             if self.vehicle(*trip).rear() < conflict.there + 0.5 {
-                return true;
+                return Some(*trip);
             }
         }
         let most = other.speed.min(self.limits[other.to]);
@@ -775,11 +864,11 @@ impl World {
         for trip in &self.claims[conflict.with] {
             let them = self.vehicle(*trip);
             if meets(them, self.distance(them, conflict.with)) {
-                return true;
+                return Some(*trip);
             }
         }
         if !yields || is_red {
-            return false;
+            return None;
         }
         for (place, trip) in self.on_lane[network.lane(other.from, other.from_lane)]
             .iter()
@@ -800,10 +889,10 @@ impl World {
             let goes = them.route.get(them.leg + 1) == Some(&other.to)
                 && them.kind.is_bicycle() == other.cycles;
             if goes && meets(them, ahead) {
-                return true;
+                return Some(*trip);
             }
         }
-        false
+        None
     }
 
     /// Metres from a vehicle to the beginning of a turn it has the way for.
@@ -843,8 +932,7 @@ impl World {
                 speeds.push((*trip, speed, passing));
             }
         }
-        for index in 0..self.asked.len() {
-            let (trip, most) = self.asked[index];
+        for (trip, most) in std::mem::take(&mut self.asked) {
             if let Some(entry) = speeds.iter_mut().find(|entry| entry.0 == trip) {
                 entry.1 = entry.1.min(most.max(0.0));
             }

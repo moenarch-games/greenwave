@@ -154,11 +154,7 @@ impl Stage {
             }
             "eberstadt" | "kolde-ring" | "hammer-strasse" => {
                 self.begin(name)?;
-                self.game.camera = Camera {
-                    distance: 1_700.0,
-                    wanted: (self.game.camera.wanted.0, 1_700.0),
-                    ..self.game.camera
-                };
+                self.game.camera.wanted.1 = 1_700.0;
                 self.run(2_400);
             }
             "junction" | "changed" | "losses" | "close" | "road" => {

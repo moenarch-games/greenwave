@@ -6,7 +6,7 @@ use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
 use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::Bundled;
-use greenwave_sim::vehicle::Kind;
+use greenwave_sim::vehicle::{Kind, Place};
 use greenwave_sim::world::World;
 
 fn main() {
@@ -91,24 +91,50 @@ fn main() {
             network.plain.signals.contains(&road.to)
         );
     }
-    // Who has stood for minutes at the end, and why he might.
-    for me in world
-        .vehicles
+    // Who stands first in his lane at the end, for how long, and why.
+    let mut first: Vec<_> = world
+        .on_lane
         .iter()
-        .flatten()
-        .filter(|one| one.stood > 240)
-        .take(12)
-    {
+        .filter_map(|list| world.vehicles[*list.first()?].as_ref())
+        .filter(|one| one.stood > 120)
+        .collect();
+    first.sort_by_key(|one| std::cmp::Reverse(one.stood));
+    for me in first.into_iter().take(25) {
+        let Place::Link(id, lane) = me.place else {
+            continue;
+        };
+        let link = network.link(id);
+        let place = network.junctions[link.to].at;
+        let next = me.route.get(me.leg + 1);
         println!(
-            "trip {} {:?} at {:?} {:.0} m, stood {} s, leg {} of {}, lanes {:b}",
+            "trip {} {:?} on {id} lane {lane} at {:.0}/{:.0} m before {} ({:.0} {:.0}), stood {} s, wants {next:?} by lanes {:b}: {:?}",
             me.trip,
             me.kind,
-            me.place,
             me.at,
+            link.length,
+            link.to,
+            place.x,
+            place.y,
             me.stood / 2,
-            me.leg,
-            me.route.len(),
-            me.lanes
+            me.lanes,
+            world.why(me.trip)
         );
+    }
+    for list in &world.on_turn {
+        for me in list
+            .iter()
+            .filter_map(|trip| world.vehicles[*trip].as_ref())
+        {
+            if me.stood > 120 {
+                println!(
+                    "trip {} {:?} on {:?} at {:.0}, stood {} s",
+                    me.trip,
+                    me.kind,
+                    me.place,
+                    me.at,
+                    me.stood / 2
+                );
+            }
+        }
     }
 }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
 use crate::measure::Report;
-use crate::network::{Class, Control, JunctionId, LinkId, Network, Way};
+use crate::network::{Class, Control, JunctionId, LinkId, Way};
 use crate::plan::{Command, District, Plan, main_road};
 use crate::scenario::Goal;
 use crate::signal::{GREEN, Layout, Programme};
