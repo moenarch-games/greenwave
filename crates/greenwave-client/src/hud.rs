@@ -504,22 +504,22 @@ fn signals(
     let mut row = area.row(28.0);
     let mut about = words::runs(programme.runs);
     for runs in Runs::ALL {
-        let place = row.column(77.0);
-        if place.contains(ui.pointer) {
+        let button = row.column(77.0);
+        if button.contains(ui.pointer) {
             about = words::runs(runs);
         }
         let on = programme.runs == runs;
-        if ui.button(place, words::name(runs), on) && !on {
+        if ui.button(button, words::name(runs), on) && !on {
             game.run_by(runs);
             return;
         }
         row.column(6.0);
     }
-    let place = row.column(82.0);
-    if place.contains(ui.pointer) {
+    let button = row.column(82.0);
+    if button.contains(ui.pointer) {
         about = words::WORKED_OUT;
     }
-    if ui.button(place, words::WORK_OUT, false) {
+    if ui.button(button, words::WORK_OUT, false) {
         game.work_out();
         return;
     }
