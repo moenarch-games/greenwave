@@ -95,6 +95,8 @@ pub struct Vehicle {
     pub lanes: u32,
     /// Ticks until it may change lanes again.
     pub settled: u32,
+    /// It has let somebody into its lane on this link; one is enough.
+    pub has_let: bool,
     /// Overtaking a bicycle through the other lane.
     pub passing: bool,
     /// Metres of the route behind it, for how much of the way is done.

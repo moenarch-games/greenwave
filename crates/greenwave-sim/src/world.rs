@@ -30,8 +30,16 @@ const FORESIGHT: f64 = 350.0;
 const STANDS: f64 = 0.5;
 /// Ticks after which whoever stands at the front and may not go is no longer waited for.
 const PATIENCE: u32 = 4;
+/// Ticks after which slow traffic lets in whoever has waited so long, whatever the signs say.
+const COURTESY: u32 = 30;
+/// Metres a second below which traffic is so slow.
+const SLOW: f64 = 4.0;
 /// Ticks somebody waits at the end of the wrong lane before he takes the way it leads.
 const RESIGNS: u32 = 10;
+/// Ticks after which he turns out of the wrong lane, where no other way leads there.
+const CUTS: u32 = 30;
+/// Seconds another way may take longer for somebody in the wrong lane to take it.
+const DETOUR: f64 = 60.0;
 /// Ticks somebody waits for room behind the junction before he looks for another way.
 const TURNS_OFF: u32 = 90;
 /// Ticks after which whoever stands gives back the way he was given and could not take.
@@ -353,6 +361,7 @@ impl World {
             stood: 0,
             lanes,
             settled: 0,
+            has_let: false,
             passing: false,
             done: 0.0,
         });
@@ -504,13 +513,31 @@ impl World {
                 gap > if presses { 0.5 } else { me.kind.gap() }
                     && safe(me.kind, gap, other.speed) > me.speed - if presses { 4.0 } else { 1.0 }
             });
-            let behind_fits = behind.map(|other| self.vehicle(other)).is_none_or(|other| {
-                let gap = me.rear() - other.at;
+            let comes = match behind {
+                Some(_) => None,
+                None => self.comes_into(link, lanes[to]),
+            };
+            let behind = behind
+                .map(|other| (other, self.vehicle(other).at))
+                .or(comes.map(|(other, ahead)| (other, -ahead)));
+            let behind_fits = behind.is_none_or(|(other, at)| {
+                let other = self.vehicle(other);
+                // Each lets one in, no more.
+                if is_wrong && other.has_let && other.speed < SLOW {
+                    return false;
+                }
+                let gap = me.rear() - at;
                 gap > if presses { 0.5 } else { other.kind.gap() }
                     && safe(other.kind, gap, me.speed)
                         > other.speed - if presses { 3.0 } else { 1.0 }
             });
             if front_fits && behind_fits {
+                if is_wrong
+                    && let Some((other, at)) = behind
+                    && at > me.rear() - 15.0
+                {
+                    self.vehicle_mut(other).has_let = true;
+                }
                 let me = self.vehicle_mut(trip);
                 me.place = Place::Link(link, lanes[to]);
                 me.settled = 10;
@@ -521,13 +548,13 @@ impl World {
             }
             if is_wrong
                 && left < 90.0
-                && let Some(other) = behind
+                && let Some((other, at)) = behind
             {
                 // Whoever is behind lets one in.
                 let other = self.vehicle(other);
-                let gap = me.rear() - other.at - 1.0;
+                let gap = me.rear() - at - 1.0;
                 // One who is level with him goes on, or neither would.
-                if other.granted.is_empty() && gap > 0.0 {
+                if other.granted.is_empty() && gap > 0.0 && !other.has_let {
                     let speed = safe(other.kind, gap, me.speed).max(other.speed - 1.5);
                     asked = Some((other.trip, speed));
                 }
@@ -537,6 +564,22 @@ impl World {
         false
     }
 
+    /// Who is on the junction and about to come into a lane, the nearest one, and how far off.
+    fn comes_into(&self, link: LinkId, lane: usize) -> Option<(usize, f64)> {
+        let network = &self.district.network;
+        let junction = network.link(link).from;
+        network.junctions[junction]
+            .turns
+            .iter()
+            .map(|id| (*id, &network.turns[*id]))
+            .filter(|(_, turn)| turn.to == link && turn.to_lane == lane)
+            .filter_map(|(id, turn)| {
+                let first = *self.on_turn[id].first()?;
+                Some((first, turn.length - self.vehicle(first).at))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     // Junctions.
 
     /// The turn `trip` would take next at the end of `lane` of `link`, its route's `leg`.
@@ -544,19 +587,28 @@ impl World {
         let network = &self.district.network;
         let next = *me.route.get(leg + 1)?;
         let good = self.lanes_ahead(me.kind, &me.route, leg + 1);
-        network.onward[me.route[leg]][lane]
-            .iter()
-            .copied()
-            .filter(|turn| {
-                let turn = &network.turns[*turn];
-                turn.to == next && turn.cycles == me.kind.is_bicycle()
-            })
-            .min_by_key(|id| {
-                let turn = &network.turns[*id];
-                let there = &self.on_lane[network.lane(turn.to, turn.to_lane)];
-                let is_good = good & (1 << turn.to_lane) != 0;
-                (!is_good, there.len() + self.claims[*id].len())
-            })
+        let best = |lane: usize| {
+            network.onward[me.route[leg]][lane]
+                .iter()
+                .copied()
+                .filter(|turn| {
+                    let turn = &network.turns[*turn];
+                    turn.to == next && turn.cycles == me.kind.is_bicycle()
+                })
+                .min_by_key(|id| {
+                    let turn = &network.turns[*id];
+                    let there = &self.on_lane[network.lane(turn.to, turn.to_lane)];
+                    let is_good = good & (1 << turn.to_lane) != 0;
+                    (!is_good, there.len() + self.claims[*id].len())
+                })
+        };
+        // Whoever is stuck in the wrong lane cuts across from the nearest right one in the end.
+        let cuts = leg == me.leg && me.stood > CUTS;
+        best(lane).or_else(|| {
+            let mut lanes: Vec<usize> = (0..network.onward[me.route[leg]].len()).collect();
+            lanes.sort_by_key(|other| other.abs_diff(lane));
+            lanes.into_iter().filter(|_| cuts).find_map(best)
+        })
     }
 
     /// Where the first junction `me` has no way for yet begins: how far off, by which leg of the
@@ -660,7 +712,10 @@ impl World {
                 });
             }
         }
-        asks.sort_by_key(|ask| (ask.waits, std::cmp::Reverse(ask.stood), ask.trip));
+        asks.sort_by_key(|ask| {
+            let waits = ask.waits && ask.stood < COURTESY;
+            (waits, std::cmp::Reverse(ask.stood), ask.trip)
+        });
         for ask in asks {
             let held = self.held(&ask, clock);
             if held.is_none() {
@@ -716,7 +771,19 @@ impl World {
             .filter(|turn| turn.cycles == cycles)
             .filter_map(|turn| self.district.chart.way(me.kind, turn.to, target, cost))
             .min_by(|a, b| a.1.total_cmp(&b.1));
-        let Some((way, _)) = best else { return };
+        let Some((way, seconds)) = best else { return };
+        let is_lost = self.next_turn(me, me.leg, lane).is_none();
+        if is_lost {
+            let own = network.onward[link]
+                .iter()
+                .flatten()
+                .map(|turn| &network.turns[*turn])
+                .filter(|turn| turn.cycles == cycles && turn.to == me.route[me.leg + 1])
+                .find_map(|turn| self.district.chart.way(me.kind, turn.to, target, cost));
+            if own.is_some_and(|(_, own)| seconds > own + DETOUR) {
+                return;
+            }
+        }
         let mut route = me.route[..=me.leg].to_vec();
         route.extend(way);
         let lanes = self.lanes_ahead(me.kind, &route, me.leg);
@@ -822,6 +889,7 @@ impl World {
                         programme.light(network.turns[conflict.with].movement, clock)
                             != Light::Green
                     }) == Some(true),
+                    ask.stood > COURTESY,
                     begins,
                     ends,
                 ) {
@@ -853,6 +921,7 @@ impl World {
         conflict: &Conflict,
         yields: bool,
         stops: bool,
+        is_courteous: bool,
         begins: f64,
         ends: f64,
     ) -> Option<usize> {
@@ -900,7 +969,7 @@ impl World {
             if ahead > 130.0 {
                 break;
             }
-            if !them.granted.is_empty() {
+            if !them.granted.is_empty() || (is_courteous && them.speed < SLOW) {
                 continue;
             }
             if place == 0 && them.speed < STANDS && them.stood > PATIENCE {
@@ -1052,6 +1121,7 @@ impl World {
                             // Level with it: it goes first.
                             most = most.min(other.speed * 0.7);
                             before.set(Some(other.trip));
+                            continue;
                         }
                         _ => follow(&mut most, gap, other),
                     }
@@ -1285,6 +1355,7 @@ impl World {
                     me.leg += 1;
                     me.lanes = lanes;
                     me.settled = 4;
+                    me.has_let = false;
                     me.place = Place::Link(to, to_lane);
                     let room = me.kind.length() + me.kind.gap();
                     self.inbound[list] = (self.inbound[list] - room).max(0.0);

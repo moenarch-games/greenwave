@@ -19,6 +19,69 @@ fn last_on(world: &World, link: usize) -> Option<usize> {
         .map(|one| one.trip)
 }
 
+/// Prints whom `root` waits for, whom that one waits for, and so on.
+fn chain(
+    world: &World,
+    root: usize,
+    reasons: &BTreeMap<usize, BTreeMap<String, u32>>,
+    most: usize,
+) {
+    let network = &world.district.network;
+    let mut at = root;
+    for _ in 0..most {
+        let Some(me) = world.vehicles[at].as_ref() else {
+            break;
+        };
+        let why = world.why(at);
+        let before = world.before(at);
+        let place = match me.place {
+            Place::Link(id, lane) => {
+                let link = network.link(id);
+                let on = network.junctions[link.to].at;
+                format!(
+                    "link {id} lane {lane}, {:.0} of {:.0} m, to {} ({:.0} {:.0})",
+                    me.at, link.length, link.to, on.x, on.y
+                )
+            }
+            Place::Turn(id) => {
+                let turn = &network.turns[id];
+                format!(
+                    "turn {id} from {}/{} to {}/{} at {}, {:.0} of {:.0} m",
+                    turn.from,
+                    turn.from_lane,
+                    turn.to,
+                    turn.to_lane,
+                    turn.junction,
+                    me.at,
+                    turn.length
+                )
+            }
+        };
+        println!(
+            "  trip {at} {:?} on {place}, stood {} s, lanes {:b}, {} granted: {why:?}, behind {before:?}",
+            me.kind,
+            me.stood / 2,
+            me.lanes,
+            me.granted.len()
+        );
+        if let Some(of) = reasons.get(&at) {
+            let mut of: Vec<_> = of.iter().collect();
+            of.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
+            of.truncate(6);
+            println!("      lately {of:?}");
+        }
+        let next = match why {
+            Some(Hold::Crossing(other)) => Some(other),
+            Some(Hold::Room(link)) => last_on(world, link),
+            _ => before,
+        };
+        match next {
+            Some(next) if next != root && next != at => at = next,
+            _ => break,
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let place = args.first().expect("a district");
@@ -156,71 +219,16 @@ fn main() {
             "{count} stand because of trip {root}, the longest {} s:",
             longest / 2
         );
-        let mut at = root;
-        for _ in 0..12 {
-            let Some(me) = world.vehicles[at].as_ref() else {
-                break;
-            };
-            let why = world.why(at);
-            let before = world.before(at);
-            let place = match me.place {
-                Place::Link(id, lane) => {
-                    let link = network.link(id);
-                    let on = network.junctions[link.to].at;
-                    format!(
-                        "link {id} lane {lane}, {:.0} of {:.0} m, to {} ({:.0} {:.0})",
-                        me.at, link.length, link.to, on.x, on.y
-                    )
-                }
-                Place::Turn(id) => {
-                    let turn = &network.turns[id];
-                    format!(
-                        "turn {id} from {}/{} to {}/{} at {}, {:.0} of {:.0} m",
-                        turn.from,
-                        turn.from_lane,
-                        turn.to,
-                        turn.to_lane,
-                        turn.junction,
-                        me.at,
-                        turn.length
-                    )
-                }
-            };
-            println!(
-                "  trip {at} {:?} on {place}, stood {} s, lanes {:b}, {} granted: {why:?}, behind {before:?}",
-                me.kind,
-                me.stood / 2,
-                me.lanes,
-                me.granted.len()
-            );
-            if let Some(of) = reasons.get(&at) {
-                let mut of: Vec<_> = of.iter().collect();
-                of.sort_by_key(|(_, count)| std::cmp::Reverse(**count));
-                of.truncate(6);
-                println!("      lately {of:?}");
-            }
-            let next = match why {
-                Some(Hold::Crossing(other)) => Some(other),
-                Some(Hold::Room(link)) => last_on(&world, link),
-                _ => before,
-            };
-            match next {
-                Some(next) if next != root => at = next,
-                _ => break,
-            }
-        }
+        chain(&world, root, &reasons, 6);
     }
     let mut longest: Vec<_> = world.vehicles.iter().flatten().collect();
     longest.sort_by_key(|me| std::cmp::Reverse(me.stood));
-    for me in longest.iter().take(6).filter(|me| me.stood > 240) {
-        println!(
-            "stood {} s: trip {} {:?} {:?} at {:.0}, lately {:?}",
-            me.stood / 2,
-            me.trip,
-            me.kind,
-            me.place,
-            me.at,
-            reasons.get(&me.trip)
-        );
+    let mut told = Vec::new();
+    for me in longest.iter().filter(|me| me.stood > 480) {
+        if told.len() < 4 && !told.contains(&me.place) {
+            told.push(me.place);
+            println!("trip {} has stood {} s:", me.trip, me.stood / 2);
+            chain(&world, me.trip, &reasons, 40);
+        }
     }
 }
