@@ -1,0 +1,24 @@
+{
+  "hour": "Midday",
+  "minutes": 15,
+  "judged": 18,
+  "goal": { "budget": 5000, "saving": 0.5, "grace": 0.05 },
+  "place": {
+    "name": "The empty crossing",
+    "junctions": [[0, 0], [-420, 0], [420, 0], [0, 420], [0, -420]],
+    "roads": [
+      { "name": "Harbour Road", "class": "Primary", "limit": 50, "lanes": [2, 2], "along": [1, 0, 2] },
+      { "name": "Granary Street", "class": "Secondary", "limit": 50, "lanes": [2, 2], "along": [3, 0, 4] }
+    ],
+    "signals": [{ "at": 0, "layout": "LeftApart", "greens": [25, 10, 25, 10] }],
+    "streams": [
+      { "from": 1, "to": 2, "cars": 80, "lorries": 12 },
+      { "from": 2, "to": 1, "cars": 80, "lorries": 12 },
+      { "from": 3, "to": 4, "cars": 60 },
+      { "from": 4, "to": 3, "cars": 60 },
+      { "from": 1, "to": 3, "cars": 30 },
+      { "from": 4, "to": 1, "cars": 30 },
+      { "from": 2, "to": 4, "cars": 30 }
+    ]
+  }
+}

@@ -105,7 +105,13 @@ impl District {
     /// The phases of `old` with times worked out from those who came in the `span` seconds of an
     /// hour that was played.
     #[must_use]
-    pub fn worked_out(&self, junction: JunctionId, old: &Programme, came: &[u32], span: u64) -> Programme {
+    pub fn worked_out(
+        &self,
+        junction: JunctionId,
+        old: &Programme,
+        came: &[u32],
+        span: u64,
+    ) -> Programme {
         let phases: Vec<u64> = old.phases.iter().map(|phase| phase.green).collect();
         let counts = Counts::seen(&self.network, came, span);
         let mut new = Programme::worked_out(&self.network, &counts, junction, &phases);

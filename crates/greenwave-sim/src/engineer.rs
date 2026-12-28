@@ -1,13 +1,14 @@
 //! Scripted engineers. They change a district by the commands a person has, within the same
 //! budget, and know nothing a person cannot see. They judge the rules: see `examples/engineers`.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
 use crate::measure::Report;
-use crate::network::{Class, Control, JunctionId, Network};
+use crate::network::{Class, Control, JunctionId, LinkId, Network};
 use crate::plan::{Command, District, Plan, main_road};
 use crate::scenario::Goal;
 use crate::signal::{GREEN, Layout, Programme, Runs};
@@ -30,6 +31,8 @@ pub enum Engineer {
     Darkest,
     /// Looks where people stand, changes one thing there, runs the hour again and keeps what helps.
     Looks { trials: u32 },
+    /// Gives the busiest road right of way where nobody has it.
+    Signed,
     /// Works the times of every signal out from the traffic of the hour before.
     WorkedOut,
     /// Has the signals run so where people stand longest, as far as the money goes.
@@ -57,6 +60,7 @@ impl Engineer {
             Self::Dark => "all signals off".into(),
             Self::Darkest => "signals off where most stand".into(),
             Self::Looks { trials } => format!("looks at the queues ({trials} trials)"),
+            Self::Signed => "a priority road where there was none".into(),
             Self::WorkedOut => "times worked out".into(),
             Self::Runs(runs) => format!("{}, within the budget", way(runs)),
             Self::RunsAll(runs) => format!("{}, everywhere", way(runs)),
@@ -106,6 +110,18 @@ impl Engineer {
                 return at_the_worst(district, demand, goal.budget, |junction| {
                     dark(network, junction)
                 });
+            }
+            Self::Signed => {
+                let strain = run(district, demand, Plan::default()).strain;
+                for junction in 0..network.junctions.len() {
+                    if district.controls[junction] == Control::RightFirst
+                        && district.is_managed(junction)
+                    {
+                        let major = busiest(network, junction, &strain.came);
+                        let control = Some(Control::Priority { major, halt: false });
+                        give(Command::SetControl { junction, control });
+                    }
+                }
             }
             Self::WorkedOut => return worked_out(district, demand),
             Self::Runs(_) | Self::RunsAll(_) => {
@@ -196,6 +212,25 @@ fn worked_out(district: &Arc<District>, demand: &Arc<Demand>) -> Plan {
     plan
 }
 
+/// The two roads to a junction from which most come.
+fn busiest(network: &Network, junction: JunctionId, came: &[u32]) -> BTreeSet<LinkId> {
+    let mut roads: Vec<(u32, LinkId)> = network.junctions[junction]
+        .arriving
+        .iter()
+        .map(|link| {
+            let turns = network.onward[*link].iter().flatten();
+            (turns.map(|turn| came[*turn]).sum(), *link)
+        })
+        .collect();
+    roads.sort_unstable();
+    roads
+        .into_iter()
+        .rev()
+        .take(2)
+        .map(|(_, link)| link)
+        .collect()
+}
+
 fn dark(network: &Network, junction: JunctionId) -> Command {
     Command::SetControl {
         junction,
@@ -247,7 +282,9 @@ fn look(
     while left > 0 {
         let stood = |junction: usize| verdict.strain.movements[junction].iter().sum::<f64>();
         let worst = (0..network.junctions.len())
-            .filter(|junction| tried[*junction] < ideas(district, &plan, &verdict, *junction, demand.span).len())
+            .filter(|junction| {
+                tried[*junction] < ideas(district, &plan, &verdict, *junction, demand.span).len()
+            })
             .max_by(|a, b| {
                 let worth = |junction: usize| stood(junction) / (1 + tried[junction]) as f64;
                 worth(*a).total_cmp(&worth(*b)).then(b.cmp(a))
