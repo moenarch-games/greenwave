@@ -47,10 +47,12 @@ What works today is described in the [README](../../README.md).
   Every trip follows from the district, the hour and a seed, and never from what the player does.
   Recommended: keep it; people who give up a trip or change to a bicycle because of a plan are a
   later, larger question.
-- **Q6.i1** How are signals timed before the player comes? The file does not say either. Interim: the
-  same 80 seconds everywhere, shared out by the size of the roads, begun at moments that have
-  nothing to do with each other. Recommended: keep it, and say so in the game, as the help does. The
-  scores are then measured against a guess and not against the real city.
+- **Q6.i1** How are signals timed before the player comes? The file does not say either. Interim:
+  80 seconds everywhere, shared out by what an average of the morning and the evening would bring if
+  everybody took the shortest way, and begun at moments that have nothing to do with each other. So
+  the signals found are right for a day that is neither morning nor evening, and for nobody's
+  neighbour. Recommended: keep it, and say so in the game, as the help does. The scores are then
+  measured against a guess and not against the real city.
 - **Q7.i1** Is the hour the player watches the one that is judged? Interim: no. The map goes on with
   the change at once; behind it the whole hour is played again from its beginning, with the same
   people, and that is what the table compares. Recommended: keep it.
@@ -67,6 +69,14 @@ What works today is described in the [README](../../README.md).
 - **Q11.i1** Does the game drive on the left too? Interim: no; a file from a country that does is
   driven on the right, and the import does not notice. Recommended: refuse such a file with a
   sentence until it can.
+- **Q13.i1** How much traffic is there? The file does not say. Interim: as much as the size of the
+  roads suggests, made more or less so that the busiest signals of the district get six tenths of
+  what they can let through on the average day; the middle of a morning or evening is half as much
+  again. Every imported place is then full at one or two junctions and neither stands still nor runs
+  empty. Recommended: keep it, and later let the player choose a busier or quieter day.
+- **Q14.i1** How patient are people? Interim: everybody lets one other into his lane, and slow
+  traffic lets in whoever has waited fifteen seconds, whatever the signs say. Without it a side road
+  or a lane that ends waits for as long as the main road is full. Recommended: keep it.
 - **Q12.i1** People on foot: they are not in the game, so signals have no green for them and
   crossings cost nothing. Recommended: give signals a shortest green for crossing before there are
   people to see.

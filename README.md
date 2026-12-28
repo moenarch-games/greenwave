@@ -49,12 +49,15 @@ set out from, a place to go to, and takes the way that is fastest by what it has
 It drives as fast as the road, the bend and whoever is ahead allow, keeps a distance it can stop in,
 changes to the lane its next turn needs, waits at a red light, gives way by the signs or to the right,
 and enters a junction only when there is room behind it: a queue that reaches back blocks the junction
-before. Bicycles are slower, need less room, may use lanes and paths cars may not, and share the lane
+before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever has waited for
+long at a side road. Bicycles are slower, need less room, may use lanes and paths cars may not, and share the lane
 with cars where they have none of their own; a car passes them where the lane beside is free.
 
-It cannot show: accidents, people on foot and the green they need, parking, buses, overtaking in the
-oncoming lane, impatience, or people who give up a trip because of the queue. A map file says neither
-how signals are timed nor where people go: both are guesses, so the figures compare your plans with
+It cannot show: accidents, people on foot and the green they need, parking, buses, one car
+overtaking another through the oncoming lane, impatience, or people who give up a trip because of the queue. A map file says neither
+how signals are timed nor where people go, nor how many: the signals are timed for an average day by
+the size of the roads and the buildings, and there is as much traffic as the busiest of them can just
+bear. These are guesses, so the figures compare your plans with
 each other and tell nothing about the real place.
 
 ## Building it

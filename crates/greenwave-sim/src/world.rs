@@ -48,6 +48,8 @@ const GIVES_BACK: u32 = 6;
 const STEERS: u32 = 60;
 /// Seconds kept between oneself and whoever has the right of way.
 const MARGIN: f64 = 1.0;
+/// The same where one has to give way: nobody dares into a gap that only just fits.
+const WARY: f64 = 2.5;
 /// Metres of the other lane that must be free to overtake a bicycle.
 const FREE_AHEAD: f64 = 110.0;
 /// The ticks between two counts of who stands where.
@@ -943,7 +945,9 @@ impl World {
             let reach = |metres: f64| arrives(metres, them.speed, them.kind.pull(), most);
             let first = reach(ahead + conflict.there);
             let last = reach(ahead + conflict.there + them.kind.length());
-            let margin = if conflict.merges {
+            let margin = if yields {
+                WARY
+            } else if conflict.merges {
                 MARGIN + 0.5
             } else {
                 MARGIN

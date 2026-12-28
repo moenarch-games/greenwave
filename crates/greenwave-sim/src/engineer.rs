@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
 use crate::measure::Report;
-use crate::network::{Class, Control, JunctionId, LinkId, Way};
+use crate::network::{Class, Control, JunctionId, LinkId, Network, Way};
 use crate::plan::{Command, District, Plan, main_road};
 use crate::scenario::Goal;
 use crate::signal::{GREEN, Layout, Programme};
@@ -26,6 +26,8 @@ pub enum Engineer {
     Slow(u32),
     /// Switches every signal off.
     Dark,
+    /// Switches signals off where people stand longest, as far as that is allowed and the money goes.
+    Darkest,
     /// Looks where people stand, changes one thing there, runs the hour again and keeps what helps.
     Looks { trials: u32 },
     /// Sets the signals along the main road to each other, for the direction with more traffic.
@@ -45,6 +47,7 @@ impl Engineer {
             Self::Layout(Layout::OneByOne) => "each road alone everywhere".into(),
             Self::Slow(limit) => format!("{limit} km/h everywhere"),
             Self::Dark => "all signals off".into(),
+            Self::Darkest => "signals off where most stand".into(),
             Self::Looks { trials } => format!("looks at the queues ({trials} trials)"),
             Self::Wave => "green wave".into(),
             Self::Both { trials } => format!("green wave, then looks ({trials})"),
@@ -84,11 +87,23 @@ impl Engineer {
             }
             Self::Dark => {
                 for (junction, _) in signals(district, &Plan::default()) {
-                    let control = Some(Control::Priority {
-                        major: main_road(network, junction),
-                        halt: false,
-                    });
-                    give(Command::SetControl { junction, control });
+                    give(dark(network, junction));
+                }
+            }
+            Self::Darkest => {
+                let strain = run(district, demand, plan.clone()).strain;
+                let stood = |junction: usize| strain.movements[junction].iter().sum::<f64>();
+                let mut all: Vec<JunctionId> = signals(district, &plan)
+                    .into_iter()
+                    .map(|(junction, _)| junction)
+                    .collect();
+                all.sort_by(|a, b| stood(*b).total_cmp(&stood(*a)).then(a.cmp(b)));
+                for junction in all {
+                    if let Ok(next) = plan.with(district, &dark(network, junction))
+                        && next.cost(district) <= goal.budget
+                    {
+                        plan = next;
+                    }
                 }
             }
             Self::Looks { trials } => return look(district, demand, goal, plan, trials),
@@ -99,6 +114,16 @@ impl Engineer {
             }
         }
         plan
+    }
+}
+
+fn dark(network: &Network, junction: JunctionId) -> Command {
+    Command::SetControl {
+        junction,
+        control: Some(Control::Priority {
+            major: main_road(network, junction),
+            halt: false,
+        }),
     }
 }
 

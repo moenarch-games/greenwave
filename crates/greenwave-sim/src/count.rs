@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::demand::{Hour, ends, suits};
-use crate::network::{JunctionId, LinkId, Network};
+use crate::network::{Control, JunctionId, LinkId, Network};
 use crate::route::{Chart, empty};
 use crate::signal::{CHANGE, Programme, lanes};
 use crate::vehicle::Kind;
@@ -113,10 +113,15 @@ impl Counts {
     /// Traffic against what the size of the roads suggests, so that the busiest of these signals
     /// can just bear it.
     #[must_use]
-    pub fn traffic(&self, signals: impl Iterator<Item = (JunctionId, Programme)>) -> f64 {
-        let most = signals.fold(0.0, |most: f64, (junction, programme)| {
-            most.max(self.load(junction, &programme))
-        });
+    pub fn traffic(&self, controls: &[Control]) -> f64 {
+        let loads = controls
+            .iter()
+            .enumerate()
+            .filter_map(|(junction, control)| match control {
+                Control::Signals(programme) => Some(self.load(junction, programme)),
+                _ => None,
+            });
+        let most = loads.fold(0.0, f64::max);
         if most <= 0.0 {
             return 1.0;
         }

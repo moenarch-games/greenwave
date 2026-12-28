@@ -7,7 +7,7 @@ use greenwave_sim::demand::Hour;
 use greenwave_sim::geometry::heading;
 use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
-use greenwave_sim::plan::{main_road, price};
+use greenwave_sim::plan::{keeps_signals, main_road, price};
 use greenwave_sim::scenario::GOAL;
 use greenwave_sim::signal::{Layout, Light, Programme};
 use greenwave_sim::vehicle::{Kind, TICKS_PER_SECOND};
@@ -607,6 +607,11 @@ fn signals(
     }
     area.row(6.0);
     let row = area.row(28.0);
+    if let Some(lanes) = keeps_signals(network, junction) {
+        let text = format!("Signals stay: people on foot cross {lanes} lanes");
+        ui.text(row, &text, 14.0, FADED, Align::Left);
+        return;
+    }
     let off = Control::RightFirst;
     let label = format!(
         "Switch the signals off: {}",

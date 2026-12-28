@@ -15,14 +15,16 @@ use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
 use greenwave_sim::signal::Layout;
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 11] = [
+const ENGINEERS: [Engineer; 13] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
     Engineer::Layout(Layout::Facing),
+    Engineer::Layout(Layout::LeftApart),
     Engineer::Layout(Layout::OneByOne),
     Engineer::Slow(30),
     Engineer::Dark,
+    Engineer::Darkest,
     Engineer::Wave,
     Engineer::Looks { trials: 12 },
     Engineer::Looks { trials: 40 },

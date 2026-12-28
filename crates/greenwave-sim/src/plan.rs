@@ -27,6 +27,9 @@ pub const LIMITS: [u32; 9] = [20, 30, 40, 50, 60, 70, 80, 100, 120];
 /// The cycle signals run at before anybody has looked at them.
 const FIRST_CYCLE: u32 = 80;
 
+/// Cars an hour turning left on a lane from which on they are given a phase of their own.
+const LEFT_APART: f64 = 90.0;
+
 /// A district: the network as imported, and how it is run before the engineer comes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct District {
@@ -47,29 +50,26 @@ impl District {
         let hash = network.hash();
         let chart = Chart::new(&network);
         let counts = Counts::new(&network, &chart);
-        let mut scatter = Scatter::new(hash, 1);
-        let controls: Vec<Control> = (0..network.junctions.len())
-            .map(|junction| {
-                let first = scatter.word();
-                if network.plain.signals.contains(&junction) {
-                    let mut programme = first_programme(&network, &counts, junction);
-                    // Nobody has set these signals to each other.
-                    programme.offset = (first % u64::from(programme.cycle().max(1))) as u32;
-                    Control::Signals(programme)
-                } else {
-                    first_signs(&network, junction)
-                }
-            })
-            .collect();
-        let signals = controls
-            .iter()
-            .enumerate()
-            .filter_map(|(junction, control)| match control {
-                Control::Signals(programme) => Some((junction, programme.clone())),
-                _ => None,
-            });
+        let controls = |traffic: f64| -> Vec<Control> {
+            let mut scatter = Scatter::new(hash, 1);
+            (0..network.junctions.len())
+                .map(|junction| {
+                    let first = scatter.word();
+                    if network.plain.signals.contains(&junction) {
+                        let mut programme = first_programme(&network, &counts, junction, traffic);
+                        // Nobody has set these signals to each other.
+                        programme.offset = (first % u64::from(programme.cycle().max(1))) as u32;
+                        Control::Signals(programme)
+                    } else {
+                        first_signs(&network, junction)
+                    }
+                })
+                .collect()
+        };
+        // How much traffic there is depends on the signals, and these on how much there is.
+        let controls = controls(counts.traffic(&controls(1.0)));
         Self {
-            traffic: counts.traffic(signals),
+            traffic: counts.traffic(&controls),
             chart,
             counts,
             controls,
@@ -91,12 +91,20 @@ impl District {
     }
 }
 
-/// OpenStreetMap does not know programmes: this is a plain one for an average day.
-fn first_programme(network: &Network, counts: &Counts, junction: JunctionId) -> Programme {
+/// OpenStreetMap does not know programmes: this is a plain one for an average day, when `traffic`
+/// times as many come as are counted.
+fn first_programme(
+    network: &Network,
+    counts: &Counts,
+    junction: JunctionId,
+    traffic: f64,
+) -> Programme {
+    // A few find their gap or go when the others stop; more need a phase of their own.
     let has_left = network.junctions[junction]
         .movements
         .iter()
-        .any(|movement| movement.left);
+        .zip(&counts.movements[junction])
+        .any(|(movement, count)| movement.left && count * traffic > LEFT_APART);
     let wanted = if has_left {
         Layout::LeftApart
     } else {
@@ -156,6 +164,17 @@ fn first_signs(network: &Network, junction: JunctionId) -> Control {
             halt: false,
         }
     }
+}
+
+/// The lanes to cross at once on foot, where these are too many without signals.
+#[must_use]
+pub fn keeps_signals(network: &Network, junction: JunctionId) -> Option<usize> {
+    let place = &network.junctions[junction];
+    let both = place.arriving.iter().chain(&place.leaving);
+    let most = both
+        .map(|link| network.link(*link).car_lanes().count())
+        .max()?;
+    (most > 1).then_some(most)
 }
 
 /// The roads to a junction that are the largest of those there.
@@ -280,6 +299,14 @@ impl Plan {
                         }
                     }
                     Control::RightFirst => {}
+                }
+                if matches!(district.controls[*junction], Control::Signals(_))
+                    && !matches!(control, Control::Signals(_))
+                    && let Some(lanes) = keeps_signals(network, *junction)
+                {
+                    return Err(format!(
+                        "the signals have to stay: people on foot cross {lanes} lanes here"
+                    ));
                 }
                 if *control == district.controls[*junction] {
                     plan.controls.remove(junction);
