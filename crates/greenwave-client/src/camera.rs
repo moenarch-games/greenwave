@@ -81,12 +81,6 @@ impl Camera {
         self.eye = self.target + back * self.distance;
     }
 
-    /// Where it is.
-    #[must_use]
-    pub fn eye(&self) -> DVec3 {
-        self.eye
-    }
-
     /// The ways right, up and ahead in the picture.
     fn frame(&self) -> (DVec3, DVec3, DVec3) {
         let ahead = (self.target - self.eye).normalize_or(DVec3::NEG_Y);

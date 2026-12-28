@@ -750,12 +750,13 @@ impl World {
         self.held(&ask, self.clock())
     }
 
-    /// Whether anybody stands on the turn's first metres, where whoever takes it would stand too.
-    fn is_blocked(&self, id: TurnId, me: &Vehicle) -> bool {
+    /// Who stands on the turn's first metres, where whoever takes it would stand too.
+    fn blocker(&self, id: TurnId, me: &Vehicle) -> Option<usize> {
         let network = &self.district.network;
         let turn = &network.turns[id];
-        network.onward[turn.from][turn.from_lane].iter().any(|one| {
-            self.on_turn[*one].iter().any(|other| {
+        let turns = &network.onward[turn.from][turn.from_lane];
+        turns.iter().find_map(|one| {
+            self.on_turn[*one].iter().copied().find(|other| {
                 let other = self.vehicle(*other);
                 let beside = me.kind.is_bicycle() != other.kind.is_bicycle();
                 other.speed < STANDS && (*one == id || (other.rear() < 3.0 && !beside))
@@ -795,8 +796,8 @@ impl World {
         if halts && me.stood < 2 {
             return Some(Hold::Halt);
         }
-        if self.is_blocked(ask.turn, me) {
-            return Some(Hold::Behind);
+        if let Some(other) = self.blocker(ask.turn, me) {
+            return Some(Hold::Crossing(other));
         }
         if !turn.conflicts.is_empty() {
             let most = turn.speed.min(self.limits[turn.to]).min(me.kind.fastest());

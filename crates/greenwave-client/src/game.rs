@@ -9,7 +9,7 @@ use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
 use greenwave_sim::network::{Control, JunctionId, LinkId};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan};
-use greenwave_sim::replay::{Record, Session, Whereabouts};
+use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
 use greenwave_sim::signal::{Layout, Programme};
 use greenwave_sim::trial::{Trial, Verdict};
@@ -252,11 +252,6 @@ impl Game {
                 Err(why) => crate::log(&format!("the game could not be saved: {why}")),
             }
         }
-    }
-
-    #[must_use]
-    pub fn record(&self) -> Option<Record> {
-        self.session.as_ref().map(Session::record)
     }
 
     // What the player does.
