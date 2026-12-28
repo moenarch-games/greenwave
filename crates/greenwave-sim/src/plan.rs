@@ -74,12 +74,24 @@ impl District {
                 }
             })
             .collect();
+        Self::found(network, chart, counts, traffic, controls)
+    }
+
+    /// A district of which it is known how it is run.
+    #[must_use]
+    pub fn found(
+        network: Network,
+        chart: Chart,
+        counts: Counts,
+        traffic: f64,
+        controls: Vec<Control>,
+    ) -> Self {
         Self {
+            hash: network.hash(),
             chart,
             counts,
             traffic,
             controls,
-            hash,
             network,
         }
     }
@@ -90,11 +102,12 @@ impl District {
         Programme::plain(&self.network, &self.counts, junction, layout, cycle)
     }
 
-    /// The phases of `old` with times worked out from those who came in an hour that was played.
+    /// The phases of `old` with times worked out from those who came in the `span` seconds of an
+    /// hour that was played.
     #[must_use]
-    pub fn worked_out(&self, junction: JunctionId, old: &Programme, came: &[u32]) -> Programme {
+    pub fn worked_out(&self, junction: JunctionId, old: &Programme, came: &[u32], span: u64) -> Programme {
         let phases: Vec<u64> = old.phases.iter().map(|phase| phase.green).collect();
-        let counts = Counts::seen(&self.network, came);
+        let counts = Counts::seen(&self.network, came, span);
         let mut new = Programme::worked_out(&self.network, &counts, junction, &phases);
         new.offset = old.offset % new.cycle().max(1);
         new

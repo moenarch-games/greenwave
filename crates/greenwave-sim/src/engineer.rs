@@ -187,7 +187,7 @@ fn worked_out(district: &Arc<District>, demand: &Arc<Demand>) -> Plan {
     let mut plan = Plan::default();
     let strain = run(district, demand, plan.clone()).strain;
     for (junction, old) in signals(district, &plan) {
-        let mut programme = district.worked_out(junction, &old, &strain.came);
+        let mut programme = district.worked_out(junction, &old, &strain.came, demand.span);
         programme.offset = old.offset % programme.cycle();
         if let Ok(next) = plan.with(district, &set(junction, programme)) {
             plan = next;
@@ -247,7 +247,7 @@ fn look(
     while left > 0 {
         let stood = |junction: usize| verdict.strain.movements[junction].iter().sum::<f64>();
         let worst = (0..network.junctions.len())
-            .filter(|junction| tried[*junction] < ideas(district, &plan, &verdict, *junction).len())
+            .filter(|junction| tried[*junction] < ideas(district, &plan, &verdict, *junction, demand.span).len())
             .max_by(|a, b| {
                 let worth = |junction: usize| stood(junction) / (1 + tried[junction]) as f64;
                 worth(*a).total_cmp(&worth(*b)).then(b.cmp(a))
@@ -255,7 +255,7 @@ fn look(
         let Some(junction) = worst.filter(|junction| stood(*junction) > 0.0) else {
             break;
         };
-        let idea = ideas(district, &plan, &verdict, junction)[tried[junction]].clone();
+        let idea = ideas(district, &plan, &verdict, junction, demand.span)[tried[junction]].clone();
         tried[junction] += 1;
         let Ok(next) = plan.with(
             district,
@@ -286,6 +286,7 @@ fn ideas(
     plan: &Plan,
     verdict: &Verdict,
     junction: JunctionId,
+    span: u64,
 ) -> Vec<Control> {
     let network = &district.network;
     let stood = &verdict.strain.movements[junction];
@@ -319,7 +320,7 @@ fn ideas(
                 longer.phases[most].seconds += 6;
                 ideas.push(Control::Signals(longer));
             }
-            let worked_out = district.worked_out(junction, programme, &verdict.strain.came);
+            let worked_out = district.worked_out(junction, programme, &verdict.strain.came, span);
             ideas.push(Control::Signals(worked_out));
             for runs in Runs::ALL {
                 ideas.push(Control::Signals(with(programme, runs)));

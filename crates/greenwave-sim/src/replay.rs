@@ -5,9 +5,10 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::demand::{Demand, Hour};
+use crate::lesson::Lesson;
 use crate::network::Plain;
 use crate::plan::{Command, District, Plan};
-use crate::scenario::Bundled;
+use crate::scenario::{Bundled, GOAL, Goal};
 use crate::world::World;
 
 /// Raised whenever the same commands no longer give the same session.
@@ -18,6 +19,8 @@ pub const VERSION: u32 = 2;
 pub enum Whereabouts {
     /// One of the game's own, by its name.
     Bundled(String),
+    /// The place of a lesson, by the lesson's name.
+    Lesson(String),
     /// A file of the player's, as the import left it: the save goes on without the file.
     Own(Box<Plain>),
 }
@@ -35,7 +38,32 @@ impl Whereabouts {
                     .ok_or("the save is from a district the game no longer has")?;
                 Ok(district.open())
             }
+            Self::Lesson(id) => {
+                let lesson = Lesson::find(id).ok_or("the game no longer has this lesson")?;
+                Ok(lesson.open())
+            }
             Self::Own(plain) => Ok(Arc::new(District::new((**plain).clone()))),
+        }
+    }
+
+    /// Who drives there in an hour.
+    #[must_use]
+    pub fn demand(&self, district: &District, hour: Hour, seed: u64) -> Arc<Demand> {
+        match self {
+            Self::Lesson(id) => match Lesson::find(id) {
+                Some(lesson) => lesson.demand(district, seed),
+                None => Arc::new(Demand::new(district, hour, seed, 1.0)),
+            },
+            _ => Arc::new(Demand::new(district, hour, seed, 1.0)),
+        }
+    }
+
+    /// What is asked for there.
+    #[must_use]
+    pub fn goal(&self) -> Goal {
+        match self {
+            Self::Lesson(id) => Lesson::find(id).map_or(GOAL, Lesson::goal),
+            _ => GOAL,
         }
     }
 }
@@ -71,7 +99,7 @@ impl Session {
     /// If there is no such district.
     pub fn new(place: Whereabouts, hour: Hour, seed: u64) -> Result<Self, String> {
         let district = place.open()?;
-        let demand = Arc::new(Demand::new(&district, hour, seed, 1.0));
+        let demand = place.demand(&district, hour, seed);
         Ok(Self::of(place, district, demand, Plan::default()))
     }
 
@@ -140,7 +168,7 @@ impl Session {
             return Err("the save's district is not the one the game has now".into());
         }
         let plan = checked(&district, record.plan)?;
-        let demand = Arc::new(Demand::new(&district, record.hour, record.seed, 1.0));
+        let demand = record.place.demand(&district, record.hour, record.seed);
         let mut session = Self::of(record.place, district, demand, plan);
         for (tick, command) in record.commands {
             while session.world.tick < tick && !session.world.is_over() {

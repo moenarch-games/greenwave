@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::demand::{Hour, SPAN, ends, suits};
+use crate::demand::{Hour, ends, suits};
 use crate::network::{JunctionId, LinkId, Network, Way};
 use crate::route::{Chart, empty};
 use crate::signal::{CHANGE, lanes};
@@ -85,13 +85,34 @@ impl Counts {
         Self::between(network, &pairs)
     }
 
+    /// The counts if so many an hour go from one link to another, by the shortest way.
+    #[must_use]
+    pub fn expected(
+        network: &Network,
+        chart: &Chart,
+        trips: &BTreeMap<(LinkId, LinkId), f64>,
+    ) -> Self {
+        let cost: Vec<f64> = (0..network.links().len())
+            .map(|link| empty(network, Kind::Car, link, network.link(link).limit))
+            .collect();
+        let mut pairs: BTreeMap<(LinkId, LinkId), f64> = BTreeMap::new();
+        for ((from, to), hourly) in trips {
+            if let Some((way, _)) = chart.way(Kind::Car, *from, *to, &cost) {
+                for step in way.windows(2) {
+                    *pairs.entry((step[0], step[1])).or_default() += hourly;
+                }
+            }
+        }
+        Self::between(network, &pairs)
+    }
+
     /// The counts of an hour that was played: who came to each junction, and which way they wanted
     /// to go. `came` is by turn, as [`crate::measure::Strain::came`].
     #[must_use]
-    pub fn seen(network: &Network, came: &[u32]) -> Self {
+    pub fn seen(network: &Network, came: &[u32], span: u64) -> Self {
         let mut pairs: BTreeMap<(LinkId, LinkId), f64> = BTreeMap::new();
         for (turn, came) in network.turns.iter().zip(came) {
-            let hourly = f64::from(*came) * 3600.0 / SPAN as f64 * PEAK;
+            let hourly = f64::from(*came) * 3600.0 / span as f64 * PEAK;
             *pairs.entry((turn.from, turn.to)).or_default() += hourly;
         }
         Self::between(network, &pairs)

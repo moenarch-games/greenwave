@@ -13,7 +13,7 @@ use std::sync::Arc;
 use glam::DVec2;
 
 use crate::controller::{Call, Shown};
-use crate::demand::{Demand, END};
+use crate::demand::Demand;
 use crate::geometry::along;
 use crate::hash::{Hasher, Scatter};
 use crate::measure::{Report, Strain};
@@ -205,7 +205,7 @@ impl World {
     /// Whether the hour is over and can be judged.
     #[must_use]
     pub fn is_over(&self) -> bool {
-        self.tick >= END * TICKS_PER_SECOND
+        self.tick >= self.demand.end * TICKS_PER_SECOND
     }
 
     /// The half second of the day, which signals run by.
