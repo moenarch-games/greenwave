@@ -150,7 +150,7 @@ fn what_cannot_be_played_is_refused_with_a_sentence() {
 fn a_badly_timed_signal_fills_the_road_back_to_the_junction_before() {
     let district = own(&arterial(200.0));
     let network = &district.network;
-    let demand = Arc::new(Demand::new(&district, Hour::Morning, 3, 1.0));
+    let demand = Arc::new(Demand::new(&district, Hour::Midday, 3, 1.0));
     let (first, second) = (at(network, 0.0), at(network, 1.0));
     let between = network
         .links()
@@ -164,6 +164,10 @@ fn a_badly_timed_signal_fills_the_road_back_to_the_junction_before() {
         let plan = plan.with(&district, &set(second, programme)).unwrap();
         run(&district, &demand, plan)
     });
+    println!(
+        "full for {:.0} s, and for {:.0} s with the bad programme",
+        good.strain.full[between], bad.strain.full[between]
+    );
     assert!(
         good.strain.full[between] < 60.0,
         "{}",

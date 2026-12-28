@@ -119,6 +119,8 @@ struct Ask {
     ahead: f64,
     waits: bool,
     stood: u32,
+    /// Slow traffic lets him in.
+    is_let: bool,
 }
 
 impl World {
@@ -711,12 +713,16 @@ impl World {
                     ahead,
                     waits: self.yielding[turn].contains(&true),
                     stood: me.stood,
+                    is_let: self.is_let(me, turn),
                 });
             }
         }
         asks.sort_by_key(|ask| {
-            let waits = ask.waits && ask.stood < COURTESY;
-            (waits, std::cmp::Reverse(ask.stood), ask.trip)
+            (
+                ask.waits && !ask.is_let,
+                std::cmp::Reverse(ask.stood),
+                ask.trip,
+            )
         });
         for ask in asks {
             let held = self.held(&ask, clock);
@@ -751,6 +757,13 @@ impl World {
         for trip in lost {
             self.resign(trip);
         }
+    }
+
+    /// Whether whoever comes slowly lets `me` go first. At signals everybody goes by the light.
+    fn is_let(&self, me: &Vehicle, turn: TurnId) -> bool {
+        let junction = self.district.network.turns[turn].junction;
+        let control = self.plan.control(&self.district, junction);
+        me.stood > COURTESY && !matches!(control, Control::Signals(_))
     }
 
     /// Takes the best way from where the lane leads: it does not lead where the route goes, or
@@ -819,6 +832,7 @@ impl World {
             ahead: self.district.network.link(link).length - me.at,
             waits: self.yielding[turn].contains(&true),
             stood: me.stood,
+            is_let: self.is_let(me, turn),
         };
         self.held(&ask, self.clock())
     }
@@ -891,7 +905,7 @@ impl World {
                         programme.light(network.turns[conflict.with].movement, clock)
                             != Light::Green
                     }) == Some(true),
-                    ask.stood > COURTESY,
+                    ask.is_let,
                     begins,
                     ends,
                 ) {
