@@ -1,0 +1,20 @@
+[package]
+name = "greenwave-sim"
+description = "Green Wave's deterministic simulation: the road network, the traffic on it and what the engineer changes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+geo-io-osm.workspace = true
+hash-kernels.workspace = true
+libm.workspace = true
+glam = { workspace = true, features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+flate2.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,140 @@
+//! What the hour was like: how long people took against an empty road, who arrived, where they
+//! stood.
+
+use serde::{Deserialize, Serialize};
+
+use crate::network::{LinkId, Network};
+use crate::vehicle::{Kind, TICKS_PER_SECOND};
+use crate::world::World;
+
+/// How one kind of vehicle fared.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Fared {
+    /// How many wanted to set out by now, and how many have arrived.
+    pub due: u32,
+    pub arrived: u32,
+    /// Seconds all of them have taken, those still on their way or waiting to set out included.
+    pub taken: f64,
+    /// Seconds the same ways take on empty roads, as far as they have got.
+    pub empty: f64,
+}
+
+impl Fared {
+    /// Seconds lost by each on the average.
+    #[must_use]
+    pub fn lost(&self) -> f64 {
+        (self.taken - self.empty) / f64::from(self.due.max(1))
+    }
+
+    #[must_use]
+    pub fn arrived_share(&self) -> f64 {
+        f64::from(self.arrived) / f64::from(self.due.max(1))
+    }
+
+    fn add(&mut self, other: &Self) {
+        self.due += other.due;
+        self.arrived += other.arrived;
+        self.taken += other.taken;
+        self.empty += other.empty;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Report {
+    /// By [`Kind`].
+    pub kinds: [Fared; 3],
+}
+
+impl Report {
+    #[must_use]
+    pub fn new(world: &World) -> Self {
+        let mut report = Self::default();
+        let seconds = |ticks: u64| ticks as f64 / TICKS_PER_SECOND as f64;
+        for ((trip, course), vehicle) in world.demand.trips.iter().zip(&world.courses).zip(&world.vehicles) {
+            if trip.due >= world.tick {
+                break;
+            }
+            let fared = &mut report.kinds[trip.kind as usize];
+            fared.due += 1;
+            fared.taken += seconds(course.ended.unwrap_or(world.tick) - trip.due);
+            if course.ended.is_some() {
+                fared.arrived += 1;
+                fared.empty += trip.empty;
+            } else if let Some(me) = vehicle {
+                // As much of the way as is done, by its length.
+                let network = &world.district.network;
+                let whole: f64 = me.route.iter().map(|link| network.link(*link).length).sum();
+                let gone = me.done + me.at - trip.leaves_at;
+                let left = network.link(trip.to).length - trip.arrives_at;
+                let all = (whole - trip.leaves_at - left).max(1.0);
+                fared.empty += trip.empty * (gone / all).clamp(0.0, 1.0);
+            }
+        }
+        report
+    }
+
+    #[must_use]
+    pub fn of(&self, kind: Kind) -> &Fared {
+        &self.kinds[kind as usize]
+    }
+
+    /// Cars and lorries together.
+    #[must_use]
+    pub fn motors(&self) -> Fared {
+        let mut both = self.kinds[0];
+        both.add(&self.kinds[1]);
+        both
+    }
+
+    #[must_use]
+    pub fn all(&self) -> Fared {
+        let mut all = self.motors();
+        all.add(&self.kinds[2]);
+        all
+    }
+}
+
+/// Where the network strains, summed over the hour.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Strain {
+    /// Vehicle seconds stood on each link: in cars and lorries, and on bicycles.
+    pub stood: Vec<[f64; 2]>,
+    /// The same by movement of the junction it leads to.
+    pub movements: Vec<Vec<f64>>,
+    /// How much of the link's length its queue has reached at most.
+    pub longest: Vec<f64>,
+    /// Seconds its queue reached back to the junction before it.
+    pub full: Vec<f64>,
+}
+
+impl Strain {
+    #[must_use]
+    pub fn new(network: &Network) -> Self {
+        let links = network.links().len();
+        Self {
+            stood: vec![[0.0; 2]; links],
+            movements: network
+                .junctions
+                .iter()
+                .map(|junction| vec![0.0; junction.movements.len()])
+                .collect(),
+            longest: vec![0.0; links],
+            full: vec![0.0; links],
+        }
+    }
+
+    /// Notes somebody who stands on `link`. The caller knows the movement's junction by the link.
+    pub fn stands(&mut self, link: LinkId, movement: Option<(usize, usize)>, kind: Kind, seconds: f64) {
+        self.stood[link][usize::from(kind.is_bicycle())] += seconds;
+        if let Some((junction, movement)) = movement {
+            self.movements[junction][movement] += seconds;
+        }
+    }
+
+    pub fn reaches(&mut self, link: LinkId, share: f64, seconds: f64) {
+        self.longest[link] = self.longest[link].max(share);
+        if share > 0.9 {
+            self.full[link] += seconds;
+        }
+    }
+}
