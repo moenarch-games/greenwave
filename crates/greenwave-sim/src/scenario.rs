@@ -74,10 +74,10 @@ pub struct Goal {
     pub grace: f64,
 }
 
-/// The goal everywhere. Interim: Q9 in the decision atlas.
+/// The goal everywhere. Interim: Q3 in the decision atlas.
 pub const GOAL: Goal = Goal {
     budget: 40_000,
-    saving: 0.10,
+    saving: 0.25,
     grace: 0.05,
 };
 

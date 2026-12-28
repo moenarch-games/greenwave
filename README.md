@@ -21,15 +21,20 @@ colour the road behind them yellow, orange and red.
    the other. Between two phases nobody goes for five seconds, so fewer phases let more through,
    until those who turn left find no gap. Signals can be switched off only at small junctions: where a
    road has more than one lane in a direction, people on foot need them.
-4. **Match neighbours.** The panel says when those the next signals let go arrive: "wait 14 s", or
-   "find green". *Match* sets the cycle so that they do. That suits one direction; the other pays.
-5. **See what slows people.** `V` changes what the map shows; one view colours each road by what costs
+4. **Choose how signals are run.** *Fixed* goes by the clock. *Work out* shares the clock's times out
+   by who came. *Actuated* signals see who comes: they stay green while somebody does and leave out
+   whoever is not there. *Pressure* gives green to the phase with most before it and least room taken
+   behind it. The last two need loops in the road, which cost more than new times.
+5. **Make a green wave.** Under fixed times the panel says when those the next signals let go arrive:
+   "wait 14 s", or "find green". *Match* sets this cycle so that they do, *Wave* those of the whole
+   road. That suits one direction; the other pays.
+6. **See what slows people.** `V` changes what the map shows; one view colours each road by what costs
    most time on it: a bend, a turn over the junction, getting going again, the queue, or the line.
    Come near and click somebody on the way: the panel tells his speed, what the road allows, and
    what is between the two.
-6. **Click a road** for its limit, how fast it is driven and why not faster, and a junction without signals for its right of way: right before
+7. **Click a road** for its limit, how fast it is driven and why not faster, and a junction without signals for its right of way: right before
    left, give way, stop, and which road goes first.
-7. **Meet the goal**: 10 % less lost than as found, for no more than €40,000, with as many arriving,
+8. **Meet the goal**: a quarter less lost than as found, for no more than €40,000, with as many arriving,
    and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and

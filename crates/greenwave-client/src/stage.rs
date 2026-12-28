@@ -1,11 +1,15 @@
 //! Pictures and timings without a window, and what `check-web.mjs` needs: the places it clicks,
 //! found by pressing the same buttons here first.
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
 use glam::{DVec2, Vec2};
+use greenwave_sim::engineer::signals;
 use greenwave_sim::scenario::Bundled;
+use greenwave_sim::signal::Runs;
 use greenwave_sim::vehicle::Bound;
+use greenwave_sim::wave;
 
 use crate::app::scale_of;
 use crate::camera::Camera;
@@ -16,6 +20,7 @@ use crate::hud;
 use crate::store::Options;
 use crate::ui::{Item, Ui};
 use crate::view::{self, View};
+use crate::words;
 
 struct Stage {
     gpu: Gpu,
@@ -152,7 +157,7 @@ impl Stage {
         let world = &session.world;
         let strain = &self.game.now.as_ref()?.verdict.strain;
         let stood = |junction: usize| strain.movements[junction].iter().sum::<f64>();
-        greenwave_sim::engineer::signals(&world.district, &world.plan)
+        signals(&world.district, &world.plan)
             .into_iter()
             .map(|(junction, _)| junction)
             .max_by(|a, b| stood(*a).total_cmp(&stood(*b)))
@@ -215,6 +220,32 @@ impl Stage {
                     _ => {}
                 }
             }
+            "actuated" => {
+                self.stage("junction")?;
+                self.press(words::name(Runs::Answers), 0)?;
+                self.game.finish_trials();
+                self.run(240);
+            }
+            "wave" => {
+                self.begin("hammer-strasse")?;
+                self.game.finish_trials();
+                let (district, plan) = {
+                    let session = self.game.session.as_ref().ok_or("no session")?;
+                    let world = &session.world;
+                    (Arc::clone(&world.district), world.plan.clone())
+                };
+                // The longest road of signals there is.
+                let longest = signals(&district, &plan)
+                    .into_iter()
+                    .flat_map(|(junction, _)| wave::approaches(&district, &plan, junction))
+                    .max_by_key(|approach| wave::road(&district, &plan, approach).len())
+                    .ok_or("no neighbours")?;
+                self.game.choose(Chosen::Junction(longest.to));
+                self.game.wave(&longest);
+                self.game.finish_trials();
+                self.run(2_400);
+                self.look(self.at(longest.to), 900.0, 0.0, 1.0);
+            }
             "help" => {
                 self.begin("hammer-strasse")?;
                 self.game.page = Page::Help;
@@ -237,13 +268,15 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 12] = [
+const PICTURES: [&str; 14] = [
     "title",
     "hammer-strasse",
     "kolde-ring",
     "eberstadt",
     "junction",
     "changed",
+    "actuated",
+    "wave",
     "losses",
     "slow",
     "close",
@@ -253,8 +286,8 @@ const PICTURES: [&str; 12] = [
 ];
 
 /// Where `scripts/check-web.mjs` clicks in a frame of 1280 by 720, one after the other: begin the
-/// second district, choose signals, give their first phase more green twice, take the change back.
-/// With them the figures the game shows then, which the page has to show as well.
+/// second district, choose signals, give their first phase more green, take the change back, let
+/// them answer to who comes, and take that back too. With them the figures the game shows then, which the page has to show as well.
 fn clicks() -> Result<serde_json::Value, String> {
     let mut stage = Stage::new((1280, 720))?;
     let begin = stage.press("Begin", 1)?;
@@ -266,7 +299,7 @@ fn clicks() -> Result<serde_json::Value, String> {
     let imported = lost(&stage);
     stage.game.camera.settle(10.0);
     let session = stage.game.session.as_ref().ok_or("nothing began")?;
-    let all = greenwave_sim::engineer::signals(&session.world.district, &session.world.plan);
+    let all = signals(&session.world.district, &session.world.plan);
     // Clear of the panels, and far from its neighbours.
     let seen: Vec<Vec2> = all
         .iter()
@@ -278,13 +311,13 @@ fn clicks() -> Result<serde_json::Value, String> {
             .map(|other| other.distance(at))
             .fold(f32::MAX, f32::min)
     };
-    let signals = seen
+    let clear = seen
         .iter()
         .copied()
         .filter(|at| (380.0..880.0).contains(&at.x) && (90.0..640.0).contains(&at.y))
         .max_by(|a, b| apart(*a).total_cmp(&apart(*b)))
         .ok_or("no signals in sight")?;
-    stage.hud(signals, true);
+    stage.hud(clear, true);
     if stage.game.programme().is_none() {
         return Err("the click chose no signals".into());
     }
@@ -296,10 +329,14 @@ fn clicks() -> Result<serde_json::Value, String> {
     let changed = lost(&stage);
     let cost = stage.game.cost();
     let found = stage.press("As found", 0)?;
+    let answers = stage.press(words::name(Runs::Answers), 0)?;
+    stage.game.finish_trials();
+    let (answered, answers_cost) = (lost(&stage), stage.game.cost());
+    let found_again = stage.press("As found", 0)?;
     let menu = stage.press("Menu", 0)?;
     Ok(serde_json::json!({
         "begin": begin,
-        "signals": signals.to_array(),
+        "signals": clear.to_array(),
         "longer": longer,
         "presses": 5,
         "found": found,
@@ -307,6 +344,10 @@ fn clicks() -> Result<serde_json::Value, String> {
         "imported": imported,
         "changed": changed,
         "cost": cost,
+        "answers": answers,
+        "answered": answered,
+        "answersCost": answers_cost,
+        "foundAgain": found_again,
     }))
 }
 
