@@ -7,11 +7,12 @@ use std::sync::Arc;
 use glam::{DVec2, DVec3, Vec2};
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
+use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Strain;
 use greenwave_sim::network::{Control, JunctionId, LinkId};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan};
 use greenwave_sim::replay::{Session, Whereabouts};
-use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
+use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Goal, Standing};
 use greenwave_sim::signal::{Layout, Programme, Runs};
 use greenwave_sim::trial::{Trial, Verdict};
 use greenwave_sim::vehicle::{Bound, TICKS_PER_SECOND};
@@ -95,6 +96,8 @@ pub struct Game {
     /// The hour the title page offers.
     pub hour: Hour,
     pub session: Option<Session>,
+    /// What is asked for there.
+    pub goal: Goal,
     pub camera: Camera,
     pub speed: usize,
     pub chosen: Chosen,
@@ -134,6 +137,7 @@ impl Default for Game {
             page: Page::Title,
             hour: Hour::Morning,
             session: None,
+            goal: GOAL,
             camera: Camera::over(DVec2::ZERO, 900.0),
             speed: 2,
             chosen: Chosen::Nothing,
@@ -173,6 +177,23 @@ impl Game {
         let demand = bundled.demand(&district, self.hour, 1);
         let place = Whereabouts::Bundled(bundled.id.into());
         self.take_up(Session::of(place, district, demand, Plan::default()));
+    }
+
+    /// Begins a lesson.
+    pub fn learn(&mut self, lesson: &Lesson) {
+        let district = lesson.open();
+        let demand = lesson.demand(&district, 1);
+        let place = Whereabouts::Lesson(lesson.id.into());
+        self.take_up(Session::of(place, district, demand, Plan::default()));
+    }
+
+    /// The lesson being played.
+    #[must_use]
+    pub fn lesson(&self) -> Option<&'static Lesson> {
+        match &self.session.as_ref()?.place {
+            Whereabouts::Lesson(id) => Lesson::find(id),
+            _ => None,
+        }
     }
 
     /// Begins the hour chosen in a district of the player's own.
@@ -233,7 +254,17 @@ impl Game {
                 .sum::<DVec2>()
                 / signals.len() as f64
         };
-        self.camera = Camera::over(DVec2::new(focus.x, -focus.y), 900.0);
+        let size = high - low;
+        // A lesson is seen whole, beside the panel at the left.
+        let (focus, distance) = match session.place {
+            Whereabouts::Lesson(_) => {
+                let distance = (size.x * 1.15).max(size.y * 1.5).clamp(500.0, 2_200.0);
+                (middle - DVec2::new(distance * 0.14, 0.0), distance)
+            }
+            _ => (focus, 900.0),
+        };
+        self.camera = Camera::over(DVec2::new(focus.x, -focus.y), distance);
+        self.goal = session.place.goal();
         let reach = low.abs().max(high.abs());
         self.camera.reach = reach;
         self.page = Page::Play;
@@ -408,7 +439,11 @@ impl Game {
             return;
         };
         let came = &now.verdict.strain.came;
-        let mut new = session.world.district.worked_out(junction, old, came);
+        let mut new =
+            session
+                .world
+                .district
+                .worked_out(junction, old, came, session.world.demand.span);
         new.runs = old.runs;
         if new == *old {
             self.say("These are the times that come out already.");
@@ -795,7 +830,7 @@ impl Game {
         let (imported, now) = (self.imported.as_ref()?, self.now.as_ref()?);
         let cost = now.plan.cost(&self.session.as_ref()?.world.district);
         Some(Standing::new(
-            &GOAL,
+            &self.goal,
             cost,
             &imported.verdict.report,
             &now.verdict.report,
@@ -817,6 +852,16 @@ impl Game {
             ("data-now", lost(&self.now)),
             ("data-trying", self.is_trying().to_string()),
             ("data-cost", self.cost().to_string()),
+            (
+                "data-lesson",
+                self.lesson().map_or("", |lesson| lesson.id).into(),
+            ),
+            (
+                "data-met",
+                self.standing()
+                    .is_some_and(|standing| standing.is_met())
+                    .to_string(),
+            ),
             (
                 "data-clock",
                 self.session

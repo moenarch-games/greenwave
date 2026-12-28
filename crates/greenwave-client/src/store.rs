@@ -1,6 +1,7 @@
 //! What is kept between visits: the options, declared and checked with settings-core, and the game
 //! as its commands. In the browser both live in the page's storage, natively in
 //! `$GREENWAVE_HOME`, else `$XDG_CONFIG_HOME/greenwave`, else `~/.config/greenwave`.
+use greenwave_sim::lesson::LESSONS;
 use greenwave_sim::replay::Record;
 use settings_core::{
     ApplyMode, PreservedEntries, SettingDefinition, SettingId, SettingKind, SettingScope,
@@ -13,6 +14,8 @@ const OPTIONS: &str = "options.json";
 const VOLUME: &str = "audio.volume";
 const SHADOWS: &str = "graphics.shadows";
 const HINTS: &str = "hud.hints";
+/// Whether a lesson was passed, by its name.
+const PASSED: &str = "lessons.";
 
 #[cfg(not(target_arch = "wasm32"))]
 mod place {
@@ -106,10 +109,17 @@ impl Options {
             (SHADOWS, SettingKind::Bool, SettingValue::Bool(true)),
             (HINTS, SettingKind::Bool, SettingValue::Bool(true)),
         ];
-        for (key, kind, default) in definitions {
+        let definitions = definitions
+            .map(|(key, kind, default)| (key.to_owned(), kind, default))
+            .into_iter();
+        let passed = LESSONS.iter().map(|lesson| {
+            let key = format!("{PASSED}{}", lesson.id);
+            (key, SettingKind::Bool, SettingValue::Bool(false))
+        });
+        for (key, kind, default) in definitions.chain(passed) {
             registry
                 .register(SettingDefinition {
-                    id: id(key),
+                    id: id(&key),
                     kind,
                     default,
                     scope: SettingScope::User,
@@ -191,5 +201,16 @@ impl Options {
 
     pub fn set_hints(&mut self, on: bool) {
         self.set(HINTS, SettingValue::Bool(on));
+    }
+
+    #[must_use]
+    pub fn has_passed(&self, lesson: &str) -> bool {
+        self.is_on(&format!("{PASSED}{lesson}"))
+    }
+
+    pub fn pass(&mut self, lesson: &str) {
+        if !self.has_passed(lesson) {
+            self.set(&format!("{PASSED}{lesson}"), SettingValue::Bool(true));
+        }
     }
 }
