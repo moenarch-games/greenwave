@@ -18,7 +18,7 @@ input-bindings-core = { git = "https://github.com/moritzbrantner/input-bindings.
 settings-core = { git = "https://github.com/moritzbrantner/settings.git", rev = "873b4ffb2cd2de1650d02f17a79e6ba78a3aa355" }
 game-audio = { git = "https://github.com/moritzbrantner/game-audio.git", rev = "7a4955e597ff5665b5d5ce3aaafb87313ac9c59a" }
 # Reads OpenStreetMap files; `greenwave_sim::import` is the only place that knows it.
-geo-io-osm = { package = "moenarch-geo-io-osm", git = "https://github.com/moritzbrantner/geo-analysis.git", rev = "ce6981fd5ba7a97ae5ed7a403d58dc5ec2b4b55d" }
+geo-io-osm = { package = "moenarch-geo-io-osm", git = "https://github.com/moritzbrantner/geo-analysis.git", rev = "ad6361a1272b446075051bf587b8aa2822b3db4b" }
 # On its branch, as its other users name it: Cargo.lock pins the commit.
 hash-kernels = { git = "https://github.com/moritzbrantner/rust-kernels", branch = "main" }
 # The simulation's transcendental functions: pure Rust, so native and `wasm32` compute them alike.
