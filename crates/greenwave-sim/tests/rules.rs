@@ -314,6 +314,22 @@ fn a_players_own_district_is_saved_whole() {
 }
 
 #[test]
+fn whatever_signals_were_found_can_be_changed() {
+    for bundled in &DISTRICTS {
+        let district = bundled.open();
+        for (junction, control) in district.controls.iter().enumerate() {
+            let Control::Signals(programme) = control else {
+                continue;
+            };
+            let command = set(junction, programme.stretched(100));
+            Plan::default()
+                .with(&district, &command)
+                .unwrap_or_else(|why| panic!("{}: {why}", district.network.name(junction)));
+        }
+    }
+}
+
+#[test]
 fn what_is_taken_back_costs_nothing_and_changes_nothing() {
     let bundled = Bundled::find("hammer-strasse").unwrap();
     let district = bundled.open();

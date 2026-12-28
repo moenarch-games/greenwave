@@ -86,6 +86,14 @@ impl District {
         Programme::plain(&self.network, &self.counts, junction, layout, cycle)
     }
 
+    /// Whether there is something to decide here: ways cross, or there were signals already, as
+    /// where two roads only become one.
+    #[must_use]
+    pub fn is_managed(&self, junction: JunctionId) -> bool {
+        self.network.junctions[junction].is_crossing(&self.network)
+            || matches!(self.controls[junction], Control::Signals(_))
+    }
+
     /// The limit a link was imported with, in whole kilometres an hour.
     #[must_use]
     pub fn limit(&self, link: LinkId) -> u32 {
@@ -288,7 +296,7 @@ impl Plan {
                 let control = control.as_ref().unwrap_or(&district.controls[*junction]);
                 match control {
                     Control::Signals(programme) => {
-                        if !place.is_crossing(network) {
+                        if !district.is_managed(*junction) {
                             return Err("nothing crosses here".into());
                         }
                         programme.check(network, *junction)?;

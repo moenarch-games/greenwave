@@ -550,15 +550,14 @@ impl Game {
         let Some(session) = &self.session else {
             return Chosen::Nothing;
         };
-        let network = &session.world.district.network;
+        let district = &session.world.district;
+        let network = &district.network;
         let at = DVec2::new(ground.x, -ground.y);
         let near = network
             .junctions
             .iter()
             .enumerate()
-            .filter(|(_, junction)| {
-                junction.at.distance(at) < 80.0 && junction.is_crossing(network)
-            })
+            .filter(|(id, junction)| junction.at.distance(at) < 80.0 && district.is_managed(*id))
             .filter_map(|(id, junction)| {
                 let seen = self
                     .camera
