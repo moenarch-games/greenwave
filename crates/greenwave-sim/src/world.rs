@@ -470,6 +470,7 @@ impl World {
                 }
             }
         }
+        let mut asked = None;
         for to in wishes {
             let there = network.lane(link, lanes[to]);
             let slot = self.on_lane[there].partition_point(|other| self.vehicle(*other).at > me.at);
@@ -506,10 +507,11 @@ impl World {
                 let gap = me.rear() - other.at - 1.0;
                 if other.granted.is_empty() && gap > -me.kind.length() {
                     let speed = safe(other.kind, gap.max(0.2), me.speed).max(other.speed - 1.5);
-                    self.asked.push((other.trip, speed));
+                    asked = Some((other.trip, speed));
                 }
             }
         }
+        self.asked.extend(asked);
         false
     }
 

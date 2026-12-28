@@ -255,7 +255,7 @@ fn speed(text: Option<&str>) -> Option<f64> {
     if let Some(miles) = text.strip_suffix("mph") {
         return miles.trim().parse::<f64>().ok().map(|miles| miles * 1.609);
     }
-    let known = match text {
+    let known: f64 = match text {
         "none" => 130.0,
         "walk" => 10.0,
         _ if text.ends_with(":urban") => 50.0,
