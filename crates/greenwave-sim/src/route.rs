@@ -34,7 +34,13 @@ impl Chart {
 
     /// The cheapest way from the link `from` to the link `to`, both included, and its cost.
     #[must_use]
-    pub fn way(&self, kind: Kind, from: LinkId, to: LinkId, cost: &[f64]) -> Option<(Vec<LinkId>, f64)> {
+    pub fn way(
+        &self,
+        kind: Kind,
+        from: LinkId,
+        to: LinkId,
+        cost: &[f64],
+    ) -> Option<(Vec<LinkId>, f64)> {
         let onward = &self.onward[usize::from(kind.is_bicycle())];
         // Whole milliseconds, so that sums do not depend on their order.
         let price = |link: LinkId| ((cost[link] + TURN) * 1000.0) as u64;

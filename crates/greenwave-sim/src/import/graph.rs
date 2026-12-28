@@ -51,7 +51,12 @@ impl Edge {
             a: self.b,
             b: self.a,
             path: self.path.into_iter().rev().collect(),
-            nodes: self.nodes.into_iter().rev().map(|(node, at)| (node, long - at)).collect(),
+            nodes: self
+                .nodes
+                .into_iter()
+                .rev()
+                .map(|(node, at)| (node, long - at))
+                .collect(),
             road: self.road.turned(),
             way_a: self.way_b,
             way_b: self.way_a,
@@ -87,7 +92,11 @@ impl Web {
 
     /// Whether ways meet at the node, rather than one only going on.
     fn is_fork(&self, node: usize) -> bool {
-        self.ends[node].iter().filter(|edge| self.edges[**edge].road.for_cars()).count() > 2
+        self.ends[node]
+            .iter()
+            .filter(|edge| self.edges[**edge].road.for_cars())
+            .count()
+            > 2
             || self.ends[node].len() > 2
     }
 }
@@ -239,7 +248,12 @@ fn beside_roads(roads: &mut Vec<(i64, Vec<i64>, Road)>, ground: &Ground) {
         }
         if covered * 10 >= (samples + 1) * 6 {
             gone[index] = true;
-            tracks.extend(beside.iter().filter(|(_, count)| **count > 1).map(|(at, _)| *at));
+            tracks.extend(
+                beside
+                    .iter()
+                    .filter(|(_, count)| **count > 1)
+                    .map(|(at, _)| *at),
+            );
         }
     }
     for (road, right) in tracks {
@@ -277,7 +291,11 @@ fn keep_largest(web: &mut Web) {
         while let Some(node) = open.pop() {
             for edge in &web.ends[node] {
                 let edge = &web.edges[*edge];
-                size += if edge.road.for_cars() { length(&edge.path) } else { 0.0 };
+                size += if edge.road.for_cars() {
+                    length(&edge.path)
+                } else {
+                    0.0
+                };
                 let next = edge.other(node);
                 if part[next] == usize::MAX {
                     part[next] = sizes.len();
@@ -288,7 +306,11 @@ fn keep_largest(web: &mut Web) {
         sizes.push(size);
     }
     let largest = (0..sizes.len()).fold(0, |best, index| {
-        if sizes[index] > sizes[best] { index } else { best }
+        if sizes[index] > sizes[best] {
+            index
+        } else {
+            best
+        }
     });
     web.edges.retain(|edge| part[edge.a] == largest);
     web.connect();
@@ -327,7 +349,11 @@ fn join_pieces(web: &mut Web, elements: &OsmElements) {
             continue;
         }
         let turn = |edge: &Edge, wanted_end: bool| {
-            if (edge.b == node) == wanted_end { edge.clone() } else { edge.clone().turned() }
+            if (edge.b == node) == wanted_end {
+                edge.clone()
+            } else {
+                edge.clone().turned()
+            }
         };
         if web.edges[first].a == web.edges[first].b || web.edges[second].a == web.edges[second].b {
             continue;
@@ -337,7 +363,12 @@ fn join_pieces(web: &mut Web, elements: &OsmElements) {
         let mut same = two.road.clone();
         same.name.clone_from(&one.road.name);
         let is_same_name = one.road.name == two.road.name || one.road.name.is_empty();
-        if one.road != same || !is_same_name || one.a == two.b || one.sign_there.is_some() || two.sign_back.is_some() {
+        if one.road != same
+            || !is_same_name
+            || one.a == two.b
+            || one.sign_there.is_some()
+            || two.sign_back.is_some()
+        {
             continue;
         }
         let long = length(&one.path);
@@ -391,7 +422,11 @@ fn signal_nodes(web: &Web, elements: &OsmElements) -> BTreeSet<usize> {
             let Some(for_walkers) = posts.get(node) else {
                 continue;
             };
-            let reach = if *for_walkers { SIGNAL_REACH / 2.0 } else { SIGNAL_REACH };
+            let reach = if *for_walkers {
+                SIGNAL_REACH / 2.0
+            } else {
+                SIGNAL_REACH
+            };
             let from_a = nearest_fork(web, edge.a, *at, reach);
             let from_b = nearest_fork(web, edge.b, long - at, reach);
             let best = [from_a, from_b]
@@ -413,7 +448,9 @@ fn nearest_fork(web: &Web, node: usize, run: f64, reach: f64) -> Option<(f64, us
         if run > best.map_or(reach, |(run, _)| run) {
             continue;
         }
-        let cars = web.ends[node].iter().filter(|edge| web.edges[**edge].road.for_cars());
+        let cars = web.ends[node]
+            .iter()
+            .filter(|edge| web.edges[**edge].road.for_cars());
         if cars.clone().count() > 2 {
             best = Some((run, node));
             continue;
@@ -481,7 +518,9 @@ fn clusters(web: &Web, signals: &BTreeSet<usize>) -> Vec<usize> {
         parent[b] = a;
         bounds[a] = (low, high);
     }
-    (0..web.at.len()).map(|node| root(&mut parent, node)).collect()
+    (0..web.at.len())
+        .map(|node| root(&mut parent, node))
+        .collect()
 }
 
 /// Turn restrictions: at a node, coming by a way, which ways are forbidden or the only ones.
@@ -534,21 +573,52 @@ struct Half {
     back: bool,
 }
 
-fn assemble(web: &Web, elements: &OsmElements, cluster: &[usize], signals: &BTreeSet<usize>) -> Plain {
+fn assemble(
+    web: &Web,
+    elements: &OsmElements,
+    cluster: &[usize],
+    signals: &BTreeSet<usize>,
+) -> Plain {
     let rules = Rules::new(elements);
-    let is_inside = |edge: &Edge| {
-        cluster[edge.a] == cluster[edge.b] && length(&edge.path) < 2.0 * NEAR_SIGNALS
-    };
+    let is_inside =
+        |edge: &Edge| cluster[edge.a] == cluster[edge.b] && length(&edge.path) < 2.0 * NEAR_SIGNALS;
     let course = |half: Half| -> Option<&Course> {
         let road = &web.edges[half.edge].road;
-        if half.back { road.back.as_ref() } else { road.there.as_ref() }
+        if half.back {
+            road.back.as_ref()
+        } else {
+            road.there.as_ref()
+        }
     };
-    let start = |half: Half| if half.back { web.edges[half.edge].b } else { web.edges[half.edge].a };
-    let end = |half: Half| if half.back { web.edges[half.edge].a } else { web.edges[half.edge].b };
+    let start = |half: Half| {
+        if half.back {
+            web.edges[half.edge].b
+        } else {
+            web.edges[half.edge].a
+        }
+    };
+    let end = |half: Half| {
+        if half.back {
+            web.edges[half.edge].a
+        } else {
+            web.edges[half.edge].b
+        }
+    };
     let halves = |node: usize| {
         web.ends[node]
             .iter()
-            .flat_map(|edge| [Half { edge: *edge, back: false }, Half { edge: *edge, back: true }])
+            .flat_map(|edge| {
+                [
+                    Half {
+                        edge: *edge,
+                        back: false,
+                    },
+                    Half {
+                        edge: *edge,
+                        back: true,
+                    },
+                ]
+            })
             .filter(move |half| start(*half) == node && course(*half).is_some())
     };
 
@@ -578,7 +648,11 @@ fn assemble(web: &Web, elements: &OsmElements, cluster: &[usize], signals: &BTre
         let mut path = cut(&edge.path, ends[0].min(most), long - ends[1].min(most));
         // Of a road that leads out only the near part is kept.
         let is_end = |node: usize| web.ends[node].len() == 1;
-        let tail = if edge.road.class == Class::Motorway { FAST_TAIL } else { TAIL };
+        let tail = if edge.road.class == Class::Motorway {
+            FAST_TAIL
+        } else {
+            TAIL
+        };
         if edge.road.class <= Class::Tertiary && length(&path) > tail {
             let long = length(&path);
             if is_end(edge.a) {
@@ -609,7 +683,11 @@ fn assemble(web: &Web, elements: &OsmElements, cluster: &[usize], signals: &BTre
                 opposite: None,
                 ring: edge.road.ring,
                 cycling: course.cycling,
-                sign: if back { edge.sign_back } else { edge.sign_there },
+                sign: if back {
+                    edge.sign_back
+                } else {
+                    edge.sign_there
+                },
                 homes: 0.0,
                 jobs: 0.0,
             });
@@ -628,7 +706,8 @@ fn assemble(web: &Web, elements: &OsmElements, cluster: &[usize], signals: &BTre
 
     // From the end of each link through the junction to the links that can be reached.
     plain.onward = vec![Vec::new(); plain.links.len()];
-    let mut arrivals: Vec<(Half, usize)> = link_of.iter().map(|(half, link)| (*half, *link)).collect();
+    let mut arrivals: Vec<(Half, usize)> =
+        link_of.iter().map(|(half, link)| (*half, *link)).collect();
     arrivals.sort_by_key(|(_, link)| *link);
     for (half, link) in arrivals {
         let edge = &web.edges[half.edge];
@@ -639,7 +718,11 @@ fn assemble(web: &Web, elements: &OsmElements, cluster: &[usize], signals: &BTre
         while let Some((node, way, by)) = open.pop_front() {
             for next in halves(node) {
                 let edge = &web.edges[next.edge];
-                let (first, last) = if next.back { (edge.way_b, edge.way_a) } else { (edge.way_a, edge.way_b) };
+                let (first, last) = if next.back {
+                    (edge.way_b, edge.way_a)
+                } else {
+                    (edge.way_a, edge.way_b)
+                };
                 if next.edge == by || !rules.allow(way, web.ids[node], first) {
                     continue;
                 }
@@ -655,10 +738,20 @@ fn assemble(web: &Web, elements: &OsmElements, cluster: &[usize], signals: &BTre
         let turns_round = |to: &usize| {
             Some(*to) == back || bend(out, heading(&plain.links[*to].path, false)).abs() > 2.75
         };
-        let onward: Vec<usize> = reached.iter().copied().filter(|to| !turns_round(to)).collect();
-        plain.onward[link] = if onward.iter().any(|to| plain.links[*to].for_cars() || !plain.links[link].for_cars()) {
+        let onward: Vec<usize> = reached
+            .iter()
+            .copied()
+            .filter(|to| !turns_round(to))
+            .collect();
+        plain.onward[link] = if onward
+            .iter()
+            .any(|to| plain.links[*to].for_cars() || !plain.links[link].for_cars())
+        {
             onward
-        } else if back.is_some() && web.ends[end(half)].len() == 1 && plain.links[link].class > Class::Tertiary {
+        } else if back.is_some()
+            && web.ends[end(half)].len() == 1
+            && plain.links[link].class > Class::Tertiary
+        {
             // The end of a street: turn round.
             back.into_iter().collect()
         } else {
@@ -687,7 +780,9 @@ fn trim(web: &Web, cluster: &[usize], edge: usize, node: usize) -> f64 {
         others += 1;
         let across = own.perp_dot(heading(&other.path, other.b == node)).abs();
         let lanes = |course: &Option<Course>| {
-            course.as_ref().map_or(0.0, |course| course.lanes.iter().map(Lane::width).sum::<f64>())
+            course.as_ref().map_or(0.0, |course| {
+                course.lanes.iter().map(Lane::width).sum::<f64>()
+            })
         };
         let wide = lanes(&other.road.there) + lanes(&other.road.back);
         widest = widest.max(across * wide / 2.0);
@@ -713,13 +808,31 @@ fn gates(web: &Web, plain: &Plain, link_of: &HashMap<Half, usize>) -> Vec<Gate> 
             if web.ends[node].len() != 1 {
                 continue;
             }
-            let into = link_of.get(&Half { edge: id, back: into_back }).copied();
-            let out = link_of.get(&Half { edge: id, back: !into_back }).copied();
+            let into = link_of
+                .get(&Half {
+                    edge: id,
+                    back: into_back,
+                })
+                .copied();
+            let out = link_of
+                .get(&Half {
+                    edge: id,
+                    back: !into_back,
+                })
+                .copied();
             let into = into.filter(|link| plain.links[*link].for_cars());
             let out = out.filter(|link| plain.links[*link].for_cars());
             let Some(any) = into.or(out) else { continue };
-            let junction = if into.is_some() { plain.links[any].from } else { plain.links[any].to };
-            gates.push(Gate { junction, into, out });
+            let junction = if into.is_some() {
+                plain.links[any].from
+            } else {
+                plain.links[any].to
+            };
+            gates.push(Gate {
+                junction,
+                into,
+                out,
+            });
         }
     }
     // The two carriageways of one road are one way in and out.

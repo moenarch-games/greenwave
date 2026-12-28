@@ -145,7 +145,9 @@ mod tests {
         for kind in Kind::ALL {
             let (mut gap, mut speed) = (80.0, 0.0_f64);
             for _ in 0..200 {
-                speed = (speed + kind.pull() * DT).min(kind.fastest()).min(safe(kind, gap, 0.0));
+                speed = (speed + kind.pull() * DT)
+                    .min(kind.fastest())
+                    .min(safe(kind, gap, 0.0));
                 gap -= speed * DT;
                 assert!(gap >= 0.0, "{kind:?} drove into it");
             }

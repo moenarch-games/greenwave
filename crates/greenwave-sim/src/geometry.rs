@@ -121,7 +121,9 @@ pub fn joining(a: &[DVec2], b: &[DVec2], near: f64) -> (f64, f64) {
     let (long_a, long_b) = (length(a), length(b));
     let mut back = 0.0;
     while back < long_a.min(long_b) {
-        let apart = along(a, long_a - back).0.distance(along(b, long_b - back).0);
+        let apart = along(a, long_a - back)
+            .0
+            .distance(along(b, long_b - back).0);
         if apart > near {
             break;
         }
@@ -189,6 +191,9 @@ mod tests {
         let a = [DVec2::new(-5.0, 0.0), DVec2::new(5.0, 0.0)];
         let b = [DVec2::new(1.0, -2.0), DVec2::new(1.0, 6.0)];
         assert_eq!(crossing(&a, &b), Some((6.0, 2.0)));
-        assert_eq!(crossing(&a, &[DVec2::new(1.0, 1.0), DVec2::new(1.0, 6.0)]), None);
+        assert_eq!(
+            crossing(&a, &[DVec2::new(1.0, 1.0), DVec2::new(1.0, 6.0)]),
+            None
+        );
     }
 }

@@ -17,27 +17,51 @@ fn main() {
     let network = Network::new(plain);
     println!("read in {:?}", begun.elapsed());
     let plain = &network.plain;
-    let crossings = network.junctions.iter().filter(|one| one.is_crossing(&network)).count();
+    let crossings = network
+        .junctions
+        .iter()
+        .filter(|one| one.is_crossing(&network))
+        .count();
     println!(
         "{} links, {} junctions ({crossings} crossings, {} with signals), {} turns, {} gates, {} houses",
-        plain.links.len(), network.junctions.len(), plain.signals.len(), network.turns.len(),
-        plain.gates.len(), plain.buildings.len()
+        plain.links.len(),
+        network.junctions.len(),
+        plain.signals.len(),
+        network.turns.len(),
+        plain.gates.len(),
+        plain.buildings.len()
     );
-    let sum = |of: fn(&greenwave_sim::network::Link) -> f64| plain.links.iter().map(of).sum::<f64>();
+    let sum =
+        |of: fn(&greenwave_sim::network::Link) -> f64| plain.links.iter().map(of).sum::<f64>();
     println!(
         "{:.1} km of lanes, {:.0} homes, {:.0} jobs",
-        plain.links.iter().map(|link| link.length * link.lanes.len() as f64).sum::<f64>() / 1000.0,
-        sum(|link| link.homes), sum(|link| link.jobs)
+        plain
+            .links
+            .iter()
+            .map(|link| link.length * link.lanes.len() as f64)
+            .sum::<f64>()
+            / 1000.0,
+        sum(|link| link.homes),
+        sum(|link| link.jobs)
     );
     for gate in &plain.gates {
         let link = gate.into.or(gate.out).unwrap();
         let link = &plain.links[link];
-        println!("gate {:?} {} into {:?} out {:?}", link.class, link.name, gate.into, gate.out);
+        println!(
+            "gate {:?} {} into {:?} out {:?}",
+            link.class, link.name, gate.into, gate.out
+        );
     }
     for junction in &plain.signals {
         let place = &network.junctions[*junction];
-        println!("signals {junction} at {:.0} {:.0}: {} roads in, {} movements, {} turns", place.at.x, place.at.y,
-            place.arriving.len(), place.movements.len(), place.turns.len());
+        println!(
+            "signals {junction} at {:.0} {:.0}: {} roads in, {} movements, {} turns",
+            place.at.x,
+            place.at.y,
+            place.arriving.len(),
+            place.movements.len(),
+            place.turns.len()
+        );
     }
     let Some(out) = args.next() else { return };
     let (mut low, mut high) = (glam::DVec2::MAX, glam::DVec2::MIN);
@@ -50,15 +74,34 @@ fn main() {
     let size = high - low;
     let mut svg = format!(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='{} {} {} {}' width='{}' height='{}'><rect x='{}' y='{}' width='100%' height='100%' fill='#eee'/>",
-        low.x, -high.y, size.x, size.y, size.x * 1.6, size.y * 1.6, low.x, -high.y
+        low.x,
+        -high.y,
+        size.x,
+        size.y,
+        size.x * 1.6,
+        size.y * 1.6,
+        low.x,
+        -high.y
     );
     let line = |points: &[glam::DVec2], color: &str, wide: f64| {
-        let points: String = points.iter().map(|at| format!("{:.1},{:.1} ", at.x, -at.y)).collect();
+        let points: String = points
+            .iter()
+            .map(|at| format!("{:.1},{:.1} ", at.x, -at.y))
+            .collect();
         format!("<polyline points='{points}' fill='none' stroke='{color}' stroke-width='{wide}'/>")
     };
     for house in &plain.buildings {
-        let points: String = house.outline.iter().map(|at| format!("{:.1},{:.1} ", at.x, -at.y)).collect();
-        write!(svg, "<polygon points='{points}' fill='{}'/>", if house.is_home { "#d8cfc0" } else { "#c0c8d8" }).unwrap();
+        let points: String = house
+            .outline
+            .iter()
+            .map(|at| format!("{:.1},{:.1} ", at.x, -at.y))
+            .collect();
+        write!(
+            svg,
+            "<polygon points='{points}' fill='{}'/>",
+            if house.is_home { "#d8cfc0" } else { "#c0c8d8" }
+        )
+        .unwrap();
     }
     for link in &plain.links {
         for lane in 0..link.lanes.len() {
@@ -77,10 +120,25 @@ fn main() {
         svg += &line(&turn.path, if turn.cycles { "#f99" } else { "#6bf" }, 0.5);
     }
     for (id, junction) in network.junctions.iter().enumerate() {
-        let color = if plain.signals.contains(&id) { "#0a0" } else { "#00a" };
-        write!(svg, "<circle cx='{:.1}' cy='{:.1}' r='2' fill='{color}'/>", junction.at.x, -junction.at.y).unwrap();
+        let color = if plain.signals.contains(&id) {
+            "#0a0"
+        } else {
+            "#00a"
+        };
+        write!(
+            svg,
+            "<circle cx='{:.1}' cy='{:.1}' r='2' fill='{color}'/>",
+            junction.at.x, -junction.at.y
+        )
+        .unwrap();
         if plain.signals.contains(&id) {
-            write!(svg, "<text x='{:.1}' y='{:.1}' font-size='12'>{id}</text>", junction.at.x + 4.0, -junction.at.y).unwrap();
+            write!(
+                svg,
+                "<text x='{:.1}' y='{:.1}' font-size='12'>{id}</text>",
+                junction.at.x + 4.0,
+                -junction.at.y
+            )
+            .unwrap();
         }
     }
     svg += "</svg>";

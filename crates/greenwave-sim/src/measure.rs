@@ -50,7 +50,13 @@ impl Report {
     pub fn new(world: &World) -> Self {
         let mut report = Self::default();
         let seconds = |ticks: u64| ticks as f64 / TICKS_PER_SECOND as f64;
-        for ((trip, course), vehicle) in world.demand.trips.iter().zip(&world.courses).zip(&world.vehicles) {
+        for ((trip, course), vehicle) in world
+            .demand
+            .trips
+            .iter()
+            .zip(&world.courses)
+            .zip(&world.vehicles)
+        {
             if trip.due >= world.tick {
                 break;
             }
@@ -124,7 +130,13 @@ impl Strain {
     }
 
     /// Notes somebody who stands on `link`. The caller knows the movement's junction by the link.
-    pub fn stands(&mut self, link: LinkId, movement: Option<(usize, usize)>, kind: Kind, seconds: f64) {
+    pub fn stands(
+        &mut self,
+        link: LinkId,
+        movement: Option<(usize, usize)>,
+        kind: Kind,
+        seconds: f64,
+    ) {
         self.stood[link][usize::from(kind.is_bicycle())] += seconds;
         if let Some((junction, movement)) = movement {
             self.movements[junction][movement] += seconds;

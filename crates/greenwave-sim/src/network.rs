@@ -151,7 +151,10 @@ impl Link {
     /// Where something on `lane` is after `metres`, and where it heads.
     #[must_use]
     pub fn place(&self, lane: usize, metres: f64) -> (DVec2, DVec2) {
-        let (at, to) = along(&self.path, metres * length(&self.path) / self.length.max(0.1));
+        let (at, to) = along(
+            &self.path,
+            metres * length(&self.path) / self.length.max(0.1),
+        );
         (at + side(to) * self.aside(lane), to)
     }
 }
@@ -211,7 +214,10 @@ pub enum Control {
     /// Whoever comes from the right.
     RightFirst,
     /// The roads named here; the others give way, or halt first where `halt` is set.
-    Priority { major: BTreeSet<LinkId>, halt: bool },
+    Priority {
+        major: BTreeSet<LinkId>,
+        halt: bool,
+    },
     Signals(Programme),
 }
 
@@ -389,7 +395,8 @@ impl Network {
         });
         let junction = link.to;
         for (from_lane, to, to_lane, way, cycles) in found {
-            let (start, out) = self.plain.links[from].place(from_lane, link_end(&self.plain.links[from]));
+            let (start, out) =
+                self.plain.links[from].place(from_lane, link_end(&self.plain.links[from]));
             let (end, into) = self.plain.links[to].place(to_lane, 0.0);
             let path = geometry::curve(start, out, end, into);
             let length = length(&path).max(1.0);
@@ -528,7 +535,9 @@ fn lanes_onward(
             Way::Through => arrows.through,
             Way::Left | Way::Back => arrows.left,
         };
-        let mut from: Vec<usize> = (0..count).filter(|index| serves(&allowed[*index])).collect();
+        let mut from: Vec<usize> = (0..count)
+            .filter(|index| serves(&allowed[*index]))
+            .collect();
         if from.is_empty() {
             // No arrow points there, and yet the road may be taken: from the nearest lane.
             from.push(match way {
@@ -541,7 +550,10 @@ fn lanes_onward(
         let same: Vec<usize> = (0..exits.len()).filter(|e| ways[*e] == *way).collect();
         if same.len() > 1 && *way != Way::Back {
             let place = same.iter().position(|e| exits[*e].1 == *to).unwrap_or(0);
-            let wanted: usize = same.iter().map(|e| links[exits[*e].1].car_lanes().count()).sum();
+            let wanted: usize = same
+                .iter()
+                .map(|e| links[exits[*e].1].car_lanes().count())
+                .sum();
             let before: usize = same[..place]
                 .iter()
                 .map(|e| links[exits[*e].1].car_lanes().count())
@@ -578,4 +590,62 @@ fn lanes_onward(
     }
     found.sort_by_key(|(lane, to, to_lane, _)| (*lane, *to, *to_lane));
     found
+}
+
+impl Network {
+    /// What people call a junction: the names of the roads that meet there, the largest first.
+    #[must_use]
+    pub fn name(&self, junction: JunctionId) -> String {
+        let place = &self.junctions[junction];
+        let mut roads: Vec<&Link> = place
+            .arriving
+            .iter()
+            .chain(&place.leaving)
+            .map(|link| self.link(*link))
+            .filter(|link| !link.name.is_empty())
+            .collect();
+        roads.sort_by_key(|link| link.class);
+        let mut names: Vec<&str> = Vec::new();
+        for road in roads {
+            if !names.contains(&road.name.as_str()) {
+                names.push(&road.name);
+            }
+        }
+        names.truncate(2);
+        if names.is_empty() {
+            "A junction".into()
+        } else {
+            names.join(" / ")
+        }
+    }
+
+    /// The links of the street `link` belongs to: all of the same name that hang together, in both
+    /// directions.
+    #[must_use]
+    pub fn street(&self, link: LinkId) -> Vec<LinkId> {
+        let name = &self.link(link).name;
+        let mut street: Vec<LinkId> = Vec::new();
+        let mut open = vec![link];
+        while let Some(link) = open.pop() {
+            if street.contains(&link) {
+                continue;
+            }
+            street.push(link);
+            let road = self.link(link);
+            if name.is_empty() {
+                open.extend(road.opposite);
+                continue;
+            }
+            for junction in [road.from, road.to] {
+                let place = &self.junctions[junction];
+                let near = place.arriving.iter().chain(&place.leaving);
+                open.extend(
+                    near.copied()
+                        .filter(|other| self.link(*other).name == *name),
+                );
+            }
+        }
+        street.sort_unstable();
+        street
+    }
 }

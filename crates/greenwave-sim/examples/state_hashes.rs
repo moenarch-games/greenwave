@@ -1,0 +1,44 @@
+//! Prints hashes that a native and a `wasm32` build must agree on
+//! (`scripts/cross-build-hashes.sh`): the import of every bundled district and an hour in two of
+//! them, with changes on the way.
+use std::sync::Arc;
+
+use greenwave_sim::demand::Hour;
+use greenwave_sim::engineer::signals;
+use greenwave_sim::network::Control;
+use greenwave_sim::plan::{Command, Plan};
+use greenwave_sim::scenario::DISTRICTS;
+use greenwave_sim::world::World;
+
+fn main() {
+    let ticks = std::env::args()
+        .nth(1)
+        .map_or(3_000, |ticks| ticks.parse().expect("ticks"));
+    for (index, bundled) in DISTRICTS.iter().enumerate() {
+        let district = bundled.open();
+        println!("{}: {:016x}", bundled.id, district.hash);
+        if index == 1 {
+            continue;
+        }
+        let demand = bundled.demand(&district, Hour::Evening, 5);
+        let mut world = World::new(Arc::clone(&district), demand, Plan::default());
+        for tick in 0..ticks {
+            if tick == ticks / 2 {
+                for (junction, programme) in signals(&district, &Plan::default()) {
+                    let control = Some(Control::Signals(programme.stretched(100)));
+                    world
+                        .apply(&Command::SetControl { junction, control })
+                        .expect("a longer cycle");
+                }
+                let links = (0..district.network.links().len()).collect();
+                world
+                    .apply(&Command::SetLimit { links, limit: 40 })
+                    .expect("a lower limit");
+            }
+            if tick % 100 == 0 {
+                println!("{} tick {tick}: {:016x}", bundled.id, world.hash());
+            }
+            world.tick();
+        }
+    }
+}

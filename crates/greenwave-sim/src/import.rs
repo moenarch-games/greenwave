@@ -132,9 +132,16 @@ fn wanted() -> OsmFilterRules {
             OsmElementType::Relation,
         ]),
         include: Some(OsmIncludeRules {
-            any: ["highway", "building", "landuse", "restriction", "shop", "office"]
-                .map(having)
-                .to_vec(),
+            any: [
+                "highway",
+                "building",
+                "landuse",
+                "restriction",
+                "shop",
+                "office",
+            ]
+            .map(having)
+            .to_vec(),
             all: Vec::new(),
         }),
         ..OsmFilterRules::default()

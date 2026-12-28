@@ -64,7 +64,12 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
         Class::Secondary if is_slip => Class::Tertiary,
         class => class,
     };
-    let refused = |key| matches!(get(key), Some("no" | "private" | "forestry" | "agricultural"));
+    let refused = |key| {
+        matches!(
+            get(key),
+            Some("no" | "private" | "forestry" | "agricultural")
+        )
+    };
     if get("area") == Some("yes") || (refused("access") && get("bicycle").is_none()) {
         return None;
     }
@@ -82,7 +87,11 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
         || refused("vehicle")
         || refused("motor_vehicle");
     if no_cars {
-        if kind == "motorway" || kind == "trunk" || refused("bicycle") || get("bicycle") == Some("dismount") {
+        if kind == "motorway"
+            || kind == "trunk"
+            || refused("bicycle")
+            || get("bicycle") == Some("dismount")
+        {
             return None;
         }
         let course = Course {
@@ -107,7 +116,11 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
         } else {
             ("lanes:backward", "lanes:forward")
         };
-        let arrows = if forward { "turn:lanes:forward" } else { "turn:lanes:backward" };
+        let arrows = if forward {
+            "turn:lanes:forward"
+        } else {
+            "turn:lanes:backward"
+        };
         let counted = if one_way {
             number("lanes").or_else(|| get("turn:lanes").map(|text| text.split('|').count()))
         } else {
@@ -118,15 +131,22 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
                     Some(all.saturating_sub(number(other).unwrap_or(all / 2 + all % 2)))
                 })
         };
-        let usual = if class <= Class::Trunk && one_way && !is_slip { 2 } else { 1 };
+        let usual = if class <= Class::Trunk && one_way && !is_slip {
+            2
+        } else {
+            1
+        };
         counted.unwrap_or(usual).clamp(1, 8)
     };
-    let no_bicycles = kind == "motorway"
-        || get("motorroad") == Some("yes")
-        || get("bicycle") == Some("no");
+    let no_bicycles =
+        kind == "motorway" || get("motorroad") == Some("yes") || get("bicycle") == Some("no");
     // Beside the road for its own direction; `left` is the other side.
     let has_own = |forward: bool| {
-        let side = if forward { "cycleway:right" } else { "cycleway:left" };
+        let side = if forward {
+            "cycleway:right"
+        } else {
+            "cycleway:left"
+        };
         let has = |key| {
             matches!(
                 get(key),
@@ -139,7 +159,11 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
             || get("bicycle") == Some("use_sidepath")
     };
     let limit = |forward: bool| {
-        let own = if forward { "maxspeed:forward" } else { "maxspeed:backward" };
+        let own = if forward {
+            "maxspeed:forward"
+        } else {
+            "maxspeed:backward"
+        };
         speed(get(own).or_else(|| get("maxspeed"))).unwrap_or(match kind {
             "motorway" | "trunk" if is_slip => 70.0,
             "motorway" => 120.0,
@@ -159,7 +183,8 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
         let count = count(forward);
         let mut lanes = vec![Lane::plain(Use::Traffic); count];
         // Tags name the lanes from the left, the game from the kerb.
-        if let Some(text) = get(&key("turn:lanes")).filter(|text| text.split('|').count() == count) {
+        if let Some(text) = get(&key("turn:lanes")).filter(|text| text.split('|').count() == count)
+        {
             for (lane, arrows) in lanes.iter_mut().rev().zip(text.split('|')) {
                 lane.arrows = self::arrows(arrows);
             }
@@ -258,7 +283,8 @@ pub fn sign(tags: &OsmTags) -> Option<(Sign, Option<bool>)> {
 
 /// Whether a node is a signal for those who drive.
 pub fn is_signal(tags: &OsmTags) -> bool {
-    tags.get("highway").is_some_and(|value| value == "traffic_signals")
+    tags.get("highway")
+        .is_some_and(|value| value == "traffic_signals")
 }
 
 /// Whether the signal is only there to let people walk across.

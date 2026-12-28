@@ -91,7 +91,12 @@ fn facing(network: &Network, junction: JunctionId) -> Vec<Vec<usize>> {
         .arriving
         .iter()
         .copied()
-        .filter(|link| place.movements.iter().any(|movement| movement.from == *link))
+        .filter(|link| {
+            place
+                .movements
+                .iter()
+                .any(|movement| movement.from == *link)
+        })
         .collect();
     left.sort_by_key(|link| (network.link(*link).class, *link));
     let mut pairs = Vec::new();
@@ -180,6 +185,24 @@ impl Programme {
         }
     }
 
+    /// The programme with another cycle, its greens in the same proportion.
+    #[must_use]
+    pub fn stretched(&self, cycle: u32) -> Self {
+        let mut new = self.clone();
+        let weights: Vec<f64> = self
+            .phases
+            .iter()
+            .map(|phase| f64::from(phase.seconds))
+            .collect();
+        let cycle = cycle.clamp(*CYCLE.start(), *CYCLE.end());
+        new.share(
+            &weights,
+            cycle.saturating_sub(CHANGE * self.phases.len() as u32),
+        );
+        new.offset = self.offset % new.cycle().max(1);
+        new
+    }
+
     /// Seconds from one beginning to the next.
     #[must_use]
     pub fn cycle(&self) -> u32 {
@@ -206,9 +229,8 @@ impl Programme {
     #[must_use]
     pub fn light(&self, movement: usize, half_seconds: u64) -> Light {
         let (index, into) = self.at(half_seconds);
-        let has = |index: usize| {
-            self.phases[index % self.phases.len()].green & (1 << movement) != 0
-        };
+        let has =
+            |index: usize| self.phases[index % self.phases.len()].green & (1 << movement) != 0;
         if self.phases.is_empty() || !has(index) {
             Light::Red
         } else if into < 2 * self.phases[index].seconds || has(index + 1) {
@@ -227,11 +249,23 @@ impl Programme {
     /// The reason in words for the player.
     pub fn check(&self, network: &Network, junction: JunctionId) -> Result<(), String> {
         let place = &network.junctions[junction];
-        if self.phases.iter().any(|phase| !GREEN.contains(&phase.seconds)) {
-            return Err(format!("a green lasts {} to {} seconds", GREEN.start(), GREEN.end()));
+        if self
+            .phases
+            .iter()
+            .any(|phase| !GREEN.contains(&phase.seconds))
+        {
+            return Err(format!(
+                "a green lasts {} to {} seconds",
+                GREEN.start(),
+                GREEN.end()
+            ));
         }
         if !CYCLE.contains(&self.cycle()) {
-            return Err(format!("a cycle lasts {} to {} seconds", CYCLE.start(), CYCLE.end()));
+            return Err(format!(
+                "a cycle lasts {} to {} seconds",
+                CYCLE.start(),
+                CYCLE.end()
+            ));
         }
         let all = self.phases.iter().fold(0, |bits, phase| bits | phase.green);
         if all != (1 << place.movements.len()) - 1 {
@@ -247,7 +281,8 @@ impl Programme {
                     for conflict in &one.conflicts {
                         let other = &network.turns[conflict.with];
                         let together = phase.green & (1 << other.movement) != 0;
-                        if together && !may_share(network, one.from, one.way, other.from, other.way) {
+                        if together && !may_share(network, one.from, one.way, other.from, other.way)
+                        {
                             return Err("roads that cross cannot have green together".into());
                         }
                     }
@@ -279,8 +314,14 @@ mod tests {
     fn two() -> Programme {
         Programme {
             phases: vec![
-                Phase { green: 0b01, seconds: 20 },
-                Phase { green: 0b10, seconds: 10 },
+                Phase {
+                    green: 0b01,
+                    seconds: 20,
+                },
+                Phase {
+                    green: 0b10,
+                    seconds: 10,
+                },
             ],
             offset: 7,
         }
@@ -306,7 +347,10 @@ mod tests {
     fn greens_are_shared_to_the_second() {
         let mut programme = two();
         programme.share(&[3.0, 1.0], 71);
-        assert_eq!(programme.phases[0].seconds + programme.phases[1].seconds, 71);
+        assert_eq!(
+            programme.phases[0].seconds + programme.phases[1].seconds,
+            71
+        );
         assert!(programme.phases[0].seconds > 2 * programme.phases[1].seconds);
     }
 }

@@ -31,15 +31,19 @@ pub fn settle(elements: &OsmElements, ground: &Ground, plain: &mut Plain) {
         .ways
         .iter()
         .filter(|way| {
-            way.tags.get("landuse").is_some_and(|use_| {
-                matches!(use_.as_str(), "commercial" | "industrial" | "retail")
-            })
+            way.tags
+                .get("landuse")
+                .is_some_and(|use_| matches!(use_.as_str(), "commercial" | "industrial" | "retail"))
         })
         .map(|way| ring(&way.nodes))
         .filter(|ring| ring.len() > 2)
         .collect();
     let mut weights = vec![(0.0, 0.0); plain.links.len()];
-    for way in elements.ways.iter().filter(|way| way.tags.contains_key("building")) {
+    for way in elements
+        .ways
+        .iter()
+        .filter(|way| way.tags.contains_key("building"))
+    {
         let outline = ring(&way.nodes);
         if outline.len() < 3 {
             continue;
@@ -133,7 +137,10 @@ fn at_road(plain: &Plain, at: DVec2) -> Option<(usize, f64)> {
             continue;
         }
         let reach = best.map_or(SEEN, |(_, apart)| apart);
-        let near = link.path.iter().fold(f64::MAX, |near, point| near.min(point.distance(at)));
+        let near = link
+            .path
+            .iter()
+            .fold(f64::MAX, |near, point| near.min(point.distance(at)));
         if near > reach + link.length {
             continue;
         }

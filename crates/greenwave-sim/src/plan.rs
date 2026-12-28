@@ -7,9 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
-use crate::network::{
-    Class, Control, JunctionId, LinkId, Network, Plain, Sign, Turn, Way,
-};
+use crate::network::{Class, Control, JunctionId, LinkId, Network, Plain, Sign, Turn, Way};
 use crate::route::Chart;
 use crate::signal::{Layout, Programme};
 
@@ -73,19 +71,37 @@ impl District {
 
 /// OpenStreetMap does not know programmes: this is a plain one by the size of the roads.
 fn first_programme(network: &Network, junction: JunctionId) -> Programme {
-    let has_left = network.junctions[junction].movements.iter().any(|movement| movement.left);
-    let wanted = if has_left { Layout::LeftApart } else { Layout::Facing };
+    let has_left = network.junctions[junction]
+        .movements
+        .iter()
+        .any(|movement| movement.left);
+    let wanted = if has_left {
+        Layout::LeftApart
+    } else {
+        Layout::Facing
+    };
     let plain = |layout| Programme::plain(network, junction, layout, FIRST_CYCLE);
     let first = plain(wanted);
-    if first.check(network, junction).is_ok() { first } else { plain(Layout::OneByOne) }
+    if first.check(network, junction).is_ok() {
+        first
+    } else {
+        plain(Layout::OneByOne)
+    }
 }
 
 fn first_signs(network: &Network, junction: JunctionId) -> Control {
     let arriving = &network.junctions[junction].arriving;
     let link = |id: &LinkId| network.link(*id);
-    let ring: BTreeSet<LinkId> = arriving.iter().copied().filter(|id| link(id).ring).collect();
+    let ring: BTreeSet<LinkId> = arriving
+        .iter()
+        .copied()
+        .filter(|id| link(id).ring)
+        .collect();
     if !ring.is_empty() {
-        return Control::Priority { major: ring, halt: false };
+        return Control::Priority {
+            major: ring,
+            halt: false,
+        };
     }
     if arriving.iter().any(|id| link(id).sign.is_some()) {
         let halt = arriving.iter().any(|id| link(id).sign == Some(Sign::Stop));
@@ -96,13 +112,25 @@ fn first_signs(network: &Network, junction: JunctionId) -> Control {
             .collect();
         return Control::Priority { major, halt };
     }
-    let best = arriving.iter().map(|id| link(id).class).min().unwrap_or(Class::Street);
-    let worst = arriving.iter().map(|id| link(id).class).max().unwrap_or(Class::Street);
+    let best = arriving
+        .iter()
+        .map(|id| link(id).class)
+        .min()
+        .unwrap_or(Class::Street);
+    let worst = arriving
+        .iter()
+        .map(|id| link(id).class)
+        .max()
+        .unwrap_or(Class::Street);
     if best == worst || (best >= Class::Street && worst < Class::Cycleway) {
         Control::RightFirst
     } else {
         Control::Priority {
-            major: arriving.iter().copied().filter(|id| link(id).class == best).collect(),
+            major: arriving
+                .iter()
+                .copied()
+                .filter(|id| link(id).class == best)
+                .collect(),
             halt: false,
         }
     }
@@ -172,13 +200,18 @@ pub struct Plan {
 impl Plan {
     #[must_use]
     pub fn control<'a>(&'a self, district: &'a District, junction: JunctionId) -> &'a Control {
-        self.controls.get(&junction).unwrap_or(&district.controls[junction])
+        self.controls
+            .get(&junction)
+            .unwrap_or(&district.controls[junction])
     }
 
     /// The limit on a link in kilometres an hour.
     #[must_use]
     pub fn limit(&self, district: &District, link: LinkId) -> u32 {
-        self.limits.get(&link).copied().unwrap_or_else(|| district.limit(link))
+        self.limits
+            .get(&link)
+            .copied()
+            .unwrap_or_else(|| district.limit(link))
     }
 
     /// The plan with `command` carried out.
@@ -191,7 +224,10 @@ impl Plan {
         let mut plan = self.clone();
         match command {
             Command::SetControl { junction, control } => {
-                let place = network.junctions.get(*junction).ok_or("there is no such junction")?;
+                let place = network
+                    .junctions
+                    .get(*junction)
+                    .ok_or("there is no such junction")?;
                 let control = control.as_ref().unwrap_or(&district.controls[*junction]);
                 match control {
                     Control::Signals(programme) => {
@@ -250,7 +286,11 @@ impl Plan {
             .map(|link| {
                 let link = district.network.link(*link);
                 let whole = f64::from(LIMIT) + LIMIT_PER_METRE * link.length;
-                if link.opposite.is_some() { whole / 2.0 } else { whole }
+                if link.opposite.is_some() {
+                    whole / 2.0
+                } else {
+                    whole
+                }
             })
             .sum();
         controls + limits.round() as u32
@@ -266,7 +306,11 @@ pub fn price(old: &Control, new: &Control) -> u32 {
             let phases = |programme: &Programme| -> Vec<u64> {
                 programme.phases.iter().map(|phase| phase.green).collect()
             };
-            if phases(old) == phases(new) { RETIME } else { REPHASE }
+            if phases(old) == phases(new) {
+                RETIME
+            } else {
+                REPHASE
+            }
         }
         (_, Control::Signals(_)) => NEW_SIGNALS,
         (Control::Signals(_), _) => SIGNALS_OFF,

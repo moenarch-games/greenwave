@@ -128,7 +128,14 @@ impl Demand {
             let count = (hourly * SPAN as f64 / 3600.0).round() as usize;
             let mut known: BTreeMap<(LinkId, LinkId), Option<f64>> = BTreeMap::new();
             let cost: Vec<f64> = (0..network.links().len())
-                .map(|link| empty(network, if bicycles { Kind::Bicycle } else { Kind::Car }, link, network.link(link).limit))
+                .map(|link| {
+                    empty(
+                        network,
+                        if bicycles { Kind::Bicycle } else { Kind::Car },
+                        link,
+                        network.link(link).limit,
+                    )
+                })
                 .collect();
             for _ in 0..count {
                 let origin = origins[scatter.by(&from)].0;
@@ -146,7 +153,13 @@ impl Demand {
                 let target = weights[scatter.by(&to)].0;
                 let kind = if bicycles {
                     Kind::Bicycle
-                } else if lorry < if origin.class == Some(Class::Motorway) { 0.12 } else { 0.04 } {
+                } else if lorry
+                    < if origin.class == Some(Class::Motorway) {
+                        0.12
+                    } else {
+                        0.04
+                    }
+                {
                     Kind::Lorry
                 } else {
                     Kind::Car
@@ -158,7 +171,8 @@ impl Demand {
                         .map(|(way, _)| alone(network, kind, &way, &cost))
                 });
                 let Some(whole) = *way else { continue };
-                let share = |link: LinkId, metres: f64| cost[link] * metres / network.link(link).length;
+                let share =
+                    |link: LinkId, metres: f64| cost[link] * metres / network.link(link).length;
                 let empty = whole
                     - share(origin.link, origin.at)
                     - share(target.link, network.link(target.link).length - target.at);
@@ -182,8 +196,7 @@ impl Demand {
 fn alone(network: &Network, kind: Kind, way: &[LinkId], cost: &[f64]) -> f64 {
     let mut seconds = cost[way[0]];
     for pair in way.windows(2) {
-        let turn = network
-            .onward[pair[0]]
+        let turn = network.onward[pair[0]]
             .iter()
             .flatten()
             .map(|turn| &network.turns[*turn])
@@ -230,7 +243,10 @@ fn ends(network: &Network, hour: Hour, bicycles: bool) -> (Vec<(End, f64)>, Vec<
     let (mut origins, mut targets) = (Vec::new(), Vec::new());
     let centre = {
         let gates = &network.plain.gates;
-        gates.iter().map(|gate| network.junctions[gate.junction].at).sum::<DVec2>()
+        gates
+            .iter()
+            .map(|gate| network.junctions[gate.junction].at)
+            .sum::<DVec2>()
             / gates.len().max(1) as f64
     };
     // Town lies on one side of the district, always the same one.
@@ -245,7 +261,11 @@ fn ends(network: &Network, hour: Hour, bicycles: bool) -> (Vec<(End, f64)>, Vec<
         let volume = |link: LinkId| {
             let link = network.link(link);
             if bicycles {
-                if link.cycle_lane().is_some() { cycling(link.class) } else { 0.0 }
+                if link.cycle_lane().is_some() {
+                    cycling(link.class)
+                } else {
+                    0.0
+                }
             } else {
                 flow(link.class) * link.car_lanes().count() as f64
             }

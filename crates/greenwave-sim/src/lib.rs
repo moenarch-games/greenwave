@@ -6,13 +6,18 @@
 //! same ticks give the same traffic, which is what saves, trials and tests rest on.
 
 pub mod demand;
+pub mod engineer;
 pub mod geometry;
 pub mod hash;
 pub mod import;
 pub mod measure;
 pub mod network;
 pub mod plan;
+pub mod replay;
 pub mod route;
+pub mod scenario;
 pub mod signal;
+pub mod trial;
 pub mod vehicle;
+pub mod wave;
 pub mod world;
