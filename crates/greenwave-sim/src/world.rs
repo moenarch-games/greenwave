@@ -19,7 +19,7 @@ use crate::measure::{Report, Strain};
 use crate::network::{Conflict, Control, JunctionId, LinkId, TurnId, Use};
 use crate::plan::{Command, District, Plan, yields};
 use crate::route::{empty, unease};
-use crate::signal::Light;
+use crate::signal::{CLEAR, Light};
 use crate::vehicle::{DT, Kind, Place, TICKS_PER_SECOND, Vehicle, arrives, safe};
 
 /// Ticks between two looks at how long each road takes.
@@ -734,7 +734,11 @@ impl World {
             return Some(Hold::Behind);
         };
         let list = &self.on_lane[self.district.network.lane(link, lane)];
-        if list.first() != Some(&trip) || !me.granted.is_empty() {
+        // Bicycles come past the cars, and so ask beside them.
+        let first = list
+            .iter()
+            .find(|other| !me.kind.is_bicycle() || self.vehicle(**other).kind.is_bicycle());
+        if first != Some(&trip) || !me.granted.is_empty() {
             return Some(Hold::Behind);
         }
         let Some(turn) = self.next_turn(me, me.leg, lane) else {
@@ -775,18 +779,24 @@ impl World {
             _ => None,
         };
         let mut halts = false;
+        // One who has waited for a gap all the while clears the junction when the others stop.
+        let clears = ask.waits && me.stood > PATIENCE && ask.ahead < 4.0;
         match control {
             Control::Signals(programme) => match programme.light(turn.movement, clock) {
                 Light::Green => {}
                 Light::Amber => {
                     let cannot_stop = me.speed * me.speed / (2.0 * me.kind.brake()) > ask.ahead;
-                    // One who has waited for a gap all the while clears the junction now.
-                    let clears = ask.waits && me.stood > PATIENCE && ask.ahead < 4.0;
                     if !cannot_stop && !clears {
                         return Some(Hold::Light);
                     }
                 }
-                Light::Red => return Some(Hold::Light),
+                // Until those who cross get green, the junction is still his to clear.
+                Light::Red => {
+                    let was = clock.saturating_sub(u64::from(CLEAR) * TICKS_PER_SECOND);
+                    if !clears || programme.light(turn.movement, was) != Light::Amber {
+                        return Some(Hold::Light);
+                    }
+                }
             },
             Control::Priority { major, halt } => {
                 halts = *halt && !major.contains(&turn.from) && ask.waits
@@ -809,7 +819,8 @@ impl World {
                     conflict,
                     *yields,
                     signals.map(|programme| {
-                        programme.light(network.turns[conflict.with].movement, clock) == Light::Red
+                        programme.light(network.turns[conflict.with].movement, clock)
+                            != Light::Green
                     }) == Some(true),
                     begins,
                     ends,
@@ -841,7 +852,7 @@ impl World {
         &self,
         conflict: &Conflict,
         yields: bool,
-        is_red: bool,
+        stops: bool,
         begins: f64,
         ends: f64,
     ) -> Option<usize> {
@@ -876,7 +887,8 @@ impl World {
                 return Some(*trip);
             }
         }
-        if !yields || is_red {
+        // Whoever could not stop at the amber light has the way already.
+        if !yields || stops {
             return None;
         }
         for (place, trip) in self.on_lane[network.lane(other.from, other.from_lane)]

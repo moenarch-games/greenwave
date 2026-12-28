@@ -210,4 +210,17 @@ fn main() {
             }
         }
     }
+    let mut longest: Vec<_> = world.vehicles.iter().flatten().collect();
+    longest.sort_by_key(|me| std::cmp::Reverse(me.stood));
+    for me in longest.iter().take(6).filter(|me| me.stood > 240) {
+        println!(
+            "stood {} s: trip {} {:?} {:?} at {:.0}, lately {:?}",
+            me.stood / 2,
+            me.trip,
+            me.kind,
+            me.place,
+            me.at,
+            reasons.get(&me.trip)
+        );
+    }
 }
