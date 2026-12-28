@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use glam::{DVec2, Vec2};
 use greenwave_sim::engineer::signals;
+use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::scenario::Bundled;
 use greenwave_sim::signal::Runs;
 use greenwave_sim::vehicle::Bound;
@@ -246,6 +247,22 @@ impl Stage {
                 self.run(2_400);
                 self.look(self.at(longest.to), 900.0, 0.0, 1.0);
             }
+            "lesson" => {
+                self.game.learn(&LESSONS[0]);
+                self.game.finish_trials();
+                self.run(600);
+            }
+            "lesson-passed" => {
+                learnt(self)?;
+                self.run(600);
+            }
+            "lesson-wave" => {
+                let lesson = Lesson::find("wave").ok_or("no such lesson")?;
+                self.game.learn(lesson);
+                self.game.finish_trials();
+                self.game.choose(Chosen::Junction(3));
+                self.run(600);
+            }
             "help" => {
                 self.begin("hammer-strasse")?;
                 self.game.page = Page::Help;
@@ -268,8 +285,11 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 14] = [
+const PICTURES: [&str; 17] = [
     "title",
+    "lesson",
+    "lesson-passed",
+    "lesson-wave",
     "hammer-strasse",
     "kolde-ring",
     "eberstadt",
@@ -285,17 +305,62 @@ const PICTURES: [&str; 14] = [
     "help",
 ];
 
-/// Where `scripts/check-web.mjs` clicks in a frame of 1280 by 720, one after the other: begin the
-/// second district, choose signals, give their first phase more green, take the change back, let
+/// Plays the first lesson to its end, the way it asks for: more green for the busy road until the
+/// goal is met. Tells what it clicked.
+fn learnt(stage: &mut Stage) -> Result<serde_json::Value, String> {
+    let lesson = stage
+        .game
+        .lesson()
+        .map_or(LESSONS[0].id, |lesson| lesson.id);
+    if stage.game.lesson().is_none() {
+        stage.game.learn(&LESSONS[0]);
+    }
+    stage.game.finish_trials();
+    stage.game.camera.settle(10.0);
+    let signals = stage
+        .game
+        .seen(0, stage.size)
+        .ok_or("no signals in sight")?;
+    stage.hud(signals, true);
+    let mut presses = 0;
+    let mut longer = [0.0; 2];
+    while !stage.game.standing().is_some_and(|one| one.is_met()) {
+        if presses == 15 {
+            return Err("the first lesson cannot be passed".into());
+        }
+        longer = stage.press("+", 0)?;
+        presses += 1;
+        stage.game.finish_trials();
+    }
+    Ok(serde_json::json!({
+        "id": lesson,
+        "signals": signals.to_array(),
+        "longer": longer,
+        "presses": presses,
+        "lost": lost(stage),
+    }))
+}
+
+/// What each loses with the plan as it is.
+fn lost(stage: &Stage) -> f64 {
+    let now = stage.game.now.as_ref();
+    now.map_or(0.0, |now| now.verdict.report.all().lost())
+}
+
+/// Where `scripts/check-web.mjs` clicks in a frame of 1280 by 720, one after the other: play the
+/// first lesson to its end, begin the second district, choose signals, give their first phase more green, take the change back, let
 /// them answer to who comes, and take that back too. With them the figures the game shows then, which the page has to show as well.
 fn clicks() -> Result<serde_json::Value, String> {
     let mut stage = Stage::new((1280, 720))?;
+    // A lesson first, from the title page to the next lesson and back.
+    let first = format!("1. {}", words::LESSONS[0].name);
+    let learn = stage.press(&first, 0)?;
+    let mut lesson = learnt(&mut stage)?;
+    lesson["learn"] = serde_json::json!(learn);
+    lesson["next"] = serde_json::json!(stage.press("Next lesson", 0)?);
+    lesson["menu"] = serde_json::json!(stage.press("Menu", 0)?);
     let begin = stage.press("Begin", 1)?;
     stage.game.finish_trials();
-    let lost = |stage: &Stage| {
-        let now = stage.game.now.as_ref();
-        now.map_or(0.0, |now| now.verdict.report.all().lost())
-    };
     let imported = lost(&stage);
     stage.game.camera.settle(10.0);
     let session = stage.game.session.as_ref().ok_or("nothing began")?;
@@ -335,6 +400,7 @@ fn clicks() -> Result<serde_json::Value, String> {
     let found_again = stage.press("As found", 0)?;
     let menu = stage.press("Menu", 0)?;
     Ok(serde_json::json!({
+        "lesson": lesson,
         "begin": begin,
         "signals": clear.to_array(),
         "longer": longer,

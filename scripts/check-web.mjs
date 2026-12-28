@@ -2,8 +2,8 @@
 //
 //   node scripts/check-web.mjs PLAYWRIGHT_DIRECTORY OUTPUT_DIRECTORY [URL]
 //
-// With target/shots/clicks.json, which the client's --screenshot writes, it starts a district,
-// gives a junction's first phase more green, and compares the figures the page shows with those
+// With target/shots/clicks.json, which the client's --screenshot writes, it plays the first lesson
+// to its end, starts a district, gives a junction's first phase more green, and compares the figures the page shows with those
 // the native client came to: the hour is the same everywhere. Then it takes the change back, lets the
 // same signals answer to who comes, takes that back too, goes to the menu, and opens a file of its
 // own.
@@ -89,6 +89,23 @@ try {
   };
   await picture("title");
   const places = JSON.parse(await readFile(join(root, "../../target/shots/clicks.json"), "utf8"));
+  // The first lesson, to its end and on to the next.
+  const lesson = places.lesson;
+  await click(lesson.learn);
+  await judged();
+  if ((await told("lesson")) !== lesson.id) problems.push("the first lesson did not begin");
+  if ((await told("met")) !== "false") problems.push("the lesson is passed before it is played");
+  await picture("lesson");
+  await click(lesson.signals);
+  for (let press = 0; press < lesson.presses; press += 1) await click(lesson.longer);
+  await judged();
+  await same("lost by each at the lesson's end", "now", lesson.lost);
+  if ((await told("met")) !== "true") problems.push("the lesson is not passed");
+  await picture("lesson-passed");
+  await click(lesson.next);
+  if (["", lesson.id].includes(await told("lesson"))) problems.push("there is no next lesson");
+  await click(lesson.menu);
+  await picture("title-passed");
   await click(places.begin);
   await picture("begun");
   await judged();
