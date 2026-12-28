@@ -9,7 +9,7 @@ A traffic engineering game for desktop and browser, played on places read from O
 - A file that cannot be played is refused with a sentence for the player. The limits stand at the top of `import.rs`; a page has to ask for the size before it loads a file.
 - `network::Network` is `Plain` with what follows from it: the turns from lane to lane, where their paths conflict, and the movements signals speak about. It never changes in a game: the player changes how roads are used, not the roads.
 - `plan::District` is a network and how it was found. `plan::Plan` is the difference the player makes; `Command` is the only way to change it, and `Plan::cost` its price. Taking something back leaves no trace. `plan::yields` alone decides who waits for whom.
-- `signal` has the programmes, `wave` what neighbouring signals mean to each other. The client shows what `wave` says and works nothing out itself.
+- `signal` has the programmes and works times out, `controller` runs them while an hour is played (by the clock, by who is there, or by the queues), `wave` has what neighbouring signals mean to each other. The client shows what `wave` says and works nothing out itself. What the client explains stands in its `words`.
 - `demand` draws the trips from the district, the hour and a seed, never from the plan. That is what makes two plans comparable: keep it so.
 - `world::World` is an hour being played; `World::tick` is the only way time passes. `vehicle` has the kinds and the following rule, `geometry::bends` how tight a drawn road is, `route` the choice of a way, `measure` the figures. `trial` plays an hour with another plan; the game's verdicts come from it, never from the hour on show.
 - `replay::Session` records commands. A save is a district (its name, or a player's own network), an hour, a seed and commands: raise `replay::VERSION` when the same commands no longer give the same hour.
@@ -38,5 +38,6 @@ Tools for looking at a result, started with `heavy` here:
 
 - `cargo run --release -p greenwave-sim --example motion [-- DISTRICT]` after a change to how vehicles drive: what a stop costs each kind, how many a green lets through, and what shifting four signals in a row against each other is worth in each direction
 - `cargo run --release -p greenwave-sim --example map -- FILE…|DISTRICT…` after a change to the import: what was read, and a drawing of it
+- `--example waves -- FIRST LAST [DISTRICT…]` after a change to `wave`: what a green wave on each road gives those along it, and takes from those who come towards it and all others
 - `--example hour -- DISTRICT` tells one hour minute by minute, with the worst roads and whoever stands longest: nobody should stand for ever
 - `--example engineers -- FIRST LAST THREADS [DISTRICT…]` after a change to the rules or prices: every scripted engineer plays every district and hour. Looking should beat doing nothing on most, no single rule should win everywhere, and what helps drivers should not always help cyclists. Judge a change on seeds, hours and districts it was not made for
