@@ -62,6 +62,17 @@ signals are timed for an average day by the size of the roads and the buildings,
 much traffic as the busiest of them can just bear. These are guesses, so the figures compare your
 plans with each other and tell nothing about the real place.
 
+## What plans are worth
+
+Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
+One who looks where people stand and keeps only what helps, forty tries, saves 1 to 37 % of the time
+lost in 16 of 18 hours at six places, and meets the goal in ten of them in most games. A cycle of 50
+seconds everywhere does so in five; it spares bicycles time nearly everywhere, but those who drive
+lose anything from a sixth less to almost twice as much. One of 120 seconds, left turns always
+apart, or 30 km/h on every road make every hour at every place worse. At Hammer Straße, taking the
+signals of small junctions out of use is the strongest plan and within the budget; elsewhere it is
+worth less or cannot be done. Matching all neighbours by rule is worth next to nothing.
+
 ## Building it
 
 ```sh
