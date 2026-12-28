@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#1d2428" />
+    <meta name="description" content="Be the traffic engineer of a real place: change signals, right of way and limits until its people get through." />
+    <title>Green Wave</title>
+    <link rel="preload" as="fetch" crossorigin href="./greenwave_client_bg.wasm" />
+    <link rel="icon" href="data:," />
+    <style>
+      /* The game's own font (crates/greenwave-client/assets/fonts, SIL Open Font License). */
+      @font-face {
+        font-family: "Barlow Semi Condensed";
+        font-weight: 600;
+        src: url("fonts/BarlowSemiCondensed-SemiBold.ttf") format("truetype");
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #1d2428;
+        color: #f1e9d8;
+        font: 600 17px/1.5 "Barlow Semi Condensed", system-ui, sans-serif;
+        overscroll-behavior: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: none;
+        touch-action: none;
+      }
+      #note {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        padding: 2rem;
+      }
+      body[data-ready] #note {
+        display: none;
+      }
+      h1 {
+        margin: 0;
+        color: #e2b04a;
+        font-size: 44px;
+      }
+      #failure {
+        position: fixed;
+        left: 50%;
+        bottom: 5rem;
+        transform: translateX(-50%);
+        z-index: 1;
+        max-width: 80ch;
+        padding: 0.5rem 1rem;
+        border-radius: 7px;
+        background: #7c2f22;
+      }
+      #failure:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="note">
+      <h1>GREEN WAVE</h1>
+      <p>Unrolling the map&hellip;</p>
+      <noscript>The game needs JavaScript and WebAssembly.</noscript>
+    </main>
+    <!-- The game opens this for a map of the player's own. -->
+    <input id="file" type="file" accept=".osm,.pbf,.gz,.xml" hidden />
+    <p id="failure" role="alert"></p>
+    <script type="module">
+      import init, { largest_file, open_file, refuse_file } from "./greenwave_client.js";
+      // The right button turns the map.
+      addEventListener("contextmenu", (event) => event.preventDefault());
+      // The size is asked before the file is read: a whole country would not fit into the memory.
+      const hand = async (file) => {
+        if (!file) return;
+        if (file.size > largest_file()) return refuse_file(file.size);
+        open_file(file.name, new Uint8Array(await file.arrayBuffer()));
+      };
+      const input = document.getElementById("file");
+      input.addEventListener("change", () => {
+        hand(input.files[0]);
+        input.value = "";
+      });
+      addEventListener("dragover", (event) => event.preventDefault());
+      addEventListener("drop", (event) => {
+        event.preventDefault();
+        hand(event.dataTransfer.files[0]);
+      });
+      init({ module_or_path: "./greenwave_client_bg.wasm" }).catch((error) => {
+        // winit leaves its start function by throwing; that is no failure.
+        if (String(error).includes("Using exceptions for control flow")) return;
+        document.getElementById("failure").textContent = `The game could not start: ${error}`;
+      });
+    </script>
+  </body>
+</html>

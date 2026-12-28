@@ -1,9 +1,99 @@
 # Green Wave
 
-A traffic game for desktop and browser: you import a real city or motorway from an OpenStreetMap
-file and work as its traffic engineer. The roads are given. You decide how they are used: signals
-and their timing, right of way, lanes, speed limits, room for bicycles and buses. Cars, bicycles and
-the rest then show what your decisions are worth.
+A traffic game for desktop and browser: you are the traffic engineer of a real place, read from an
+OpenStreetMap file. Its roads are what they are. You change how they are used, and the same people
+on the same errands show what that was worth.
 
-It is built on the owner's stack: render-engine, geo-analysis for reading OpenStreetMap, game-audio,
-input-bindings and settings. Nothing is playable yet; the first milestone is in progress.
+**Play it in the browser: <https://moenarch-games.github.io/greenwave/>**
+
+## How to play
+
+Choose a district and an hour. White rings on the map are junctions with signals; people who stand
+colour the road behind them yellow, orange and red.
+
+1. **Wait for the first column** of the table at the left: the whole hour as you found it, played
+   behind the map. What people *lose* is the time they take over the same way on empty roads.
+2. **Click a ring.** The panel at the right shows the signals' phases: who has green together, for
+   how long, and how long people stood for it in the hour. Give more green where more stand. The
+   map goes on with your change at once, and the hour is played again behind it; *before* and *now*
+   then tell what it was worth, for cars, lorries and bicycles apart.
+3. **Choose the phases**: roads that face each other together, left turns apart, or one road after
+   the other. Between two phases nobody goes for five seconds, so fewer phases let more through,
+   until those who turn left find no gap. Signals can be switched off only at small junctions: where a
+   road has more than one lane in a direction, people on foot need them.
+4. **Match neighbours.** The panel says when those the next signals let go arrive: "wait 14 s", or
+   "find green". *Match* sets the cycle so that they do. That suits one direction; the other pays.
+5. **Click a road** for its limit, and a junction without signals for its right of way: right before
+   left, give way, stop, and which road goes first.
+6. **Meet the goal**: 10 % less lost than as found, for no more than €40,000, with as many arriving,
+   and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
+
+`Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
+`.` shift the cycle, `L` changes the layout, `V` what the map shows, `R` plays the hour again, `Space`
+pauses, `1` to `3` set the speed. Drag moves the map, the right button turns it, the wheel zooms.
+
+## Your own place
+
+On [openstreetmap.org](https://www.openstreetmap.org), *Export* gives a file of any place; two to six
+square kilometres are a good size. In the browser choose *Open a map file* or drop the file on the
+page; the desktop client takes it as an argument or dropped on its window. It reads `.osm` and
+`.osm.pbf`, packed with gzip or not.
+
+A file may have up to 60 MB, 160 MB unpacked, 700,000 elements with a road or a building, and 3,000
+stretches of road from junction to junction. A larger one is refused with a sentence before anything
+hangs. The file stays on your computer; the save holds the roads read from it.
+
+## What the traffic is, and what it is not
+
+Every car, lorry and bicycle is on the road by itself, in steps of half a second. Each has a place
+to set out from, a place to go to, and takes the way that is fastest by what it has heard of the
+queues. It drives as fast as the road, the bend and whoever is ahead allow, keeps a distance it can
+stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
+the right, and enters a junction only when there is room behind it: a queue that reaches back blocks
+the junction before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever
+has waited for long at a side road. Bicycles are slower, need less room, may use lanes and paths
+cars may not, and share the lane with cars where they have none of their own; a car passes them
+where the lane beside is free.
+
+It cannot show: accidents, people on foot and the green they need, parking, buses, one car
+overtaking another through the oncoming lane, impatience, or people who give up a trip because of
+the queue. A map file says neither how signals are timed nor where people go, nor how many: the
+signals are timed for an average day by the size of the roads and the buildings, and there is as
+much traffic as the busiest of them can just bear. These are guesses, so the figures compare your
+plans with each other and tell nothing about the real place.
+
+## What plans are worth
+
+Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
+One who looks where people stand and keeps only what helps, forty tries, saves 1 to 37 % of the time
+lost in 16 of 18 hours at six places, and meets the goal in ten of them in most games. A cycle of 50
+seconds everywhere does so in five; it spares bicycles time nearly everywhere, but those who drive
+lose anything from a sixth less to almost twice as much. One of 120 seconds, left turns always
+apart, or 30 km/h on every road make every hour at every place worse. At Hammer Straße, taking the
+signals of small junctions out of use is the strongest plan and within the budget; elsewhere it is
+worth less or cannot be done. Matching all neighbours by rule is worth next to nothing.
+
+## Building it
+
+```sh
+cargo run --release -p greenwave-client             # play
+cargo run --release -p greenwave-client -- my.osm   # play your own place
+scripts/build-web.sh                                # the page, into web/dist
+```
+
+Rust as `rust-toolchain.toml` says; Linux needs `libasound2-dev`. [AGENTS.md](AGENTS.md) has how the
+code is divided and how it is checked, [the Decision Atlas](docs/decisions/atlas.md) what is decided
+and what is open.
+
+## Credits
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The districts that come with
+the game were taken on 2026-12-28; [their README](crates/greenwave-sim/districts/README.md) says
+where. The font is Barlow Semi Condensed, under the SIL Open Font License.
+
+The game is built on [render-engine](https://github.com/moritzbrantner/render-engine),
+[geo-analysis](https://github.com/moritzbrantner/geo-analysis),
+[game-audio](https://github.com/moritzbrantner/game-audio),
+[input-bindings](https://github.com/moritzbrantner/input-bindings) and
+[settings](https://github.com/moritzbrantner/settings).

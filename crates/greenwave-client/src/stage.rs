@@ -1,0 +1,331 @@
+//! Pictures and timings without a window, and what `check-web.mjs` needs: the places it clicks,
+//! found by pressing the same buttons here first.
+use std::path::Path;
+use std::time::Instant;
+
+use glam::{DVec2, Vec2};
+use greenwave_sim::scenario::Bundled;
+
+use crate::app::scale_of;
+use crate::camera::Camera;
+use crate::controls::Controls;
+use crate::game::{Chosen, Game, Overlay, Page, Pointer};
+use crate::gpu::Gpu;
+use crate::hud;
+use crate::store::Options;
+use crate::ui::{Item, Ui};
+use crate::view::{self, View};
+
+struct Stage {
+    gpu: Gpu,
+    view: View,
+    game: Game,
+    options: Options,
+    size: Vec2,
+}
+
+impl Stage {
+    fn new(size: (u32, u32)) -> Result<Self, String> {
+        let mut gpu = Gpu::offscreen(size)?;
+        let view = View::new(&mut gpu.world);
+        let mut game = Game::default();
+        // The same page whoever draws it.
+        game.has_save = false;
+        Ok(Self {
+            gpu,
+            view,
+            game,
+            options: Options::fresh(),
+            size: Vec2::new(size.0 as f32, size.1 as f32),
+        })
+    }
+
+    fn begin(&mut self, id: &str) -> Result<(), String> {
+        let district = Bundled::find(id).ok_or("no such district")?;
+        self.game.begin(district);
+        Ok(())
+    }
+
+    fn draw(&mut self) -> Result<(), String> {
+        let items = self.hud(Vec2::splat(-1.0), false).items;
+        self.game.camera.settle(10.0);
+        let marks = self.game.marks();
+        if let Some(session) = &self.game.session {
+            let sim = &session.world;
+            if self.game.replaced {
+                self.view.show(&mut self.gpu.world, &sim.district);
+            }
+            self.view
+                .update(&mut self.gpu.world, sim, |trip| self.game.place(trip));
+            self.view
+                .mark(&mut self.gpu.world, &sim.district.network, marks);
+        }
+        self.game.replaced = false;
+        let mut scene = view::scene(&self.game.camera, self.options.shadows());
+        self.gpu.render(&mut scene, &items)
+    }
+
+    /// A frame of the panels, with the pointer somewhere.
+    fn hud(&mut self, pointer: Vec2, click: bool) -> Drawn {
+        let scale = scale_of(self.size, self.size.y / 720.0);
+        let mut ui = Ui::new(self.size, scale, pointer, click);
+        hud::draw(
+            &mut ui,
+            &mut self.game,
+            &Controls::default(),
+            &mut self.options,
+        );
+        if click {
+            let pointer = Pointer {
+                at: pointer,
+                click: ui.clicked,
+                ..Pointer::default()
+            };
+            self.game.point(&pointer, self.size, ui.covered);
+        }
+        Drawn {
+            items: ui.items,
+            buttons: ui.buttons,
+        }
+    }
+
+    /// Presses the button `label`, the `nth` of that name, and tells where it is.
+    fn press(&mut self, label: &str, nth: usize) -> Result<[f32; 2], String> {
+        let drawn = self.hud(Vec2::splat(-1.0), false);
+        let at = drawn
+            .buttons
+            .iter()
+            .filter(|(name, _)| name == label)
+            .nth(nth)
+            .ok_or_else(|| format!("no button {label}"))?
+            .1;
+        self.hud(at, true);
+        Ok(at.to_array())
+    }
+
+    fn save(&self, path: &Path) -> Result<(), String> {
+        let pixels = self.gpu.read_frame()?;
+        let file = std::fs::File::create(path).map_err(|error| error.to_string())?;
+        let (width, height) = self.gpu.size();
+        let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .and_then(|mut writer| writer.write_image_data(&pixels))
+            .map_err(|error| error.to_string())
+    }
+
+    fn look(&mut self, at: DVec2, distance: f64, yaw: f64, pitch: f64) {
+        let reach = self.game.camera.reach;
+        self.game.camera = Camera::over(DVec2::new(at.x, -at.y), distance);
+        self.game.camera.reach = reach;
+        self.game.camera.yaw = yaw;
+        self.game.camera.pitch = pitch;
+    }
+
+    /// Lets the hour go on for so many ticks.
+    fn run(&mut self, ticks: u64) {
+        if let Some(session) = &mut self.game.session {
+            for _ in 0..ticks {
+                session.world.tick();
+            }
+        }
+    }
+
+    /// The signals where most time is stood.
+    fn worst_signals(&self) -> Option<usize> {
+        let session = self.game.session.as_ref()?;
+        let world = &session.world;
+        let strain = &self.game.now.as_ref()?.verdict.strain;
+        let stood = |junction: usize| strain.movements[junction].iter().sum::<f64>();
+        greenwave_sim::engineer::signals(&world.district, &world.plan)
+            .into_iter()
+            .map(|(junction, _)| junction)
+            .max_by(|a, b| stood(*a).total_cmp(&stood(*b)))
+    }
+
+    fn stage(&mut self, name: &str) -> Result<(), String> {
+        self.game.page = Page::Play;
+        match name {
+            "title" => {
+                self.game.session = None;
+                self.game.page = Page::Title;
+            }
+            "eberstadt" | "kolde-ring" | "hammer-strasse" => {
+                self.begin(name)?;
+                self.game.camera.wanted.1 = 1_700.0;
+                self.run(2_400);
+            }
+            "junction" | "changed" | "losses" | "close" | "road" => {
+                self.begin("kolde-ring")?;
+                self.game.finish_trials();
+                self.run(2_400);
+                let worst = self.worst_signals().ok_or("no signals")?;
+                let at = self.at(worst);
+                self.game.choose(Chosen::Junction(worst));
+                self.look(at, 420.0, 0.3, 0.95);
+                match name {
+                    "changed" => {
+                        self.game.lengthen(0, 10);
+                        self.game.finish_trials();
+                    }
+                    "losses" => {
+                        self.game.choose(Chosen::Nothing);
+                        self.game.overlay = Overlay::Losses;
+                        self.look(at, 1_800.0, 0.0, 1.2);
+                    }
+                    "close" => self.look(at, 110.0, 0.5, 0.6),
+                    "road" => {
+                        let session = self.game.session.as_ref().ok_or("no session")?;
+                        let network = &session.world.district.network;
+                        let link = network.junctions[worst].arriving[0];
+                        self.game.choose(Chosen::Road(link));
+                    }
+                    _ => {}
+                }
+            }
+            "help" => {
+                self.begin("hammer-strasse")?;
+                self.game.page = Page::Help;
+            }
+            _ => return Err(format!("no picture {name}")),
+        }
+        Ok(())
+    }
+
+    fn at(&self, junction: usize) -> DVec2 {
+        let session = self.game.session.as_ref();
+        session.map_or(DVec2::ZERO, |session| {
+            session.world.district.network.junctions[junction].at
+        })
+    }
+}
+
+struct Drawn {
+    items: Vec<Item>,
+    buttons: Vec<(String, Vec2)>,
+}
+
+const PICTURES: [&str; 10] = [
+    "title",
+    "hammer-strasse",
+    "kolde-ring",
+    "eberstadt",
+    "junction",
+    "changed",
+    "losses",
+    "close",
+    "road",
+    "help",
+];
+
+/// Where `scripts/check-web.mjs` clicks in a frame of 1280 by 720, one after the other: begin the
+/// second district, choose signals, give their first phase more green twice, take the change back.
+/// With them the figures the game shows then, which the page has to show as well.
+fn clicks() -> Result<serde_json::Value, String> {
+    let mut stage = Stage::new((1280, 720))?;
+    let begin = stage.press("Begin", 1)?;
+    stage.game.finish_trials();
+    let lost = |stage: &Stage| {
+        let now = stage.game.now.as_ref();
+        now.map_or(0.0, |now| now.verdict.report.all().lost())
+    };
+    let imported = lost(&stage);
+    stage.game.camera.settle(10.0);
+    let session = stage.game.session.as_ref().ok_or("nothing began")?;
+    let all = greenwave_sim::engineer::signals(&session.world.district, &session.world.plan);
+    // Clear of the panels, and far from its neighbours.
+    let seen: Vec<Vec2> = all
+        .iter()
+        .filter_map(|(junction, _)| stage.game.seen(*junction, stage.size))
+        .collect();
+    let apart = |at: Vec2| {
+        let others = seen.iter().filter(|other| **other != at);
+        others
+            .map(|other| other.distance(at))
+            .fold(f32::MAX, f32::min)
+    };
+    let signals = seen
+        .iter()
+        .copied()
+        .filter(|at| (380.0..880.0).contains(&at.x) && (90.0..640.0).contains(&at.y))
+        .max_by(|a, b| apart(*a).total_cmp(&apart(*b)))
+        .ok_or("no signals in sight")?;
+    stage.hud(signals, true);
+    if stage.game.programme().is_none() {
+        return Err("the click chose no signals".into());
+    }
+    let longer = stage.press("+", 0)?;
+    for _ in 0..4 {
+        stage.press("+", 0)?;
+    }
+    stage.game.finish_trials();
+    let changed = lost(&stage);
+    let cost = stage.game.cost();
+    let found = stage.press("As found", 0)?;
+    let menu = stage.press("Menu", 0)?;
+    Ok(serde_json::json!({
+        "begin": begin,
+        "signals": signals.to_array(),
+        "longer": longer,
+        "presses": 5,
+        "found": found,
+        "menu": menu,
+        "imported": imported,
+        "changed": changed,
+        "cost": cost,
+    }))
+}
+
+/// Writes the pictures into `directory`, or only those `only` names, with commas between, and
+/// `clicks.json`.
+///
+/// # Errors
+///
+/// If there is no adapter or a file cannot be written.
+pub fn pictures(directory: &Path, size: (u32, u32), only: Option<&str>) -> Result<(), String> {
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    std::fs::write(directory.join("clicks.json"), clicks()?.to_string())
+        .map_err(|error| error.to_string())?;
+    let mut stage = Stage::new(size)?;
+    for name in PICTURES {
+        if only.is_some_and(|only| only.split(',').all(|only| only != name)) {
+            continue;
+        }
+        stage.stage(name)?;
+        stage.draw()?;
+        let path = directory.join(format!("{name}.png"));
+        stage.save(&path)?;
+        println!("{}", path.display());
+    }
+    Ok(())
+}
+
+/// Times `count` frames over a district in its busiest minutes.
+///
+/// # Errors
+///
+/// If there is no adapter.
+pub fn frames(count: u64, size: (u32, u32)) -> Result<(), String> {
+    let begun = Instant::now();
+    let mut stage = Stage::new(size)?;
+    stage.begin("kolde-ring")?;
+    println!("opened in {:.2} s", begun.elapsed().as_secs_f64());
+    let begun = Instant::now();
+    stage.game.finish_trials();
+    println!("the hour tried in {:.2} s", begun.elapsed().as_secs_f64());
+    stage.run(2_400);
+    stage.draw()?;
+    let mut spent = [0.0; 2];
+    for _ in 0..count.max(1) {
+        let begun = Instant::now();
+        stage.game.pass(1.0 / 60.0);
+        spent[0] += begun.elapsed().as_secs_f64();
+        stage.draw()?;
+        spent[1] += begun.elapsed().as_secs_f64();
+    }
+    let [update, all] = spent.map(|seconds| seconds * 1000.0 / count.max(1) as f64);
+    println!("{count} frames, {all:.1} ms each, {update:.2} ms of it the traffic");
+    Ok(())
+}

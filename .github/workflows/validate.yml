@@ -1,0 +1,159 @@
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  rust:
+    permissions:
+      contents: read
+      packages: read
+    uses: moritzbrantner/reusable-workflows/.github/workflows/validate-repo.yml@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+    with:
+      bun_version: ""
+      node_version: ""
+      install_command: ""
+      cache_bun: false
+      cache_cargo: true
+      # Share one target directory between Clippy, tests and the native build.
+      # The cache is this job's alone: every job of this reusable workflow computes the same key and
+      # the first to finish saves it, so a second one that caches would save its few files for this one.
+      concurrency_group: ${{ github.workflow }}-${{ github.ref }}-native
+      cancel_in_progress: ${{ github.event_name == 'pull_request' }}
+      # kira's cpal output (ALSA) on Linux.
+      apt_packages: libasound2-dev
+      format_command: cargo fmt --all -- --check
+      lint_command: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      test_command: cargo test --workspace --all-features --locked
+      # The native build, then the same scripted session on native and wasm32, compared tick by tick.
+      build_command: cargo build --workspace --locked && scripts/cross-build-hashes.sh
+      artifact_paths: ""
+
+  wasm:
+    permissions:
+      contents: read
+      packages: read
+    uses: moritzbrantner/reusable-workflows/.github/workflows/validate-repo.yml@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+    with:
+      bun_version: ""
+      node_version: ""
+      install_command: ""
+      cache_bun: false
+      cache_cargo: false
+      concurrency_group: ${{ github.workflow }}-${{ github.ref }}-wasm
+      cancel_in_progress: ${{ github.event_name == 'pull_request' }}
+      # Independent target; run alongside native lint/tests/build instead of at their end.
+      build_command: cargo check --workspace --lib --target wasm32-unknown-unknown --locked
+      artifact_paths: ""
+
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-page
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # Keyed by this job's name, so it does not share an entry with another job.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The prebuilt wasm-bindgen CLI matching Cargo.lock, as in pages.yml.
+      - name: Install the wasm-bindgen CLI
+        run: |
+          version="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print }' Cargo.lock)"
+          name="wasm-bindgen-${version}-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 3 --max-time 120 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${version}/${name}.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
+      - name: Build the page
+        run: scripts/build-web.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: page
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # Where the check of the page clicks and what it has to find, and pictures from the native client.
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-stage
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # Keyed by this job's name, so it does not share an entry with another job.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install ALSA's headers and a Vulkan driver that draws on the CPU
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends libasound2-dev mesa-vulkan-drivers
+      - name: Draw the pictures
+        run: cargo run -p greenwave-client --locked -- --screenshot target/shots
+        env:
+          WGPU_FORCE_FALLBACK_ADAPTER: "1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stage
+          path: target/shots
+          if-no-files-found: error
+          retention-days: 7
+
+  # The page played in headless Chromium. The runner has no GPU either: the WebGL 2 path is drawn on
+  # the CPU, seconds a frame. The pictures are in the run's artifact `web-check`.
+  browser:
+    needs: [page, stage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-browser
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ env.PLAYWRIGHT_VERSION }}-chromium-headless-shell
+      - name: Install Playwright and its Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --only-shell chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: page
+          path: web/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: stage
+          path: target/shots
+      - name: Play it in Chromium
+        run: node scripts/check-web.mjs . target/web-check
+      - name: Upload the pictures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: web-check
+          path: target/web-check
+          if-no-files-found: ignore
+          retention-days: 7
+
+  merge-ready:
+    name: merge-ready
+    if: ${{ always() }}
+    needs: [rust, wasm, page, stage, browser]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+        with:
+          needs: ${{ toJSON(needs) }}
+          required: '["rust", "wasm", "page", "stage", "browser"]'

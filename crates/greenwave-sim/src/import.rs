@@ -1,0 +1,156 @@
+//! From an OpenStreetMap file to the game's own network. Tags are read in `tags`, junctions are
+//! put together in `graph`, houses in `land`; what leaves here is a [`Plain`] and names no tag.
+
+mod graph;
+mod land;
+mod tags;
+
+use std::collections::HashMap;
+use std::io::Read;
+
+use geo_io_osm::{
+    OsmElementType, OsmElements, OsmFilterRules, OsmIncludeRules, OsmTagCondition, ReadOsmOptions,
+    read_osm_elements,
+};
+use glam::DVec2;
+
+use crate::network::Plain;
+
+/// The largest file the game takes, in bytes, as it is and unpacked.
+pub const LARGEST_FILE: usize = 60 << 20;
+const LARGEST_UNPACKED: u64 = 160 << 20;
+/// The most elements of a file it keeps, and the most links of the network made of them.
+const MOST_ELEMENTS: usize = 700_000;
+pub const MOST_LINKS: usize = 3_000;
+/// Fewer links than this are no district.
+const FEWEST_LINKS: usize = 4;
+
+const SMALLER: &str = "Take a smaller piece: on openstreetmap.org, Export gives one of a few \
+                       square kilometres.";
+
+/// What to say to a file of more than [`LARGEST_FILE`] bytes, which need not even be read.
+#[must_use]
+pub fn too_large(bytes: u64) -> String {
+    format!(
+        "The file has {} MB, and {} MB is the most the game takes. {SMALLER}",
+        bytes >> 20,
+        LARGEST_FILE >> 20
+    )
+}
+
+/// Metres in a degree of latitude.
+const DEGREE: f64 = 111_195.0;
+
+/// The nodes of an extract on the ground, around its middle.
+struct Ground {
+    at: HashMap<i64, DVec2>,
+}
+
+impl Ground {
+    fn new(elements: &OsmElements) -> Self {
+        let degrees = |node: &geo_io_osm::OsmNode| {
+            DVec2::new(
+                f64::from(node.coordinate.decimicro_lon) * 1e-7,
+                f64::from(node.coordinate.decimicro_lat) * 1e-7,
+            )
+        };
+        let count = elements.nodes.len().max(1) as f64;
+        let middle = elements.nodes.iter().map(degrees).sum::<DVec2>() / count;
+        let scale = DVec2::new(DEGREE * libm::cos(middle.y.to_radians()), DEGREE);
+        Self {
+            at: elements
+                .nodes
+                .iter()
+                .map(|node| (node.id, (degrees(node) - middle) * scale))
+                .collect(),
+        }
+    }
+}
+
+/// Reads an OpenStreetMap extract, `.osm` or `.osm.pbf`, either of them also packed with gzip.
+///
+/// # Errors
+///
+/// Why no district can be made of it, in a sentence for the player.
+pub fn read(name: &str, bytes: &[u8]) -> Result<Plain, String> {
+    if bytes.len() > LARGEST_FILE {
+        return Err(too_large(bytes.len() as u64));
+    }
+    let unpacked;
+    let bytes = if bytes.starts_with(&[0x1f, 0x8b]) {
+        let mut all = Vec::new();
+        flate2::read::MultiGzDecoder::new(bytes)
+            .take(LARGEST_UNPACKED + 1)
+            .read_to_end(&mut all)
+            .map_err(|error| format!("The file cannot be unpacked: {error}."))?;
+        if all.len() as u64 > LARGEST_UNPACKED {
+            return Err(format!(
+                "Unpacked, the file has more than {} MB. {SMALLER}",
+                LARGEST_UNPACKED >> 20
+            ));
+        }
+        unpacked = all;
+        &unpacked[..]
+    } else {
+        bytes
+    };
+    let elements = read_osm_elements(ReadOsmOptions {
+        input: bytes,
+        filter: wanted(),
+        max_elements: MOST_ELEMENTS,
+    })
+    .map_err(|error| {
+        let error = error.to_string();
+        if error.contains("matching elements") {
+            format!("The file holds more than the game takes. {SMALLER}")
+        } else {
+            format!("This is no OpenStreetMap file the game can read: {error}.")
+        }
+    })?;
+    let ground = Ground::new(&elements);
+    let mut plain = graph::network(&elements, &ground)?;
+    if plain.links.len() < FEWEST_LINKS {
+        return Err("There are no roads in this file that lead anywhere.".into());
+    }
+    if plain.links.len() > MOST_LINKS {
+        return Err(format!(
+            "The file has {} stretches of road, and {MOST_LINKS} is the most the game takes. {SMALLER}",
+            plain.links.len()
+        ));
+    }
+    land::settle(&elements, &ground, &mut plain);
+    plain.name = name.to_owned();
+    Ok(plain)
+}
+
+fn wanted() -> OsmFilterRules {
+    let having = |key: &str| OsmTagCondition {
+        key: key.into(),
+        exists: Some(true),
+        value: None,
+        values: None,
+        regex: None,
+        negate: false,
+    };
+    OsmFilterRules {
+        types: Some(vec![
+            OsmElementType::Node,
+            OsmElementType::Way,
+            OsmElementType::Relation,
+        ]),
+        include: Some(OsmIncludeRules {
+            any: [
+                "highway",
+                "building",
+                "landuse",
+                "restriction",
+                "shop",
+                "office",
+            ]
+            .map(having)
+            .to_vec(),
+            all: Vec::new(),
+        }),
+        ..OsmFilterRules::default()
+    }
+}
