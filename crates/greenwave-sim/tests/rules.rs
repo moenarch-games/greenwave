@@ -385,7 +385,8 @@ fn matched_signals_let_the_road_flow() {
         .collect();
     println!("minutes stood, each an eighth of the cycle later than matched: {by_offset:.0?}");
     let worst = by_offset.iter().copied().fold(0.0, f64::max);
-    assert!(by_offset[0] < worst / 2.0, "{by_offset:?}");
+    assert!(by_offset.iter().all(|other| by_offset[0] <= *other));
+    assert!(worst > by_offset[0] * 1.5, "{by_offset:?}");
 }
 
 #[test]

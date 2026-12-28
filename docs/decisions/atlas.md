@@ -32,27 +32,28 @@ What works today is described in the [README](../../README.md).
   Recommended: keep it. It is long enough for a queue to grow and to go, and short enough to play
   again many times. The alternative, a whole day with a signal programme for each part of it, would
   come after the lanes.
-- **Q2.i1** What is a good district? Interim: people lose as little time as possible against the same
-  way on an empty road, everybody counting the same whether they drive, ride or wait outside the
-  district. Recommended: keep it. Counting a lorry or a bus by the people in it is the question once
-  there are buses.
-- **Q3.i1** What wins? Interim: one goal everywhere, 15 % less time lost than as found, for no more
+- **Q2.i1** What is a good district? Interim: people lose as little time as possible against the
+  same way on an empty road, everybody counting the same whether they drive, ride or wait outside
+  the district. Recommended: keep it. Counting a lorry or a bus by the people in it is the question
+  once there are buses.
+- **Q3.i1** What wins? Interim: one goal everywhere, 10 % less time lost than as found, for no more
   than €40,000, with as many arriving and neither drivers nor cyclists losing more than 5 % more
   than before. The figures are placeholders. The README tells which scripted engineers meet it.
 - **Q4.i1** May a change pay for one kind of traveller with the time of another? Interim: it may be
   made and played, but does not meet the goal. Recommended: keep it as the condition of the goal,
   not as a forbidden move, since the game is about that choice.
-- **Q5.i1** Where do people go? An OpenStreetMap file does not say. Interim: from and to the edges of
-  the district by the size of the roads there, and from and to its buildings by their floor space.
-  Every trip follows from the district, the hour and a seed, and never from what the player does.
-  Recommended: keep it; people who give up a trip or change to a bicycle because of a plan are a
-  later, larger question.
-- **Q6.i1** How are signals timed before the player comes? The file does not say either. Interim:
-  80 seconds everywhere, shared out by what an average of the morning and the evening would bring if
-  everybody took the shortest way, and begun at moments that have nothing to do with each other. So
-  the signals found are right for a day that is neither morning nor evening, and for nobody's
-  neighbour. Recommended: keep it, and say so in the game, as the help does. The scores are then
-  measured against a guess and not against the real city.
+- **Q5.i1** Where do people go? An OpenStreetMap file does not say. Interim: from and to the edges
+  of the district by the size of the roads there, and from and to its buildings by their floor
+  space. Most of those who only pass through stay on their road, as far as it leads out on the other
+  side. Every trip follows from the district, the hour and a seed, and never from what the player
+  does. Recommended: keep it; people who give up a trip or change to a bicycle because of a plan are
+  a later, larger question.
+- **Q6.i1** How are signals timed before the player comes? The file does not say either. Interim: 80
+  seconds everywhere, in the phases that bear most, shared out by what an average of the morning and
+  the evening would bring if everybody took the shortest way, and begun at moments that have nothing
+  to do with each other. So the signals found are right for a day that is neither morning nor
+  evening, and for nobody's neighbour. Recommended: keep it, and say so in the game, as the help
+  does. The scores are then measured against a guess and not against the real city.
 - **Q7.i1** Is the hour the player watches the one that is judged? Interim: no. The map goes on with
   the change at once; behind it the whole hour is played again from its beginning, with the same
   people, and that is what the table compares. Recommended: keep it.
@@ -60,9 +61,9 @@ What works today is described in the [README](../../README.md).
   phases, €3,000 for other signs at a junction, €10,000 to take signals out of use, €60,000 for new
   ones, and for a limit €400 a stretch and €4 a metre, both directions together. What is taken back
   costs nothing. The figures are guesses in the right order of size.
-- **Q9.i1** Are the three districts the right ones? Interim: Hammer Straße and Kolde-Ring in Münster,
-  Eberstadt with the A 5. They were taken for their signals, their bicycles and a motorway with slip
-  roads at a size a page can hold. Recommended: ask for a place the owner knows.
+- **Q9.i1** Are the three districts the right ones? Interim: Hammer Straße and Kolde-Ring in
+  Münster, Eberstadt with the A 5. They were taken for their signals, their bicycles and a motorway
+  with slip roads at a size a page can hold. Recommended: ask for a place the owner knows.
 - **Q10.i1** Which tool comes next? D3 names lanes, bicycle and bus lanes, one-way streets and
   closures; none of them is in this milestone, and there are no buses. Recommended: bicycle lanes
   and lanes for turning first, since they decide between the two kinds of traffic there are.
@@ -77,6 +78,7 @@ What works today is described in the [README](../../README.md).
 - **Q14.i1** How patient are people? Interim: everybody lets one other into his lane, and slow
   traffic lets in whoever has waited fifteen seconds, whatever the signs say. Without it a side road
   or a lane that ends waits for as long as the main road is full. Recommended: keep it.
-- **Q12.i1** People on foot: they are not in the game, so signals have no green for them and
-  crossings cost nothing. Recommended: give signals a shortest green for crossing before there are
-  people to see.
+- **Q12.i1** People on foot: they are not in the game, so signals have no green for them. Interim:
+  signals may be switched off only where nobody on foot has to cross more than one lane in a
+  direction; without that rule switching everything off was the best plan everywhere. Recommended:
+  give signals a shortest green for crossing before there are people to see.

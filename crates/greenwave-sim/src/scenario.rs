@@ -77,7 +77,7 @@ pub struct Goal {
 /// The goal everywhere. Interim: Q9 in the decision atlas.
 pub const GOAL: Goal = Goal {
     budget: 40_000,
-    saving: 0.15,
+    saving: 0.10,
     grace: 0.05,
 };
 

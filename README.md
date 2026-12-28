@@ -19,12 +19,13 @@ colour the road behind them yellow, orange and red.
    then tell what it was worth, for cars, lorries and bicycles apart.
 3. **Choose the phases**: roads that face each other together, left turns apart, or one road after
    the other. Between two phases nobody goes for five seconds, so fewer phases let more through,
-   until those who turn left find no gap.
+   until those who turn left find no gap. Signals can be switched off only at small junctions: where a
+   road has more than one lane in a direction, people on foot need them.
 4. **Match neighbours.** The panel says when those the next signals let go arrive: "wait 14 s", or
    "find green". *Match* sets the cycle so that they do. That suits one direction; the other pays.
 5. **Click a road** for its limit, and a junction without signals for its right of way: right before
    left, give way, stop, and which road goes first.
-6. **Meet the goal**: 15 % less lost than as found, for no more than €40,000, with as many arriving,
+6. **Meet the goal**: 10 % less lost than as found, for no more than €40,000, with as many arriving,
    and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
@@ -44,21 +45,22 @@ hangs. The file stays on your computer; the save holds the roads read from it.
 
 ## What the traffic is, and what it is not
 
-Every car, lorry and bicycle is on the road by itself, in steps of half a second. Each has a place to
-set out from, a place to go to, and takes the way that is fastest by what it has heard of the queues.
-It drives as fast as the road, the bend and whoever is ahead allow, keeps a distance it can stop in,
-changes to the lane its next turn needs, waits at a red light, gives way by the signs or to the right,
-and enters a junction only when there is room behind it: a queue that reaches back blocks the junction
-before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever has waited for
-long at a side road. Bicycles are slower, need less room, may use lanes and paths cars may not, and share the lane
-with cars where they have none of their own; a car passes them where the lane beside is free.
+Every car, lorry and bicycle is on the road by itself, in steps of half a second. Each has a place
+to set out from, a place to go to, and takes the way that is fastest by what it has heard of the
+queues. It drives as fast as the road, the bend and whoever is ahead allow, keeps a distance it can
+stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
+the right, and enters a junction only when there is room behind it: a queue that reaches back blocks
+the junction before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever
+has waited for long at a side road. Bicycles are slower, need less room, may use lanes and paths
+cars may not, and share the lane with cars where they have none of their own; a car passes them
+where the lane beside is free.
 
 It cannot show: accidents, people on foot and the green they need, parking, buses, one car
-overtaking another through the oncoming lane, impatience, or people who give up a trip because of the queue. A map file says neither
-how signals are timed nor where people go, nor how many: the signals are timed for an average day by
-the size of the roads and the buildings, and there is as much traffic as the busiest of them can just
-bear. These are guesses, so the figures compare your plans with
-each other and tell nothing about the real place.
+overtaking another through the oncoming lane, impatience, or people who give up a trip because of
+the queue. A map file says neither how signals are timed nor where people go, nor how many: the
+signals are timed for an average day by the size of the roads and the buildings, and there is as
+much traffic as the busiest of them can just bear. These are guesses, so the figures compare your
+plans with each other and tell nothing about the real place.
 
 ## Building it
 
