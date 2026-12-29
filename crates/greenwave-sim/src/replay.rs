@@ -12,7 +12,7 @@ use crate::scenario::{Bundled, GOAL, Goal};
 use crate::world::World;
 
 /// Raised whenever the same commands no longer give the same session.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// The district a session is played in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
