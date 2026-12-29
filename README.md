@@ -10,7 +10,7 @@ on the same errands show what that was worth.
 
 ## Learn it first
 
-Seven short lessons on the title page, each a small place made for one idea. A lesson says what is
+Ten short lessons on the title page, each a small place made for one idea. A lesson says what is
 wrong, you change something, the same people drive again, and it is passed when they lose so much
 less.
 
@@ -23,6 +23,9 @@ less.
 | The green wave | neighbours timed to each other | Hammer Straße: from Goebenstraße to Geiststraße |
 | Signals that see | actuated signals where few come | every district at midday |
 | Room behind the line | pressure where a short road fills up | Kolde-Ring in the morning: Weseler Straße at Sperlichstraße |
+| Room to wait | a short lane for those who turn left | Hammer Straße in the morning: Hammer Straße before Jägerstraße |
+| Who pays for a cycle lane | a car lane that is spare, and one that is not | Eberstadt in the evening: Ostendstraße, then Karlsruher Straße |
+| Where does it go? | a closed street moves its cars to the signals | XXX |
 
 ## How to play
 

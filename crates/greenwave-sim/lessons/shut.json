@@ -1,0 +1,37 @@
+{
+  "hour": "Morning",
+  "minutes": 12,
+  "judged": 16,
+  "goal": { "budget": 6000, "saving": 0.5, "grace": 0.05 },
+  "place": {
+    "name": "The way to school across Linden Street",
+    "junctions": [[0, 0], [-560, 0], [420, 0], [0, -560], [-260, 0], [0, -260], [-161, -161], [-351, -351], [-61, -61]],
+    "roads": [
+      { "name": "West Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "along": [1, 4] },
+      { "name": "West Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "along": [4, 0] },
+      { "name": "West Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "along": [0, 2] },
+      { "name": "South Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "along": [3, 5] },
+      { "name": "South Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "wide": 9.8, "along": [5, 0] },
+      { "name": "Linden Street", "class": "Street", "limit": 30, "lanes": [1, 1], "wide": 6, "along": [5, 6, 4] },
+      { "name": "School Lane", "class": "Street", "limit": 30, "lanes": [1, 1], "wide": 6, "along": [8, 6, 7] }
+    ],
+    "signals": [
+      { "at": 0, "layout": "Facing", "greens": [70, 24], "runs": "Fixed" }
+    ],
+    "signs": [
+      { "at": 4, "first": ["West Road"] },
+      { "at": 5, "first": ["South Road"] },
+      { "at": 6, "first": ["School Lane"] }
+    ],
+    "streams": [
+      { "from": 3, "to": 1, "cars": 420 },
+      { "from": 1, "to": 3, "cars": 240 },
+      { "from": 3, "to": 2, "cars": 40 },
+      { "from": 2, "to": 3, "cars": 40 },
+      { "from": 1, "to": 2, "cars": 200 },
+      { "from": 2, "to": 1, "cars": 200 },
+      { "from": 8, "to": 7, "bicycles": 1250 },
+      { "from": 7, "to": 8, "bicycles": 20 }
+    ]
+  }
+}

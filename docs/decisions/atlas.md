@@ -138,12 +138,13 @@ What works today is described in the [README](../../README.md).
   all does not slow down. Under right before left that is nearly everybody, on a priority road only
   the side roads. Without it a priority road was worth nothing anywhere. Recommended: keep it; how far
   one sees into the other road would decide it better, and the file does not tell.
-- **Q23.i2** How does the tutorial teach (D6.i2)? Interim: seven lessons, each a small place drawn for
+- **Q23.i2** How does the tutorial teach (D6.i2)? Interim: ten lessons, each a small place drawn for
   one idea and a game like any other: it says what is wrong, the player changes something, the same
   people drive again, and the goal, a figure, passes it. Nothing is locked, nothing is asked for in a
   certain order, and what works another way passes too. In order: what a stop costs, what a bend
   costs, who goes first, counting before setting, the green wave, signals that see, room behind the
-  line. Recommended: keep it; ask whoever plays them first which one was not understood.
+  line, a short lane for turning, who pays for a cycle lane, where the cars of a closed street go.
+  Recommended: keep it; ask whoever plays them first which one was not understood.
 - **Q24.i2** Do motorways get a signal at the slip road and a limit that falls before a jam? Interim:
   no. Both help where a jam lets fewer through than the free road does. In this simulation a full
   join lets about as many through as before it filled (`--example join`), so either would only move
@@ -203,3 +204,10 @@ What works today is described in the [README](../../README.md).
 - **Q37.i6** Which vehicles are seen? Interim: six kinds of cars, one lorry with a trailer and three
   riders, chosen by chance. They all drive alike; a van is drawn longer than the car it is. The kit has
   a bus, which is not drawn because the hour has none. Recommended: draw it when buses run.
+- **Q36.i8** What is a closure good for? For the time of all together hardly ever: a street that cars cut
+  through is room for them, and in the small places tried for the lesson good times at the signals always
+  did more than closing one arm. It helps where the cars cutting through stand in somebody's way, or
+  others stand for them, and only with more green where they go instead. The lesson is such a place, with
+  far more pupils on bicycles than any street has. Interim: closures are judged by time like everything
+  else, so quiet, safety and air count for nothing. Recommended: count those who live beside a road
+  through which strangers drive, once the owner wants the game to be about more than time.

@@ -1,0 +1,23 @@
+{
+  "hour": "Midday",
+  "minutes": 12,
+  "judged": 16,
+  "goal": { "budget": 6000, "saving": 0.3, "grace": 0.05 },
+  "place": {
+    "name": "The turn to the harbour",
+    "junctions": [[0, 0], [-480, 0], [420, 0], [0, 380]],
+    "roads": [
+      { "name": "Long Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "wide": 10, "along": [1, 0, 2] },
+      { "name": "Harbour Lane", "class": "Tertiary", "limit": 50, "lanes": [1, 1], "along": [0, 3] }
+    ],
+    "signs": [
+      { "at": 0, "first": ["Long Road"] }
+    ],
+    "streams": [
+      { "from": 1, "to": 2, "cars": 440, "lorries": 20 },
+      { "from": 2, "to": 1, "cars": 860, "lorries": 20 },
+      { "from": 1, "to": 3, "cars": 230 },
+      { "from": 3, "to": 1, "cars": 40 }
+    ]
+  }
+}

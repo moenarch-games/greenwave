@@ -1571,7 +1571,7 @@ fn middle(ui: &mut Ui, width: f32, height: f32) -> Area {
 }
 
 fn title(ui: &mut Ui, game: &mut Game, options: &Options) {
-    let mut area = middle(ui, 1_000.0, 530.0);
+    let mut area = middle(ui, 1_000.0, 570.0);
     ui.text(area.row(46.0), "GREEN WAVE", 44.0, BRASS, Align::Center);
     area.row(6.0);
     for line in [
@@ -1619,8 +1619,8 @@ fn title(ui: &mut Ui, game: &mut Game, options: &Options) {
     );
     learn.row(4.0);
     for (index, (lesson, taught)) in LESSONS.iter().zip(&words::LESSONS).enumerate() {
-        let mut row = learn.row(36.0);
-        row.size.y = 31.0;
+        let mut row = learn.row(35.0);
+        row.size.y = 30.0;
         let label = format!("{}. {}", index + 1, taught.name);
         if ui.button(row, &label, false) {
             game.learn(lesson);
