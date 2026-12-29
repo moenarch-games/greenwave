@@ -373,6 +373,20 @@ impl Stage {
                 self.game.choose(Chosen::Road(link));
                 self.run(900);
             }
+            "lesson-shut" => {
+                self.game
+                    .learn(Lesson::find("shut").ok_or("no such lesson")?);
+                self.game.finish_trials();
+                self.game.tab = Tab::Ways;
+                let session = self.game.session.as_ref().ok_or("no lesson")?;
+                let links = session.world.district.network.links();
+                let street = links.iter().position(|link| (link.from, link.to) == (5, 6));
+                self.game
+                    .choose(Chosen::Road(street.ok_or("no such street")?));
+                self.press("Cars too", 0)?;
+                self.game.finish_trials();
+                self.run(900);
+            }
             "ways" => {
                 self.begin("hammer-strasse")?;
                 self.game.finish_trials();
@@ -413,13 +427,14 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 25] = [
+const PICTURES: [&str; 26] = [
     "title",
     "lesson",
     "lesson-passed",
     "lesson-wave",
     "lesson-turn",
     "lesson-cycle",
+    "lesson-shut",
     "hammer-strasse",
     "kolde-ring",
     "eberstadt",

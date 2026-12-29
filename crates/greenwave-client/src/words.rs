@@ -109,7 +109,7 @@ pub const LESSONS: [Taught; 10] = [
                  Close it to cars, and see where they are then. Closing alone will not do.",
         after: "The cars did not vanish: they came to the signals, which had green for fewer. A closed \
                 street moves its traffic, and whoever closes it has to make room on the other road.",
-        found: "Try it in a district: XXX",
+        found: "Try it in a district: in Eberstadt in the evening: Ostendstraße before Eberstädter Straße.",
     },
 ];
 

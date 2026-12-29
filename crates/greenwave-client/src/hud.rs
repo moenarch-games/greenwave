@@ -953,8 +953,19 @@ fn paid(ui: &mut Ui, game: &Game, area: &mut Area, id: LinkId) -> bool {
         return false;
     };
     let network = &session.world.district.network;
-    let found = session.world.district.as_found().network.link(id);
-    let taken = greenwave_sim::section::taken(found, network.link(id));
+    let as_found = &session.world.district.as_found().network;
+    let found = as_found.link(id);
+    let mut taken = greenwave_sim::section::taken(found, network.link(id));
+    let back = found
+        .opposite
+        .map(|back| (as_found.link(back), network.link(back)));
+    if let Some((_, now)) = back.filter(|(found, now)| found.for_cars() && !now.for_cars()) {
+        taken.push(if now.is_open() {
+            "cars lose the other direction".into()
+        } else {
+            "nobody goes the other way any more".into()
+        });
+    }
     let marked = &session.world.plan.lanes;
     let is_marked = game
         .reached(id)

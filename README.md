@@ -25,7 +25,7 @@ less.
 | Room behind the line | pressure where a short road fills up | Kolde-Ring in the morning: Weseler Straße at Sperlichstraße |
 | Room to wait | a short lane for those who turn left | Hammer Straße in the morning: Hammer Straße before Jägerstraße |
 | Who pays for a cycle lane | a car lane that is spare, and one that is not | Eberstadt in the evening: Ostendstraße, then Karlsruher Straße |
-| Where does it go? | a closed street moves its cars to the signals | XXX |
+| Where does it go? | a closed street moves its cars to the signals | Eberstadt in the evening: Ostendstraße before Eberstädter Straße |
 
 ## How to play
 
