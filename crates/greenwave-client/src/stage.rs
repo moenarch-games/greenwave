@@ -218,6 +218,7 @@ impl Stage {
 
     fn stage(&mut self, name: &str) -> Result<(), String> {
         self.game.page = Page::Play;
+        self.game.tab = Tab::Lanes;
         match name {
             "title" => {
                 self.game.session = None;
