@@ -885,14 +885,13 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         row.column(4.0);
     }
     row.column(6.0);
-    let label = if game.whole_street {
-        "Whole street"
-    } else {
-        "This stretch"
-    };
-    if ui.button(row, label, false) {
-        game.whole_street = !game.whole_street;
-        game.choose(Chosen::Road(id));
+    // What a change goes for: from this junction to the next, or all along.
+    for (whole, label) in [(false, "Stretch"), (true, "Street")] {
+        if ui.button(row.column(66.0), label, game.whole_street == whole) {
+            game.whole_street = whole;
+            game.choose(Chosen::Road(id));
+        }
+        row.column(4.0);
     }
     area.row(8.0);
     match game.tab {

@@ -89,8 +89,8 @@ pub const LESSONS: [Taught; 9] = [
         name: "Room to wait",
         before: "Some turn left into Harbour Lane and wait for a gap, and all behind them wait along. \
                  Click Long Road west of the junction: it is wide enough for a short lane beside.",
-        after: "Whoever has to wait now waits beside the others. It took the parked cars' room and \
-                narrower lanes. Where no width is left, or few turn left, it is money spent for nothing.",
+        after: "Whoever has to wait now waits beside the others. Here the road had room for that; elsewhere \
+                it takes parked cars' places, or there is none. Where few turn left it is wasted money.",
         found: "Try it in a district: in Hammer Straße in the morning: Hammer Straße before Jägerstraße.",
     },
     Taught {

@@ -122,7 +122,7 @@ pub struct Game {
     pub chosen: Chosen,
     /// The phase the keys change.
     pub phase: usize,
-    /// Whether a limit goes for the whole street.
+    /// Whether a change to a road goes for its whole street, not for the one stretch alone.
     pub whole_street: bool,
     pub tab: Tab,
     pub overlay: Overlay,
@@ -168,7 +168,7 @@ impl Default for Game {
             speed: 2,
             chosen: Chosen::Nothing,
             phase: 0,
-            whole_street: true,
+            whole_street: false,
             tab: Tab::Lanes,
             overlay: Overlay::Queues,
             imported: None,
