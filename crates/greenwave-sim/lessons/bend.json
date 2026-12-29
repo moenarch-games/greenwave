@@ -2,7 +2,7 @@
   "hour": "Morning",
   "minutes": 12,
   "judged": 15,
-  "goal": { "budget": 1500, "saving": 0.25, "grace": 0.05 },
+  "goal": { "budget": 1500, "saving": 0.3, "grace": 0.05 },
   "place": {
     "name": "The quay corner",
     "junctions": [[0, 0], [-420, 0], [0, 420], [0, -420]],

@@ -2,7 +2,7 @@
   "hour": "Evening",
   "minutes": 12,
   "judged": 16,
-  "goal": { "budget": 3000, "saving": 0.3, "grace": 0.05 },
+  "goal": { "budget": 3000, "saving": 0.35, "grace": 0.05 },
   "place": {
     "name": "Two crossings, one timing",
     "junctions": [[0, 0], [600, 0], [-420, 0], [1020, 0], [0, 300], [0, -300], [600, 300], [600, -300]],

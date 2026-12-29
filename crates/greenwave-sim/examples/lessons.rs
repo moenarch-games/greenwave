@@ -1,5 +1,6 @@
 //! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…]`. Each lesson
 //! is to be passed by those who do what it teaches and failed by those who do not.
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use greenwave_sim::engineer::Engineer;
@@ -47,6 +48,22 @@ fn main() {
             goal.saving * 100.0,
             goal.budget
         );
+        let network = &district.network;
+        for (junction, control) in district.controls.iter().enumerate() {
+            if let Control::Signals(programme) = control {
+                for phase in &programme.phases {
+                    let roads: BTreeSet<&str> = network.junctions[junction]
+                        .movements
+                        .iter()
+                        .enumerate()
+                        .filter(|(index, _)| phase.green & (1 << index) != 0)
+                        .map(|(_, movement)| network.link(movement.from).name.as_str())
+                        .collect();
+                    println!("signals {junction}: {} s for {roads:?}", phase.seconds);
+                }
+            }
+        }
+        println!();
         println!("| Engineer | cost | lost each | cars | saved | passed |");
         println!("| --- | --- | --- | --- | --- | --- |");
         let mut found: Vec<Report> = Vec::new();
