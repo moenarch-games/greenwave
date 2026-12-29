@@ -1,14 +1,16 @@
-//! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…]`. Each lesson
-//! is to be passed by those who do what it teaches and failed by those who do not.
+//! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…] [--do STEPS…]`.
+//! Each lesson is to be passed by those who do what it teaches and failed by those who do not. With `--do`
+//! only the plans given: steps joined by `+`, such as `ShortLeft:1-0+Motors:5-4+0:30/20`.
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use greenwave_sim::engineer::{Engineer, For};
-use greenwave_sim::lesson::{LESSONS, Lesson};
+use greenwave_sim::lesson::{LESSONS, Lesson, Step, plan as does};
 use greenwave_sim::measure::Report;
 use greenwave_sim::network::Control;
-use greenwave_sim::plan::Plan;
+use greenwave_sim::plan::{Plan, Shut};
 use greenwave_sim::scenario::Standing;
+use greenwave_sim::section::Tool;
 use greenwave_sim::signal::Runs;
 use greenwave_sim::trial::run;
 
@@ -35,11 +37,34 @@ const ENGINEERS: [Engineer; 17] = [
     },
 ];
 
+fn step(text: &str) -> Option<Step> {
+    let (what, place) = text.split_once(':')?;
+    if let Ok(junction) = what.parse() {
+        let greens: Option<Vec<u32>> = place.split('/').map(|text| text.parse().ok()).collect();
+        return Some(Step::Greens(junction, greens?.leak()));
+    }
+    let (from, to) = place.split_once('-')?;
+    let ends = [from.parse().ok()?, to.parse().ok()?];
+    let shut = Shut::ALL
+        .into_iter()
+        .find(|shut| format!("{shut:?}") == what);
+    let tool = Tool::all().find(|tool| format!("{tool:?}") == what);
+    shut.map(|shut| Step::Shut(shut, ends))
+        .or_else(|| tool.map(|tool| Step::Mark(tool, ends)))
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut number = || args.next().and_then(|text| text.parse::<u64>().ok());
     let (first, last) = (number().expect("FIRST"), number().expect("LAST"));
-    let only: Vec<String> = args.collect();
+    let mut only: Vec<String> = args.collect();
+    let mut given: Vec<(String, Vec<Step>)> = Vec::new();
+    if let Some(at) = only.iter().position(|word| word == "--do") {
+        for text in only.split_off(at).into_iter().skip(1) {
+            let steps = text.split('+').map(|one| step(one).expect("a step"));
+            given.push((text.clone(), steps.collect()));
+        }
+    }
     let mut lessons = LESSONS.to_vec();
     if !only.is_empty() {
         lessons.retain(|lesson| only.iter().any(|id| id == lesson.id));
@@ -73,14 +98,25 @@ fn main() {
             }
         }
         println!();
-        println!("| Engineer | cost | lost each | cars | saved | passed |");
-        println!("| --- | --- | --- | --- | --- | --- |");
+        println!("| Engineer | cost | lost each | cars | bicycles | saved | passed |");
+        println!("| --- | --- | --- | --- | --- | --- | --- |");
         let mut found: Vec<Report> = Vec::new();
         let mut made = Vec::new();
-        for engineer in ENGINEERS {
-            let plan = engineer.plan(&district, &lesson.demand(&district, first), &goal);
+        let mut plans: Vec<(String, Plan)> = Vec::new();
+        for (name, steps) in &given {
+            match does(&district, steps) {
+                Ok(plan) => plans.push((name.clone(), plan)),
+                Err(why) => println!("| {name} | {why} |"),
+            }
+        }
+        if given.is_empty() {
+            let demand = lesson.demand(&district, first);
+            plans.extend(ENGINEERS.map(|one| (one.name(), one.plan(&district, &demand, &goal))));
+        }
+        for (name, plan) in plans {
             let cost = plan.cost(&district);
-            let (mut lost, mut cars, mut saved, mut passed) = (0.0, 0.0, 0.0, 0);
+            let (mut lost, mut cars, mut bicycles) = (0.0, 0.0, 0.0);
+            let (mut saved, mut passed) = (0.0, 0);
             for (index, seed) in (first..=last).enumerate() {
                 let demand = lesson.demand(&district, seed);
                 if found.len() <= index {
@@ -91,25 +127,23 @@ fn main() {
                 let standing = Standing::new(&goal, cost, &found[index], &after);
                 lost += after.all().lost();
                 cars += after.kinds[0].lost();
+                bicycles += after.kinds[2].lost();
                 saved += standing.saved;
                 passed += u32::from(standing.is_met());
             }
             let games = (last - first + 1) as f64;
             println!(
-                "| {} | € {cost} | {:.0} s | {:.0} s | {:+.0} % | {passed}/{games} |",
-                engineer.name(),
+                "| {name} | € {cost} | {:.0} s | {:.0} s | {:.0} s | {:+.0} % | {passed}/{games} |",
                 lost / games,
                 cars / games,
+                bicycles / games,
                 saved / games * 100.0
             );
             for (junction, control) in &plan.controls {
                 if let Control::Signals(programme) = control {
                     let greens: Vec<u32> = programme.phases.iter().map(|one| one.seconds).collect();
                     let from = programme.offset;
-                    made.push(format!(
-                        "{}: {junction} {greens:?} from {from}",
-                        engineer.name()
-                    ));
+                    made.push(format!("{name}: {junction} {greens:?} from {from}"));
                 }
             }
         }
