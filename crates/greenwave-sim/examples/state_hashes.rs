@@ -6,7 +6,7 @@ use std::sync::Arc;
 use greenwave_sim::demand::Hour;
 use greenwave_sim::engineer::signals;
 use greenwave_sim::network::Control;
-use greenwave_sim::plan::{Command, Plan};
+use greenwave_sim::plan::{Command, Plan, Shut};
 use greenwave_sim::scenario::DISTRICTS;
 use greenwave_sim::section::Tool;
 use greenwave_sim::signal::{Programme, Runs};
@@ -27,7 +27,7 @@ fn main() {
         for tick in 0..ticks {
             if tick == ticks / 4 {
                 // Lanes marked anew wherever they fit; the hour begins again.
-                for tool in Tool::ALL {
+                for tool in Tool::all() {
                     for link in (0..district.network.links().len()).step_by(5) {
                         let offer = world.plan.offer(&world.district, tool, link, false);
                         if let Ok(offer) = offer {
@@ -36,6 +36,15 @@ fn main() {
                             let _ = world.apply(&Command::SetLanes { lanes });
                         }
                     }
+                }
+            }
+            if tick == ticks / 3 {
+                for (shut, first) in Shut::ALL.into_iter().zip(0..) {
+                    let links = (first..district.network.links().len()).step_by(9).collect();
+                    let shut = Some(shut);
+                    world
+                        .apply(&Command::SetShut { links, shut })
+                        .expect("some road that can be closed");
                 }
             }
             if tick == ticks / 2 {
