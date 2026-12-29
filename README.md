@@ -12,15 +12,15 @@ Seven short lessons on the title page, each a small place made for one idea. A l
 wrong, you change something, the same people drive again, and it is passed when they lose so much
 less.
 
-| Lesson | What it is about | Where a real district has it |
+| Lesson | What it is about | Where a district has a place for it |
 | --- | --- | --- |
-| What a stop costs | long greens on a busy road | Kolde-Ring, the signals of Weseler Straße |
-| What a bend costs | a road that turns needs more green | Eberstadt, where the motorway's slip roads end |
-| Who goes first | a priority road instead of right before left | the side streets of Hammer Straße |
-| Count, then set | times worked out from who comes | Kolde-Ring in the morning |
-| The green wave | neighbours timed to each other | Hammer Straße, Goebenstraße to Geiststraße |
+| What a stop costs | long greens on a busy road | Hammer Straße in the evening: Weseler Straße at Geiststraße |
+| What a bend costs | a road that turns needs more green | Kolde-Ring: from Sperlichstraße into Weseler Straße |
+| Who goes first | a priority road instead of right before left | Kolde-Ring, a little: Sperlichstraße at Dunantstraße |
+| Count, then set | times worked out from who comes | Hammer Straße, most of all in the evening |
+| The green wave | neighbours timed to each other | Hammer Straße: from Goebenstraße to Geiststraße |
 | Signals that see | actuated signals where few come | every district at midday |
-| Room behind the line | pressure where a short road fills up | none of the three has a road that short and that full |
+| Room behind the line | pressure where a short road fills up | Kolde-Ring in the morning: Weseler Straße at Sperlichstraße |
 
 ## How to play
 

@@ -11,6 +11,8 @@ pub struct Taught {
     pub name: &'static str,
     pub before: &'static str,
     pub after: &'static str,
+    /// Where a district of the game has a place for it (`--example places`).
+    pub found: &'static str,
 }
 
 pub const LESSONS: [Taught; 7] = [
@@ -22,6 +24,7 @@ pub const LESSONS: [Taught; 7] = [
                  Mill Road stop less often.",
         after: "The first cars of a green are slow, those behind them flow, one every two seconds. \
                 Long greens on a busy road waste fewer starts.",
+        found: "In Hammer Straße in the evening: Weseler Straße at Geiststraße.",
     },
     Taught {
         id: "bend",
@@ -31,6 +34,7 @@ pub const LESSONS: [Taught; 7] = [
                  share the green out again.",
         after: "A turn is a tight bend: whoever takes it is slow, and so are all behind. A road that \
                 turns needs more green than one that goes straight on.",
+        found: "In Kolde-Ring: from Sperlichstraße into Weseler Straße.",
     },
     Taught {
         id: "first",
@@ -40,6 +44,7 @@ pub const LESSONS: [Taught; 7] = [
         after: "A priority road keeps its speed, and the few from the side find their gaps. Where all \
                 roads are as busy, right before left is fairer; where the main road has no gaps left, \
                 it takes signals.",
+        found: "In Kolde-Ring, a little: Sperlichstraße at Dunantstraße.",
     },
     Taught {
         id: "count",
@@ -48,6 +53,7 @@ pub const LESSONS: [Taught; 7] = [
                  Work out: it counts who came from where and shares the green out by that.",
         after: "The cycle follows from how full the crossing is, the greens from who comes. Another \
                 hour has other people: times that are right in the morning are wrong in the evening.",
+        found: "In Hammer Straße: every signal, most of all in the evening.",
     },
     Taught {
         id: "wave",
@@ -56,6 +62,7 @@ pub const LESSONS: [Taught; 7] = [
                  the last signals in the east and press Wave beside those from the west.",
         after: "Each signal now turns green as those from the one before arrive. Those who come the \
                 other way pay for it: a wave is worth it where one direction has most of the traffic.",
+        found: "In Hammer Straße: from Goebenstraße to Geiststraße.",
     },
     Taught {
         id: "night",
@@ -64,6 +71,7 @@ pub const LESSONS: [Taught; 7] = [
                  Click it and let the signals see who comes.",
         after: "Actuated signals skip whoever is not there and stay green while somebody comes. When \
                 every road is full there is nothing to skip, and they are no better than good times.",
+        found: "In every district at midday; try Weseler Straße at Sperlichstraße.",
     },
     Taught {
         id: "full",
@@ -72,6 +80,7 @@ pub const LESSONS: [Taught; 7] = [
                  worth nothing. Click the crossings and let the queues decide: Pressure.",
         after: "Max pressure gives green to whoever has most behind him and room before him, so the \
                 short road does not fill up. Where roads are long it changes too often.",
+        found: "In Kolde-Ring in the morning: Weseler Straße at Sperlichstraße.",
     },
 ];
 

@@ -988,7 +988,11 @@ fn lesson_panel(
         taught.before
     };
     let lines = wrapped(ui, text, 15.0, LEFT - 24.0);
-    let height = 60.0 + 19.0 * lines.len() as f32 + 34.0;
+    let found = match is_passed {
+        true => wrapped(ui, taught.found, 14.0, LEFT - 24.0),
+        false => Vec::new(),
+    };
+    let height = 94.0 + 19.0 * (lines.len() + found.len()) as f32;
     let panel = Area::new(12.0, top + 10.0, LEFT, height);
     ui.panel(panel);
     let mut area = panel.inset(12.0);
@@ -996,6 +1000,9 @@ fn lesson_panel(
     ui.text(area.row(24.0), &name, 18.0, BRASS, Align::Left);
     for line in &lines {
         ui.text(area.row(19.0), line, 15.0, PAPER, Align::Left);
+    }
+    for line in &found {
+        ui.text(area.row(19.0), line, 14.0, FADED, Align::Left);
     }
     area.row(8.0);
     let mut row = area.row(28.0);

@@ -41,6 +41,7 @@ Tools for looking at a result, started with `heavy` here:
 - `cargo run --release -p greenwave-sim --example map -- FILE…|DISTRICT…` after a change to the import: what was read, and a drawing of it
 - `--example waves -- FIRST LAST [DISTRICT…]` after a change to `wave`: what a green wave on each road gives those along it, and takes from those who come towards it and all others
 - `--example lessons -- FIRST LAST [LESSON|FILE.json…]` after a change to the rules or a lesson: which scripted engineers pass it
+- `--example places -- SEED [DISTRICT…]` tells where in a district each lesson is found again: README and `words` name those places
 - `--example join` tells whether holding back who joins a motorway could help
 - `--example hour -- DISTRICT` tells one hour minute by minute, with the worst roads and whoever stands longest: nobody should stand for ever
 - `--example engineers -- FIRST LAST THREADS [DISTRICT…]` after a change to the rules or prices: every scripted engineer plays every district and hour. Looking should beat doing nothing on most, no single rule should win everywhere, and what helps drivers should not always help cyclists. Judge a change on seeds, hours and districts it was not made for
