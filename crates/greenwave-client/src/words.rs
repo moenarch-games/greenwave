@@ -17,7 +17,7 @@ pub const LESSONS: [Taught; 7] = [
     Taught {
         id: "stop",
         name: "What a stop costs",
-        before: "Mill Road has most of the traffic and as much green as the lane. Whoever stops needs \
+        before: "Mill Road has most of the traffic and as much green as Weir Lane. Whoever stops needs \
                  many seconds to be at speed again, a lorry most of all: click the signals and let \
                  Mill Road stop less often.",
         after: "The first cars of a green are slow, those behind them flow, one every two seconds. \
