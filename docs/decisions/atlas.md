@@ -211,3 +211,9 @@ What works today is described in the [README](../../README.md).
   far more pupils on bicycles than any street has. Interim: closures are judged by time like everything
   else, so quiet, safety and air count for nothing. Recommended: count those who live beside a road
   through which strangers drive, once the owner wants the game to be about more than time.
+- **Q37.i8** When do buses come, and how often? The map has their lines and stops: 11 lines at Eberstadt,
+  21 at Kolde-Ring, 38 at Hammer Straße, with 6 to 18 stops inside. None of the 212 variants of these lines
+  says how often it runs (30 give the hours in which it does), and how many ride stands nowhere.
+  Interim: no buses, and no tool for bus lanes, since a lane kept for nobody would be judged as
+  pure loss; the bus lanes the map has stay closed to cars. Recommended: build them next, with a
+  frequency invented by the kind of line and marked as invented in the game, and every rider counted.
