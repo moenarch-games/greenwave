@@ -12,7 +12,7 @@ use crate::scenario::{Bundled, GOAL, Goal};
 use crate::world::World;
 
 /// Raised whenever the same commands no longer give the same session.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// The district a session is played in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -203,6 +203,12 @@ fn checked(district: &Arc<District>, plan: Plan) -> Result<Plan, String> {
         let control = Some(control);
         whole = whole
             .with(district, &Command::SetControl { junction, control })
+            .map_err(damaged)?;
+    }
+    for (link, shut) in plan.shut {
+        let (links, shut) = (vec![link], Some(shut));
+        whole = whole
+            .with(district, &Command::SetShut { links, shut })
             .map_err(damaged)?;
     }
     for (link, limit) in plan.limits {

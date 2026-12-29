@@ -17,7 +17,7 @@ use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 25] = [
+const ENGINEERS: [Engineer; 27] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -39,6 +39,8 @@ const ENGINEERS: [Engineer; 25] = [
     Engineer::TurnLanes,
     Engineer::CycleLanes,
     Engineer::CycleRoad,
+    Engineer::Shuts { times: false },
+    Engineer::Shuts { times: true },
     tries(For::All),
     tries(For::Motors),
     tries(For::Bicycles),
@@ -49,7 +51,7 @@ const fn tries(whom: For) -> Engineer {
     Engineer::Tries { trials: 60, whom }
 }
 
-/// The lanes a plan marks, a line for each direction of each road.
+/// The lanes a plan marks and the roads it closes, a line for each direction of each.
 fn marked(district: &District, plan: &Plan) {
     for (link, lanes) in &plan.lanes {
         let road = district.network.link(*link);
@@ -87,6 +89,15 @@ fn marked(district: &District, plan: &Plan) {
                 list(&road.lanes)
             );
         }
+    }
+    for (link, shut) in &plan.shut {
+        let road = district.network.link(*link);
+        println!(
+            "- link {link}, {} to {}, {:.0} m: closed to {shut:?}",
+            road.name,
+            district.network.name(road.to),
+            road.length
+        );
     }
 }
 

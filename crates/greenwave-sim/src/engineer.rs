@@ -7,11 +7,11 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
-use crate::measure::Report;
+use crate::measure::{Report, Strain};
 use crate::network::{Class, Control, JunctionId, LinkId, Network, Use};
-use crate::plan::{Command, District, Plan, main_road};
+use crate::plan::{Command, District, Plan, Shut, main_road};
 use crate::scenario::{Goal, Standing};
-use crate::section::{self, Marks};
+use crate::section::{self, Freed, Marks, Tool};
 use crate::signal::{GREEN, Layout, Programme, Runs};
 use crate::trial::{Verdict, run};
 use crate::vehicle::Cause;
@@ -53,6 +53,9 @@ pub enum Engineer {
     CycleLanes,
     /// Lanes for bicycles along the main road, in place of a lane for cars where need be.
     CycleRoad,
+    /// Closes the small streets to cars and lorries by which most of them come through, as far as
+    /// the money goes, and works the signals' times out again if `times` is set.
+    Shuts { times: bool },
     /// Whatever answers what people wait for, one thing after the other, kept if it helps those
     /// it is done for.
     Tries { trials: u32, whom: For },
@@ -92,6 +95,8 @@ impl Engineer {
             Self::TurnLanes => "lanes for turning left".into(),
             Self::CycleLanes => "cycle lanes where there is room".into(),
             Self::CycleRoad => "cycle lanes along the main road".into(),
+            Self::Shuts { times: false } => "closes the ways through small streets".into(),
+            Self::Shuts { times: true } => "closes them, then times worked out".into(),
             Self::Tries { trials, whom } => {
                 let whom = match whom {
                     For::All => "all",
@@ -157,7 +162,14 @@ impl Engineer {
                     }
                 }
             }
-            Self::WorkedOut => return worked_out(district, demand),
+            Self::WorkedOut => return worked_out(district, demand, Plan::default()),
+            Self::Shuts { times } => {
+                let plan = shuts(district, demand, goal);
+                if times {
+                    return worked_out(district, demand, plan);
+                }
+                return plan;
+            }
             Self::Runs(_) | Self::RunsAll(_) => {
                 let (runs, budget) = match self {
                     Self::RunsAll(runs) => (runs, u32::MAX),
@@ -178,7 +190,7 @@ impl Engineer {
             Self::Looks { trials } => return look(district, demand, goal, plan, trials),
             Self::Wave => return wave(district, demand, goal, &plan),
             Self::WorkedWave => {
-                let plan = worked_out(district, demand);
+                let plan = worked_out(district, demand, Plan::default());
                 return wave(district, demand, goal, &plan);
             }
             Self::TurnLanes => {
@@ -201,9 +213,9 @@ impl Engineer {
             }
             Self::CycleRoad => {
                 for link in arterial(district, &plan).iter().flat_map(|one| &one.links) {
-                    for marking in [section::cycle_lane, section::cycle_lane_for_cars] {
+                    for tool in [Tool::CycleLanes, Tool::CycleForCars] {
                         let there = district.marked(&plan.lanes);
-                        let marks = section::both_ways(&there.network, *link, marking);
+                        let marks = tool.marks(&there.network, *link);
                         let next = marks.map(|marks| plan.with(&there, &paint(marks)));
                         if let Some(Ok(next)) = next {
                             plan = next;
@@ -266,9 +278,45 @@ fn at_the_worst(
     plan
 }
 
-/// Every signal's times worked out from those who came in the hour as found.
-fn worked_out(district: &Arc<District>, demand: &Arc<Demand>) -> Plan {
+/// Closes the streets below the main roads that most drive through, one after the other.
+fn shuts(district: &Arc<District>, demand: &Arc<Demand>, goal: &Goal) -> Plan {
+    let network = &district.network;
     let mut plan = Plan::default();
+    let strain = run(district, demand, plan.clone()).strain;
+    let through = |link: LinkId| through(network, &strain.came, link);
+    let mut links: Vec<LinkId> = (0..network.links().len())
+        .filter(|link| network.link(*link).class >= Class::Street && through(*link) >= 20)
+        .collect();
+    links.sort_by_key(|link| (std::cmp::Reverse(through(*link)), *link));
+    for link in links {
+        if plan.shut.contains_key(&link) {
+            continue;
+        }
+        let command = Command::SetShut {
+            links: network.street(link),
+            shut: Some(Shut::Motors),
+        };
+        if let Ok(next) = plan.with(district, &command)
+            && next.cost(district) <= goal.budget
+        {
+            plan = next;
+        }
+    }
+    plan
+}
+
+/// How many cars and lorries drove along a link and on into another road.
+fn through(network: &Network, came: &[u32], link: LinkId) -> u32 {
+    let turns = network.onward[link].iter().flatten();
+    turns
+        .filter(|turn| !network.turns[**turn].cycles)
+        .map(|turn| came[*turn])
+        .sum()
+}
+
+/// Every signal's times worked out from those who came in the hour as `plan` has it.
+fn worked_out(found: &Arc<District>, demand: &Arc<Demand>, mut plan: Plan) -> Plan {
+    let district = &found.marked(&plan.lanes);
     let strain = run(district, demand, plan.clone()).strain;
     for (junction, old) in signals(district, &plan) {
         let mut programme = district.worked_out(junction, &old, &strain.came, demand.span);
@@ -389,7 +437,11 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
                 .into_iter()
                 .enumerate()
             {
-                let one = section::both_ways(network, link, marking);
+                let one = if rank == 0 {
+                    section::both_ways(network, link, marking)
+                } else {
+                    section::cycle_lanes_for_cars(network, link)
+                };
                 let there: Marks = along
                     .iter()
                     .filter_map(|link| marking(network, *link))
@@ -405,8 +457,57 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
                 }
             }
         }
+        all.extend(ways(network, strain, link));
     }
     all
+}
+
+/// What one might try with a road itself: one-way, the lanes freed for one or the other, or closed
+/// to those who only come through.
+fn ways(network: &Network, strain: &Strain, link: LinkId) -> Vec<Idea> {
+    let road = network.link(link);
+    let comes = through(network, &strain.came, link);
+    let stood = |junction: JunctionId| strain.movements[junction].iter().sum::<f64>();
+    let place = &network.junctions[road.to];
+    let all: u32 = place
+        .arriving
+        .iter()
+        .map(|link| through(network, &strain.came, *link))
+        .sum();
+    if comes < 10 || stood(road.to) < 120.0 {
+        return Vec::new();
+    }
+    // Without them the others at the junction it leads to would wait less.
+    let part = f64::from(comes) / f64::from(all.max(1));
+    let worth = stood(road.to) * part;
+    let mut ideas = Vec::new();
+    if road.class >= Class::Tertiary {
+        let both = [Some(link), road.opposite].into_iter().flatten().collect();
+        let street = network.street(link);
+        for (links, rank) in [(both, 2.0), (street, 3.0)] {
+            let shut = Some(Shut::Motors);
+            ideas.push(Idea {
+                commands: vec![Command::SetShut { links, shut }],
+                worth: worth / rank,
+                place: (true, link),
+            });
+        }
+    }
+    // The other direction stays: nobody comes to that junction by this road any more.
+    if let Some(back) = road.opposite.filter(|_| part < 0.3) {
+        for (freed, rank) in [
+            (Freed::Bicycles, 2.5),
+            (Freed::Cars, 3.5),
+            (Freed::Nobody, 4.0),
+        ] {
+            ideas.extend(section::one_way(network, back, freed).map(|marks| Idea {
+                commands: vec![paint(marks)],
+                worth: worth / rank,
+                place: (true, link),
+            }));
+        }
+    }
+    ideas
 }
 
 /// Tries one thing after the other where most time is lost, and keeps what helps `whom`.

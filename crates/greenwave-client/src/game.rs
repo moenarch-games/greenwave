@@ -10,7 +10,7 @@ use greenwave_sim::import;
 use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Strain;
 use greenwave_sim::network::{Control, JunctionId, LinkId};
-use greenwave_sim::plan::{Command, District, LIMITS, Plan};
+use greenwave_sim::plan::{Command, District, LIMITS, Plan, Shut};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Goal, Standing};
 use greenwave_sim::section::Tool;
@@ -65,6 +65,8 @@ pub enum Chosen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Lanes,
+    /// Which way it goes, and to whom it is closed.
+    Ways,
     Limit,
 }
 
@@ -500,6 +502,12 @@ impl Game {
             .map(|link| (link, None))
             .collect();
         self.give(Command::SetLanes { lanes });
+    }
+
+    /// Closes a road, or its whole street, to these, or opens it.
+    pub fn shut(&mut self, link: LinkId, shut: Option<Shut>) {
+        let links = self.reached(link);
+        self.give(Command::SetShut { links, shut });
     }
 
     /// The links a change to a road goes for: both directions, of the whole street if that is
@@ -1038,6 +1046,11 @@ impl Game {
             }
             Overlay::Nothing => {}
         }
+        for link in world.plan.shut.keys() {
+            if !marks.links.iter().any(|(id, ..)| id == link) {
+                marks.links.push((*link, None, CLOSED));
+            }
+        }
         for (junction, _) in greenwave_sim::engineer::signals(&world.district, &world.plan) {
             marks
                 .rings
@@ -1102,6 +1115,9 @@ pub fn color_of(cause: Bound) -> u32 {
         Bound::Line => 0xd7261e,
     }
 }
+
+/// What a road is coloured in that is closed to somebody.
+const CLOSED: u32 = 0x4b5fa8;
 
 /// From pale yellow to red; nothing where nothing is wrong.
 fn heat(share: f64) -> Option<u32> {

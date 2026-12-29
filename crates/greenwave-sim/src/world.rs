@@ -25,6 +25,9 @@ use crate::vehicle::{Bound, Cause, DT, Kind, Place, TICKS_PER_SECOND, Vehicle, t
 
 /// Ticks between two looks at how long each road takes.
 const LOOK: u64 = 120;
+/// Seconds a road feels longer to those it is closed to: they take it only if there is no other
+/// way to where they go.
+const BARRED: f64 = 3_600.0;
 /// How far ahead somebody plans his lane.
 const FORESIGHT: f64 = 350.0;
 /// Slower than this nobody goes: he stands.
@@ -262,6 +265,8 @@ impl World {
                 self.set_limits();
                 self.learn();
             }
+            // Whoever is on the way already goes on as he meant to.
+            Command::SetShut { .. } => self.learn(),
             Command::SetLanes { .. } => {
                 let (district, demand) = (Arc::clone(&self.district), Arc::clone(&self.demand));
                 *self = Self::new(district, demand, self.plan.clone());
@@ -320,11 +325,27 @@ impl World {
             });
             let longest = first.fold(0.0, f64::max);
             let motors = self.taken[link].max(alone).max(longest);
-            let rides = empty(network, Kind::Bicycle, link, self.limits[link])
-                * unease(network, link, self.limits[link]);
-            self.cost[Kind::Car as usize][link] = motors;
-            self.cost[Kind::Lorry as usize][link] = motors;
-            self.cost[Kind::Bicycle as usize][link] = rides;
+            // Where hardly a car comes, nobody rides a longer way to be out of theirs.
+            let is_quiet = self.plan.bars(link, Kind::Car);
+            let feels = if is_quiet {
+                1.0
+            } else {
+                unease(network, link, self.limits[link])
+            };
+            let rides = empty(network, Kind::Bicycle, link, self.limits[link]) * feels;
+            let costs = [
+                (Kind::Car, motors),
+                (Kind::Lorry, motors),
+                (Kind::Bicycle, rides),
+            ];
+            for (kind, seconds) in costs {
+                let barred = if self.plan.bars(link, kind) {
+                    BARRED
+                } else {
+                    0.0
+                };
+                self.cost[kind as usize][link] = seconds + barred;
+            }
         }
     }
 

@@ -2,6 +2,7 @@
 //! traffic.
 
 use greenwave_sim::network::Control;
+use greenwave_sim::plan::Shut;
 use greenwave_sim::section::Tool;
 use greenwave_sim::signal::Runs;
 
@@ -149,6 +150,39 @@ pub fn tool(tool: Tool) -> &'static str {
             "The lane at each kerb becomes one for bicycles. Where the other lanes cannot take the \
              cars, their queue grows."
         }
+        Tool::OneWayBicycles => {
+            "Cars keep this direction only. What the others leave goes to bicycles, a lane at each \
+             kerb and both ways. Whoever drove the other way takes another road."
+        }
+        Tool::OneWayCars => {
+            "Cars keep this direction only and get the lanes of the other: more fit before the \
+             signals. Whoever came the other way takes another road, and so do bicycles."
+        }
+        Tool::OneWay => {
+            "Cars keep this direction only, on the lanes it had. Nobody gets the room, but the \
+             signals have one road less to serve."
+        }
+        Tool::Turned => "The street goes the other way, for everybody who came this way before.",
+        Tool::TwoWay => {
+            "Both directions on the room there is. New ways open, and the signals have one road \
+             more to serve."
+        }
+    }
+}
+
+/// What a closure does. It never keeps those out who have to get there.
+#[must_use]
+pub fn shut(shut: Option<Shut>) -> &'static str {
+    match shut {
+        None => "Everybody may come through.",
+        Some(Shut::Lorries) => {
+            "Lorries come through no more. They go by other roads, which have them from then on."
+        }
+        Some(Shut::Motors) => {
+            "No car or lorry comes through. They do not vanish: look where they queue now. \
+             Bicycles have it quiet."
+        }
+        Some(Shut::All) => "Nobody comes through, on a bicycle neither.",
     }
 }
 

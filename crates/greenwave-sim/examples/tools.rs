@@ -1,4 +1,4 @@
-//! Every marking on every road where it would fit, each alone, against the hour as found:
+//! Every marking and every closure on every road where it can be, each alone, against the hour as found:
 //! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…] [--hours morning]`. For each tool the
 //! places where it helps most and where it does most harm.
 use std::sync::{Arc, Mutex};
@@ -6,22 +6,90 @@ use std::sync::{Arc, Mutex};
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
 use greenwave_sim::measure::Report;
-use greenwave_sim::network::{LinkId, Network, Use};
-use greenwave_sim::plan::{Command, District, Plan};
+use greenwave_sim::network::{LinkId, Use};
+use greenwave_sim::plan::{Command, District, Plan, Shut};
 use greenwave_sim::scenario::{Bundled, DISTRICTS};
-use greenwave_sim::section::{self, Marks};
+use greenwave_sim::section::Tool;
 use greenwave_sim::trial::run;
 
+/// One thing to do to a road, or to the whole street it belongs to.
+#[derive(Clone, Copy, PartialEq)]
+enum What {
+    Mark(Tool, bool),
+    Shut(Shut, bool),
+}
+
+impl What {
+    fn all() -> Vec<Self> {
+        let marks = Tool::all().flat_map(|tool| {
+            let street = tool.is_for_streets().then_some(Self::Mark(tool, true));
+            [Some(Self::Mark(tool, false)), street]
+        });
+        let shut = Shut::ALL
+            .into_iter()
+            .flat_map(|shut| [false, true].map(|whole| Self::Shut(shut, whole)));
+        marks.flatten().chain(shut).collect()
+    }
+
+    fn name(self) -> String {
+        let (name, whole) = match self {
+            Self::Mark(tool, whole) => (tool.name(), whole),
+            Self::Shut(Shut::Lorries, whole) => ("Closed to lorries", whole),
+            Self::Shut(Shut::Motors, whole) => ("Closed to cars and lorries", whole),
+            Self::Shut(Shut::All, whole) => ("Closed to all", whole),
+        };
+        format!("{name}{}", if whole { ", the street" } else { "" })
+    }
+
+    /// The plan with it done at `link`; nothing where another link stands for the same.
+    fn plan(self, district: &Arc<District>, link: LinkId) -> Option<Result<Plan, String>> {
+        let network = &district.network;
+        let road = network.link(link);
+        let is_first = road
+            .opposite
+            .is_none_or(|back| link < back || !network.link(back).is_open());
+        let plan = Plan::default();
+        match self {
+            Self::Mark(tool, whole) => {
+                if !tool.is_for_ways() && tool.is_for_streets() && !is_first {
+                    return None;
+                }
+                let course = network.course(link);
+                if whole && (course.len() < 2 || course[0] != link) {
+                    return None;
+                }
+                tool.marks(network, link)?;
+                let offer = plan.offer(district, tool, link, whole);
+                Some(offer.and_then(|offer| {
+                    let lanes = offer.lanes;
+                    plan.with(district, &Command::SetLanes { lanes })
+                }))
+            }
+            Self::Shut(shut, whole) => {
+                let links = if whole {
+                    network.street(link)
+                } else {
+                    [Some(link), road.opposite].into_iter().flatten().collect()
+                };
+                if !road.for_cars() || !is_first || (whole && (links.len() < 3 || links[0] != link))
+                {
+                    return None;
+                }
+                let shut = Some(shut);
+                Some(plan.with(district, &Command::SetShut { links, shut }))
+            }
+        }
+    }
+}
+
 struct Try {
-    tool: &'static str,
+    what: usize,
     link: LinkId,
     plan: Plan,
     cost: u32,
     /// Seconds lost by each of all, of those who drive and of those who ride, more than before.
     more: [f64; 3],
 }
-
-type Marking = Box<dyn Fn(&Network, LinkId) -> Option<Marks>>;
 
 fn lost(report: &Report) -> [f64; 3] {
     [
@@ -49,54 +117,7 @@ fn main() {
     if places.is_empty() {
         places = DISTRICTS.iter().map(|one| one.id.to_owned()).collect();
     }
-    let tools: [(&'static str, Marking); 6] = [
-        (
-            "the left lane for turning left alone",
-            Box::new(section::left_lane),
-        ),
-        (
-            "a short lane for turning left",
-            Box::new(section::short_left),
-        ),
-        (
-            "cycle lanes both ways",
-            Box::new(|network, link| section::both_ways(network, link, section::cycle_lane)),
-        ),
-        (
-            "cycle lanes both ways for a lane of the cars",
-            Box::new(|network, link| {
-                section::both_ways(network, link, section::cycle_lane_for_cars)
-            }),
-        ),
-        (
-            "cycle lanes along the street",
-            Box::new(|network, link| {
-                let along = network.course(link);
-                let first = along[0] == link && along.len() > 1;
-                let marks: Marks = along
-                    .iter()
-                    .filter(|_| first)
-                    .filter_map(|link| section::cycle_lane(network, *link))
-                    .flatten()
-                    .collect();
-                (!marks.is_empty()).then_some(marks)
-            }),
-        ),
-        (
-            "cycle lanes along the street for a lane of the cars",
-            Box::new(|network, link| {
-                let along = network.course(link);
-                let first = along[0] == link && along.len() > 1;
-                let marks: Marks = along
-                    .iter()
-                    .filter(|_| first)
-                    .filter_map(|link| section::cycle_lane_for_cars(network, *link))
-                    .flatten()
-                    .collect();
-                (!marks.is_empty()).then_some(marks)
-            }),
-        ),
-    ];
+    let tools = What::all();
     for place in places {
         let district = match Bundled::find(&place) {
             Some(bundled) => bundled.open(),
@@ -123,29 +144,18 @@ fn main() {
             let before = mean(&Plan::default());
             let mut refused = vec![0; tools.len()];
             let mut work: Vec<Try> = Vec::new();
-            for (index, (tool, marking)) in tools.iter().enumerate() {
+            for (index, what) in tools.iter().enumerate() {
                 for link in 0..network.links().len() {
-                    let road = network.link(link);
-                    let is_second = road.opposite.is_some_and(|back| back < link);
-                    if (2..4).contains(&index) && is_second {
-                        continue;
-                    }
-                    let Some(marks) = marking(network, link) else {
-                        continue;
-                    };
-                    let lanes = marks.into_iter().map(|(link, lanes)| (link, Some(lanes)));
-                    let command = Command::SetLanes {
-                        lanes: lanes.collect(),
-                    };
-                    match Plan::default().with(&district, &command) {
-                        Ok(plan) => work.push(Try {
-                            tool,
+                    match what.plan(&district, link) {
+                        Some(Ok(plan)) => work.push(Try {
+                            what: index,
                             link,
                             cost: plan.cost(&district),
                             plan,
                             more: [0.0; 3],
                         }),
-                        Err(_) => refused[index] += 1,
+                        Some(Err(_)) => refused[index] += 1,
+                        None => {}
                     }
                 }
             }
@@ -175,10 +185,11 @@ fn main() {
             );
             println!("| Tool | place | cost | all | cars | bicycles |");
             println!("| --- | --- | --- | --- | --- | --- |");
-            for (index, (tool, _)) in tools.iter().enumerate() {
-                let of: Vec<&Try> = done.iter().filter(|one| one.tool == *tool).collect();
+            for (index, what) in tools.iter().enumerate() {
+                let of: Vec<&Try> = done.iter().filter(|one| one.what == index).collect();
                 println!(
-                    "| **{tool}** | fits {} times, not {} times; better {} times | | | | |",
+                    "| **{}** | fits {} times, not {} times; better {} times | | | | |",
+                    what.name(),
                     of.len(),
                     refused[index],
                     of.iter().filter(|one| one.more[0] < -0.2).count()

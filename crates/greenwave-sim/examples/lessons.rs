@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use greenwave_sim::engineer::Engineer;
+use greenwave_sim::engineer::{Engineer, For};
 use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::Report;
 use greenwave_sim::network::Control;
@@ -12,7 +12,7 @@ use greenwave_sim::scenario::Standing;
 use greenwave_sim::signal::Runs;
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 11] = [
+const ENGINEERS: [Engineer; 17] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -24,6 +24,15 @@ const ENGINEERS: [Engineer; 11] = [
     Engineer::Runs(Runs::Answers),
     Engineer::Runs(Runs::Pressure),
     Engineer::Looks { trials: 20 },
+    Engineer::TurnLanes,
+    Engineer::CycleLanes,
+    Engineer::CycleRoad,
+    Engineer::Shuts { times: false },
+    Engineer::Shuts { times: true },
+    Engineer::Tries {
+        trials: 40,
+        whom: For::Fair,
+    },
 ];
 
 fn main() {
