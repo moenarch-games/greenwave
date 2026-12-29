@@ -45,6 +45,8 @@ pub enum Engineer {
     Wave,
     /// Works the times out first and sets them to each other then.
     WorkedWave,
+    /// Lanes for those who turn left first, so that they are in nobody's way, and a wave then.
+    LanesWave,
     /// A wave first, then looks.
     Both { trials: u32 },
     /// A lane for those who turn left where cars lose most behind them, as far as the money goes.
@@ -104,6 +106,7 @@ impl Engineer {
             Self::RunsAll(runs) => format!("{}, everywhere", way(runs)),
             Self::Wave => "green wave".into(),
             Self::WorkedWave => "times worked out, then a wave".into(),
+            Self::LanesWave => "lanes for turning left, then a wave".into(),
             Self::Both { trials } => format!("green wave, then looks ({trials})"),
             Self::TurnLanes => "lanes for turning left".into(),
             Self::CycleLanes => "cycle lanes where there is room".into(),
@@ -194,6 +197,10 @@ impl Engineer {
             Self::Wave => return wave(district, demand, goal, &plan),
             Self::WorkedWave => {
                 let plan = worked_out(district, demand, Plan::default());
+                return wave(district, demand, goal, &plan);
+            }
+            Self::LanesWave => {
+                let plan = Self::TurnLanes.plan(district, demand, goal);
                 return wave(district, demand, goal, &plan);
             }
             Self::TurnLanes => {
