@@ -950,7 +950,7 @@ fn causes(ui: &mut Ui) {
         (Bound::Bend, "a bend"),
         (Bound::Turn, "turning"),
         (Bound::Look, "giving way"),
-        (Bound::Gaining, "getting going"),
+        (Bound::Gaining, "starting"),
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
     ];
