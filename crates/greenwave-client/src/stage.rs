@@ -275,9 +275,8 @@ impl Stage {
                 };
                 self.begin(district)?;
                 self.game.finish_trials();
-                let (_, at) = *self.roads(tool).first().ok_or("no road for it")?;
-                self.look(at, 400.0, 0.0, 1.2);
-                let (_, link) = self.click_road(tool)?;
+                let (link, _) = *self.roads(tool).first().ok_or("no road for it")?;
+                self.game.choose(Chosen::Road(link));
                 self.press(tool.name(), 0)?;
                 self.game.finish_trials();
                 self.run(2_400);
