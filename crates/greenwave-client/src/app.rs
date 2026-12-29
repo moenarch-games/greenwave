@@ -12,14 +12,16 @@ use winit::window::{Window, WindowId};
 use crate::controls::Controls;
 use crate::game::{Game, Pointer};
 use crate::gpu::Gpu;
+use crate::kit::Archives;
 use crate::sound::Sound;
 use crate::store::Options;
 use crate::ui::Ui;
 use crate::view::{self, View};
 use crate::{hud, log};
 
-/// The GPU arrives as an event: the browser hands it out asynchronously.
-type Ready = Result<Gpu, String>;
+/// The GPU and the archives of the models arrive as an event: the browser hands them out
+/// asynchronously.
+type Ready = Result<(Gpu, Archives), String>;
 
 /// Pixels a pressed pointer may move and still click.
 const SLACK: f32 = 5.0;
@@ -256,7 +258,9 @@ impl App {
             if self.game.replaced {
                 view.show(&mut gpu.world, &sim.district);
             }
-            view.update(&mut gpu.world, sim, |trip| self.game.place(trip));
+            view.update(&mut gpu.world, sim, &self.game.camera, clock, |trip| {
+                self.game.place(trip)
+            });
             view.mark(&mut gpu.world, &sim.district.network, marks);
         }
         self.game.replaced = false;
@@ -295,8 +299,15 @@ impl ApplicationHandler<Ready> for App {
         self.window = Some(window.clone());
         let proxy = self.proxy.clone();
         let create = async move {
+            let ready = async {
+                #[cfg(target_arch = "wasm32")]
+                let archives = crate::web::fetch_kits().await?;
+                #[cfg(not(target_arch = "wasm32"))]
+                let archives = crate::kit::read()?;
+                Ok((Gpu::new(window).await?, archives))
+            };
             // The loop is gone only when the game is.
-            let _ = proxy.send_event(Gpu::new(window).await);
+            let _ = proxy.send_event(ready.await);
         };
         #[cfg(not(target_arch = "wasm32"))]
         pollster::block_on(create);
@@ -305,9 +316,12 @@ impl ApplicationHandler<Ready> for App {
     }
 
     fn user_event(&mut self, events: &ActiveEventLoop, ready: Ready) {
-        match ready {
-            Ok(mut gpu) => {
-                let view = View::new(&mut gpu.world);
+        let drawn = ready.and_then(|(mut gpu, archives)| {
+            let view = View::new(&mut gpu.world, &archives)?;
+            Ok((gpu, view))
+        });
+        match drawn {
+            Ok((mut gpu, view)) => {
                 self.game.replaced = true;
                 if let Some(window) = &self.window {
                     let size = window.inner_size();

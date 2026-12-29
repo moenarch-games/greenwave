@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::geometry::{self, Bend, along, bend, crossing, heading, length, side};
 use crate::hash::Hasher;
+use crate::scenery::{Building, Scenery};
 use crate::section;
 use crate::signal::Programme;
 use crate::vehicle::Kind;
@@ -339,14 +340,6 @@ impl Junction {
     }
 }
 
-/// A building's outline, for the map.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Building {
-    pub outline: Vec<DVec2>,
-    pub height: f64,
-    pub is_home: bool,
-}
-
 /// Where a road leads out of the district.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Gate {
@@ -368,6 +361,8 @@ pub struct Plain {
     pub signals: BTreeSet<JunctionId>,
     pub gates: Vec<Gate>,
     pub buildings: Vec<Building>,
+    #[serde(default)]
+    pub scenery: Scenery,
 }
 
 impl Plain {

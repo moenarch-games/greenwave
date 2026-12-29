@@ -19,6 +19,7 @@ pub mod plan;
 pub mod replay;
 pub mod route;
 pub mod scenario;
+pub mod scenery;
 pub mod section;
 pub mod signal;
 pub mod sketch;

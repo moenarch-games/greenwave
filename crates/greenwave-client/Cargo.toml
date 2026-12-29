@@ -13,10 +13,13 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 greenwave-sim.workspace = true
 render-engine.workspace = true
+render-engine-kits.workspace = true
 input-bindings-core.workspace = true
 settings-core.workspace = true
 glam.workspace = true
 serde_json.workspace = true
+# Cuts outlines from the map into triangles.
+earcut = "0.4"
 # The drawn UI's font (`ui`): glyphs rasterized into an atlas, metrics for layout.
 fontdue = "0.9.5"
 winit = "0.30.13"
@@ -34,7 +37,7 @@ game-audio = { workspace = true, features = ["web"] }
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "Location", "Storage", "UrlSearchParams", "Window", "console"] }
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlElement", "Location", "Response", "Storage", "UrlSearchParams", "Window", "console"] }
 console_error_panic_hook = "0.1.7"
 
 [lints]

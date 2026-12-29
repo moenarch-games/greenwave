@@ -30,6 +30,8 @@ What works today is described in the [README](../../README.md).
 - **D7.i2** (owner, 2026-12-28, in the same message): "It should also have some way of dealing with
   curves and speed of cars, taking into account acceleration and so on". How fast vehicles are takes
   curves and acceleration into account. By which model is left open by "some way" and "and so on".
+- **D8.i6** (owner, 2026-12-29, for all games): "Update the graphics of my games who still have
+  placeholders." It follows D5: the mechanics came first.
 
 ## Questions
 
@@ -195,3 +197,9 @@ What works today is described in the [README](../../README.md).
   not form. The rule for how much traffic there is (Q6.i1) looks at the busiest signals and not at the room
   between them. Interim: the game says that signals alone help little there. Recommended: let the room
   between signals limit the traffic as well; that changes every district, so it is a step of its own.
+- **Q36.i6** How high are houses drawn? Interim: as high as the map says, or its floors, down in the
+  streets; from 350 m on they are drawn lower, down to 45 % from 1,500 m, because real houses and
+  their shadows hide the streets behind them. Recommended: keep it.
+- **Q37.i6** Which vehicles are seen? Interim: six kinds of cars, one lorry with a trailer and three
+  riders, chosen by chance. They all drive alike; a van is drawn longer than the car it is. The kit has
+  a bus, which is not drawn because the hour has none. Recommended: draw it when buses run.

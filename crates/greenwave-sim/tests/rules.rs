@@ -502,3 +502,16 @@ fn a_programme_nobody_could_drive_by_is_refused() {
         assert!(plan.with(&district, &set(junction, programme)).is_err());
     }
 }
+
+#[test]
+fn a_district_comes_with_its_surroundings_and_a_save_of_it_fits_a_browser() {
+    for bundled in &DISTRICTS {
+        let plain = &bundled.open().network.plain;
+        let scenery = &plain.scenery;
+        assert!(plain.buildings.len() > 300, "{}", bundled.name);
+        assert!(scenery.things.len() > 200 && scenery.areas.len() > 20 && scenery.ways.len() > 200);
+        // A page may keep five million characters.
+        let long = serde_json::to_string(plain).unwrap().len();
+        assert!(long < 3_000_000, "{} takes {long}", bundled.name);
+    }
+}

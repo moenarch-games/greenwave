@@ -6,6 +6,8 @@ on the same errands show what that was worth.
 
 **Play it in the browser: <https://moenarch-games.github.io/greenwave/>**
 
+![Two junctions at Eberstadt in the morning](docs/eberstadt.jpg)
+
 ## Learn it first
 
 Seven short lessons on the title page, each a small place made for one idea. A lesson says what is
@@ -111,6 +113,19 @@ signals are timed for an average day by the size of the roads and the buildings,
 much traffic as the busiest of them can just bear. These are guesses, so the figures compare your
 plans with each other and tell nothing about the real place.
 
+## What the picture is, and what it is not
+
+Houses, their floors, roofs and colours, lawns, woods, water, paths, trees, bus stops and crossings are
+where the map has them. What it does not say is made up from a house's size and kind: its windows, most
+of its colours, and street lamps and garden trees altogether. Seen from high up houses are drawn lower
+than they are, so that they do not hide the streets. Everything lies on one level: a bridge is drawn as
+a crossing road.
+
+![Hammer Straße from close by](docs/hammer-strasse.jpg)
+
+Signals show their phase on the post and on the stop line, signs follow the plan, brake lamps and
+indicators what a driver does.
+
 ## What plans are worth
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
@@ -141,6 +156,7 @@ only once they were done.
 ## Building it
 
 ```sh
+scripts/fetch-kits.sh                               # the models, once
 cargo run --release -p greenwave-client             # play
 cargo run --release -p greenwave-client -- my.osm   # play your own place
 scripts/build-web.sh                                # the page, into web/dist
@@ -156,6 +172,10 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/). The districts that come with
 the game were taken on 2026-12-28; [their README](crates/greenwave-sim/districts/README.md) says
 where. The font is Barlow Semi Condensed, under the SIL Open Font License.
+
+Models and surfaces are [asset-tooling](https://github.com/moritzbrantner/asset-tooling)'s road vehicles and
+street kit. The cars, the van and the lorry are adapted from the Free Low Poly Vehicles Pack by Rgsdev,
+the bicycle from Quaternius' LowPoly Public Transport, both CC0.
 
 The game is built on [render-engine](https://github.com/moritzbrantner/render-engine),
 [geo-analysis](https://github.com/moritzbrantner/geo-analysis),
