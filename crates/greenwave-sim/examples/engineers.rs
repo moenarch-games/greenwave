@@ -107,6 +107,9 @@ fn marked(district: &District, plan: &Plan) {
     }
 }
 
+/// What the game asks for on a day, and the most that a cheap single measure and any one save then.
+type Asked = (Goal, [f64; 2]);
+
 /// What a plan costs and how each morning went with it.
 type Played = (Plan, Vec<Report>);
 
@@ -185,7 +188,7 @@ fn main() {
             let idle = &found[0].1;
             // What the game would ask for on each of these days, and the most a cheap single measure
             // and any single one save.
-            let goals: Vec<(Goal, [f64; 2])> = demands
+            let goals: Vec<Asked> = demands
                 .iter()
                 .zip(idle)
                 .map(|(demand, before)| {
@@ -207,7 +210,7 @@ fn main() {
                     (goal, best)
                 })
                 .collect();
-            let list = |of: &dyn Fn(&(Goal, [f64; 2])) -> f64| -> String {
+            let list = |of: &dyn Fn(&Asked) -> f64| -> String {
                 let all = goals.iter().map(|one| format!("{:.0} %", of(one) * 100.0));
                 all.collect::<Vec<_>>().join(", ")
             };
