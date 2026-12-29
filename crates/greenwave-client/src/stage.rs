@@ -17,7 +17,7 @@ use greenwave_sim::wave;
 use crate::app::scale_of;
 use crate::camera::Camera;
 use crate::controls::Controls;
-use crate::game::{Chosen, Game, Overlay, Page, Pointer};
+use crate::game::{Chosen, Game, Overlay, Page, Pointer, Tab};
 use crate::gpu::Gpu;
 use crate::hud;
 use crate::store::Options;
@@ -327,6 +327,24 @@ impl Stage {
                 self.game.choose(Chosen::Junction(3));
                 self.run(600);
             }
+            "ways" => {
+                self.begin("hammer-strasse")?;
+                self.game.finish_trials();
+                self.game.tab = Tab::Ways;
+                // The longest street that can spare a direction.
+                let mut roads = self.roads(Tool::OneWayBicycles).into_iter();
+                let at = loop {
+                    let (link, at) = roads.next().ok_or("no road for it")?;
+                    self.game.choose(Chosen::Road(link));
+                    self.press(Tool::OneWayBicycles.name(), 0)?;
+                    if self.game.cost() > 0 {
+                        break at;
+                    }
+                };
+                self.game.finish_trials();
+                self.run(2_400);
+                self.look(at, 260.0, 0.3, 0.9);
+            }
             "help" => {
                 self.begin("hammer-strasse")?;
                 self.game.page = Page::Help;
@@ -349,7 +367,7 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 19] = [
+const PICTURES: [&str; 20] = [
     "title",
     "lesson",
     "lesson-passed",
@@ -368,6 +386,7 @@ const PICTURES: [&str; 19] = [
     "road",
     "lanes",
     "cycle-lanes",
+    "ways",
     "help",
 ];
 
@@ -390,7 +409,7 @@ fn learnt(stage: &mut Stage) -> Result<serde_json::Value, String> {
     stage.hud(signals, true);
     let mut presses = 0;
     let mut longer = [0.0; 2];
-    while !stage.game.standing().is_some_and(|one| one.is_met()) {
+    while !stage.game.is_met() {
         if presses == 15 {
             return Err("the first lesson cannot be passed".into());
         }

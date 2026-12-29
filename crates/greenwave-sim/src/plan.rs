@@ -38,7 +38,11 @@ pub const ARROWS: u32 = 1_500;
 /// A short lane before the junction.
 pub const SHORT_LANE: u32 = 4_000;
 /// The signs and islands where a road is made one-way, or two-way again.
-pub const ONE_WAY: u32 = 3_000;
+pub const ONE_WAY: u32 = 1_500;
+/// The signs that close a road to lorries, and what keeps cars out as well, for each road.
+/// Interim: Q8 in the decision atlas has them all.
+pub const NO_LORRIES: u32 = 1_500;
+pub const NO_MOTORS: u32 = 3_000;
 
 /// The limits a road may be given, in kilometres an hour, up to the one it was imported with.
 pub const LIMITS: [u32; 9] = [20, 30, 40, 50, 60, 70, 80, 100, 120];
@@ -390,6 +394,38 @@ pub fn yields(network: &Network, control: &Control, a: &Turn, b: &Turn) -> bool 
     angle > 0.0
 }
 
+/// To whom a road is closed. Whoever lives on it, or can get to where he goes by no other way,
+/// still may.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Shut {
+    Lorries,
+    /// Cars and lorries.
+    Motors,
+    /// Everybody, on bicycles too.
+    All,
+}
+
+impl Shut {
+    pub const ALL: [Self; 3] = [Self::Lorries, Self::Motors, Self::All];
+
+    #[must_use]
+    pub fn bars(self, kind: Kind) -> bool {
+        match kind {
+            Kind::Lorry => true,
+            Kind::Car => self >= Self::Motors,
+            Kind::Bicycle => self == Self::All,
+        }
+    }
+
+    #[must_use]
+    pub fn cost(self) -> u32 {
+        match self {
+            Self::Lorries => NO_LORRIES,
+            Self::Motors | Self::All => NO_MOTORS,
+        }
+    }
+}
+
 /// One change, as a person or a scripted engineer gives it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Command {
@@ -404,6 +440,11 @@ pub enum Command {
     /// The hour begins again, for nobody marks a road while people drive on it.
     SetLanes {
         lanes: Vec<(LinkId, Option<Vec<Lane>>)>,
+    },
+    /// Closes roads to whoever only comes through; `None` opens them.
+    SetShut {
+        links: Vec<LinkId>,
+        shut: Option<Shut>,
     },
 }
 
@@ -425,6 +466,8 @@ pub struct Plan {
     pub limits: BTreeMap<LinkId, u32>,
     /// The lanes of both links of every road that was marked anew.
     pub lanes: Markings,
+    /// The links that are closed, and to whom.
+    pub shut: BTreeMap<LinkId, Shut>,
 }
 
 impl Plan {
@@ -528,8 +571,40 @@ impl Plan {
                 }
             }
             Command::SetLanes { lanes } => return self.marked(district, lanes),
+            Command::SetShut { links, shut } => {
+                let mut why = None;
+                let mut is_done = false;
+                for link in links {
+                    if *link >= network.links().len() {
+                        return Err("there is no such road".into());
+                    }
+                    let Some(shut) = shut else {
+                        plan.shut.remove(link);
+                        is_done = true;
+                        continue;
+                    };
+                    match closes(network, *link) {
+                        Ok(()) => {
+                            plan.shut.insert(*link, *shut);
+                            is_done = true;
+                        }
+                        Err(reason) => {
+                            why.get_or_insert(reason);
+                        }
+                    }
+                }
+                if !is_done {
+                    return Err(why.unwrap_or("there is no such road").into());
+                }
+            }
         }
         Ok(plan)
+    }
+
+    /// Whether `kind` may only use a link to get to somebody there.
+    #[must_use]
+    pub fn bars(&self, link: LinkId, kind: Kind) -> bool {
+        self.shut.get(&link).is_some_and(|shut| shut.bars(kind))
     }
 
     /// The lanes the plan has if some links get others, with their widths.
@@ -613,7 +688,10 @@ impl Plan {
     ) -> Result<Offer, String> {
         let network = &district.network;
         let mut links = vec![link];
-        if whole && tool.is_for_streets() {
+        if whole && tool.is_for_ways() {
+            let along = network.course(link).into_iter();
+            links.extend(along.filter(|other| *other != link));
+        } else if whole && tool.is_for_streets() {
             links.extend(
                 network
                     .street(link)
@@ -651,7 +729,7 @@ impl Plan {
             }
         }
         if offer.fits == 0 {
-            return Err(refused.unwrap_or_else(|| "there is nothing to mark here".into()));
+            return Err(refused.unwrap_or_else(|| "there is nothing to mark".into()));
         }
         let lanes = self.fits(district, &offer.lanes)?;
         let found = &district.as_found().network;
@@ -700,10 +778,14 @@ impl Plan {
             let was_open = old.network.link(link).is_open();
             if !road.is_open() {
                 self.limits.remove(&link);
-            } else if let Some(back) = road.opposite.filter(|_| !was_open)
-                && let Some(limit) = self.limits.get(&back).copied()
-            {
-                self.limits.insert(link, limit);
+                self.shut.remove(&link);
+            } else if let Some(back) = road.opposite.filter(|_| !was_open) {
+                if let Some(limit) = self.limits.get(&back).copied() {
+                    self.limits.insert(link, limit);
+                }
+                if let Some(shut) = self.shut.get(&back).copied() {
+                    self.shut.insert(link, shut);
+                }
             }
         }
         Ok(())
@@ -732,7 +814,33 @@ impl Plan {
                 }
             })
             .sum();
-        controls + limits.round() as u32 + markings(&district.as_found().network, &self.lanes)
+        let mut shut: BTreeMap<LinkId, u32> = BTreeMap::new();
+        for (link, one) in &self.shut {
+            let back = district.network.link(*link).opposite;
+            let road = shut
+                .entry(back.map_or(*link, |back| back.min(*link)))
+                .or_default();
+            *road = one.cost().max(*road);
+        }
+        controls
+            + limits.round() as u32
+            + shut.values().sum::<u32>()
+            + markings(&district.as_found().network, &self.lanes)
+    }
+}
+
+/// Whether a link is one that can be closed.
+fn closes(network: &Network, link: LinkId) -> Result<(), &'static str> {
+    let road = network.link(link);
+    let is_gate = |gate: &crate::network::Gate| [gate.into, gate.out].contains(&Some(link));
+    if !road.is_open() || !road.for_cars() {
+        Err("no car goes there")
+    } else if road.class <= Class::Trunk {
+        Err("that road is the country's, not the city's")
+    } else if network.plain.gates.iter().any(is_gate) {
+        Err("everybody here comes into the district or leaves it")
+    } else {
+        Ok(())
     }
 }
 

@@ -7,8 +7,10 @@ use std::sync::Arc;
 use serde::Deserialize;
 
 use crate::demand::{Demand, Hour};
-use crate::plan::District;
+use crate::network::{Control, JunctionId, LinkId};
+use crate::plan::{Command, District, Plan, Shut};
 use crate::scenario::Goal;
+use crate::section::Tool;
 use crate::sketch::Sketch;
 
 /// A lesson that comes with the game.
@@ -91,4 +93,63 @@ impl Lesson {
             seed,
         ))
     }
+}
+
+/// One thing done to a place drawn by hand, whose roads are known by the junctions they join.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// A marking on the road from one junction to the next.
+    Mark(Tool, [JunctionId; 2]),
+    Shut(Shut, [JunctionId; 2]),
+    /// Seconds of green, phase by phase.
+    Greens(JunctionId, &'static [u32]),
+}
+
+/// The plan of somebody who does this and no more.
+///
+/// # Errors
+///
+/// Which step cannot be taken and why.
+pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
+    let mut plan = Plan::default();
+    let road = |[from, to]: [JunctionId; 2]| -> Result<LinkId, String> {
+        let links = district.network.links();
+        links
+            .iter()
+            .position(|link| link.from == from && link.to == to && link.is_open())
+            .ok_or_else(|| format!("no road from {from} to {to}"))
+    };
+    for step in steps {
+        let failed = |why: String| format!("{step:?}: {why}");
+        let command = match *step {
+            Step::Mark(tool, ends) => {
+                let offer = plan.offer(district, tool, road(ends)?, false);
+                let lanes = offer.map_err(failed)?.lanes;
+                Command::SetLanes { lanes }
+            }
+            Step::Shut(shut, ends) => {
+                let link = road(ends)?;
+                let both = [Some(link), district.network.link(link).opposite];
+                Command::SetShut {
+                    links: both.into_iter().flatten().collect(),
+                    shut: Some(shut),
+                }
+            }
+            Step::Greens(junction, greens) => {
+                let Control::Signals(found) = plan.control(district, junction) else {
+                    return Err(failed("no signals there".into()));
+                };
+                let mut programme = found.clone();
+                for (phase, seconds) in programme.phases.iter_mut().zip(greens) {
+                    phase.seconds = *seconds;
+                }
+                Command::SetControl {
+                    junction,
+                    control: Some(Control::Signals(programme)),
+                }
+            }
+        };
+        plan = plan.with(district, &command).map_err(failed)?;
+    }
+    Ok(plan)
 }

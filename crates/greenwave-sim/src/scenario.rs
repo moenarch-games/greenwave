@@ -74,12 +74,47 @@ pub struct Goal {
     pub grace: f64,
 }
 
-/// The goal everywhere. Interim: Q3 in the decision atlas.
+/// The money and the fairness asked for everywhere. How much is to be saved follows from the
+/// district and the hour ([`Goal::set_by`]). Interim: Q3 in the decision atlas.
 pub const GOAL: Goal = Goal {
-    budget: 40_000,
+    budget: 30_000,
     saving: 0.25,
     grace: 0.05,
 };
+
+/// Whatever costs no more than this part of the budget is a cheap measure.
+pub const CHEAP: u32 = 3;
+/// How much more than the best cheap measure saves is asked for at least.
+pub const MORE: f64 = 0.05;
+/// The least that is asked for, and the most.
+pub const ASKED: [f64; 2] = [0.1, 0.6];
+
+impl Goal {
+    /// The goal where the best cheap single measure saves the first of these parts of what is lost,
+    /// and the best one for all the money the second: halfway between them, so that no cheap one
+    /// will do and a plan is needed, but one that can be found.
+    #[must_use]
+    pub fn set_by([cheap, dear]: [f64; 2]) -> Self {
+        let cheap = cheap.max(0.0);
+        let saving = ((cheap + dear) / 2.0).max(cheap + MORE);
+        Self {
+            saving: (saving * 100.0).round() / 100.0,
+            ..GOAL
+        }
+        .within(ASKED)
+    }
+
+    /// Whether so much is cheap for this budget.
+    #[must_use]
+    pub fn is_cheap(&self, cost: u32) -> bool {
+        cost <= self.budget / CHEAP
+    }
+
+    fn within(self, [least, most]: [f64; 2]) -> Self {
+        let saving = self.saving.clamp(least, most);
+        Self { saving, ..self }
+    }
+}
 
 /// How a plan stands against the goal.
 #[derive(Clone, Copy, Debug, PartialEq)]

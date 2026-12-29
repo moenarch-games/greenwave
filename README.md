@@ -56,8 +56,16 @@ colour the road behind them yellow, orange and red.
    have lanes, beside the cars' where there is room, with narrower and slower lanes for cars where there
    is just enough, or in place of a lane for cars. The panel names what was paid and by whom. Roads are
    marked at night, so the hour begins again.
-9. **Meet the goal**: a quarter less lost than as found, for no more than €40,000, with as many arriving,
-   and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
+9. **Say which way it goes, and to whom it is closed.** Under *Access* a road becomes one-way: the lanes
+   of the other direction go to those who still drive there, to bicycles in both directions, or to
+   nobody. A one-way street can be turned round or opened. A road can be closed to lorries, to cars as
+   well, or to all who only come through; whoever lives there still gets home. Nobody stays away because
+   of it: they take another road, and the queue is there now.
+10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
+   and paid for neither by those who drive nor by those who cycle. What you take back costs nothing. How
+   much is asked for depends on the place and the hour, for your own files as well: when you begin, the
+   game tries four things anybody would do without looking twice, and asks for something halfway between
+   what the best cheap one saves and what the best one saves for all the money.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
 `.` shift the cycle, `L` changes the layout, `V` what the map shows, `R` plays the hour again, `Space`

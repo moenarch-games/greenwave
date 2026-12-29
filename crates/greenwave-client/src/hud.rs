@@ -8,7 +8,7 @@ use greenwave_sim::geometry::heading;
 use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Arrows, Class, Control, JunctionId, LinkId, Network, Use};
-use greenwave_sim::plan::{keeps_signals, main_road, price};
+use greenwave_sim::plan::{Shut, keeps_signals, main_road, price};
 use greenwave_sim::section::Tool;
 use greenwave_sim::signal::{Layout, Light, Programme, Runs};
 use greenwave_sim::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND};
@@ -115,7 +115,7 @@ fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
     ui.text(bar.column(142.0), &money, 16.0, color, Align::Left);
     let (text, color, share) = match game.standing() {
         Some(standing) => {
-            let color = if standing.is_met() {
+            let color = if game.is_met() {
                 GREEN
             } else if standing.saved < 0.0 {
                 RED
@@ -128,8 +128,12 @@ fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
                 "less lost"
             };
             let part = (standing.saved.abs() * 100.0).round();
-            let text = format!("{part}% {word}, goal {:.0}%", game.goal.saving * 100.0);
-            (text, color, standing.saved / game.goal.saving)
+            if game.has_goal {
+                let text = format!("{part}% {word}, goal {:.0}%", game.goal.saving * 100.0);
+                (text, color, standing.saved / game.goal.saving)
+            } else {
+                (format!("{part}% {word}, goal to come"), FADED, 0.0)
+            }
         }
         None => ("The hour is played ahead…".into(), FADED, 0.0),
     };
@@ -294,7 +298,7 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     }
     ui.text(row, "Arrived", 15.0, PAPER, Align::Left);
     area.row(6.0);
-    if game.is_trying() {
+    if game.is_judging() {
         let mut row = area.row(LINE);
         ui.text(
             row.column(180.0),
@@ -326,15 +330,23 @@ fn verdict(game: &Game) -> (String, u32) {
     let Some(standing) = game.standing() else {
         return (String::new(), FADED);
     };
-    if standing.is_met() {
+    if !game.has_goal {
+        return (
+            "What can be asked for here is being measured.".into(),
+            FADED,
+        );
+    }
+    if game.is_met() {
         return ("The goal is met.".into(), GREEN);
     }
     if game.cost() == 0 {
-        let text = format!(
-            "The goal: {:.0}% less lost, for {}",
-            game.goal.saving * 100.0,
-            euros(game.goal.budget)
-        );
+        let (saving, budget) = (game.goal.saving * 100.0, euros(game.goal.budget));
+        let text = if game.lesson().is_none() && game.measured[1] < 0.05 {
+            // Honest where the place is too full: signals alone do nothing for it.
+            format!("Signals alone help little here. The goal: {saving:.0}% less, for {budget}")
+        } else {
+            format!("The goal: {saving:.0}% less lost, for {budget}")
+        };
         return (text, FADED);
     }
     let text = if !standing.all_arrive {
@@ -862,25 +874,29 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
     }
     area.row(8.0);
     let mut row = area.row(28.0);
-    for (tab, label) in [(Tab::Lanes, "Lanes"), (Tab::Limit, "Limit")] {
-        if ui.button(row.column(78.0), label, game.tab == tab) {
+    for (tab, label) in [
+        (Tab::Lanes, "Lanes"),
+        (Tab::Ways, "Access"),
+        (Tab::Limit, "Limit"),
+    ] {
+        if ui.button(row.column(58.0), label, game.tab == tab) {
             game.tab = tab;
         }
-        row.column(6.0);
+        row.column(4.0);
     }
-    row.column(8.0);
-    let label = if game.whole_street {
-        "The whole street"
-    } else {
-        "This stretch"
-    };
-    if ui.button(row, label, false) {
-        game.whole_street = !game.whole_street;
-        game.choose(Chosen::Road(id));
+    row.column(6.0);
+    // What a change goes for: from this junction to the next, or all along.
+    for (whole, label) in [(false, "Stretch"), (true, "Street")] {
+        if ui.button(row.column(66.0), label, game.whole_street == whole) {
+            game.whole_street = whole;
+            game.choose(Chosen::Road(id));
+        }
+        row.column(4.0);
     }
     area.row(8.0);
     match game.tab {
         Tab::Lanes => lanes(ui, game, &mut area, id),
+        Tab::Ways => ways(ui, game, &mut area, id),
         Tab::Limit => limits(ui, game, &mut area, id, limit),
     }
 }
@@ -912,7 +928,6 @@ fn lanes(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
     let district = std::sync::Arc::clone(&world.district);
     let network = &district.network;
     let link = network.link(id);
-    let found = district.as_found().network.link(id);
     let stood = game.alike().map(|now| &now.verdict.strain.lanes);
     let strip = area.row(66.0);
     section(ui, strip, network, id, stood);
@@ -927,12 +942,24 @@ fn lanes(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
         }
     );
     ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
-    // What the marking took from whom.
-    let taken = greenwave_sim::section::taken(found, link);
+    let is_marked = paid(ui, game, area, id);
+    let wanted = offers(ui, game, area, id, &Tool::LANES);
+    settle(ui, game, area, id, is_marked, wanted);
+}
+
+/// What a road's marking took from whom, and whether there is one.
+fn paid(ui: &mut Ui, game: &Game, area: &mut Area, id: LinkId) -> bool {
+    let Some(session) = &game.session else {
+        return false;
+    };
+    let network = &session.world.district.network;
+    let found = session.world.district.as_found().network.link(id);
+    let taken = greenwave_sim::section::taken(found, network.link(id));
+    let marked = &session.world.plan.lanes;
     let is_marked = game
         .reached(id)
         .iter()
-        .any(|link| world.plan.lanes.contains_key(link));
+        .any(|link| marked.contains_key(link));
     let text = match (taken.is_empty(), is_marked) {
         (false, _) => format!("Paid for: {}", taken.join("; ")),
         (true, true) => "Marked anew: the road had room for it.".into(),
@@ -944,12 +971,23 @@ fn lanes(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
         ui.text(lines.row(17.0), &line, 14.0, color, Align::Left);
     }
     area.row(4.0);
+    is_marked
+}
+
+/// A button for each of these tools that has something to do here, with its price, or why it does
+/// not fit; the one that was pressed.
+fn offers(ui: &mut Ui, game: &Game, area: &mut Area, id: LinkId, tools: &[Tool]) -> Option<Tool> {
+    let world = &game.session.as_ref()?.world;
+    let district = &world.district;
     let mut wanted = None;
-    for tool in Tool::ALL {
+    for tool in tools.iter().copied() {
+        if tool.is_for_ways() && tool.marks(&district.network, id).is_none() {
+            continue;
+        }
         let mut row = area.row(29.0);
         row.size.y = 26.0;
         let is_under = row.contains(ui.pointer);
-        match world.plan.offer(&district, tool, id, game.whole_street) {
+        match world.plan.offer(district, tool, id, game.whole_street) {
             Ok(offer) => {
                 let sign = if offer.cost < 0 { "-" } else { "" };
                 let cost = euros(offer.cost.unsigned_abs() as u32);
@@ -969,6 +1007,18 @@ fn lanes(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
             }
         }
     }
+    wanted
+}
+
+/// The way back to the lanes as found, and what was pressed carried out.
+fn settle(
+    ui: &mut Ui,
+    game: &mut Game,
+    area: &mut Area,
+    id: LinkId,
+    is_marked: bool,
+    wanted: Option<Tool>,
+) {
     area.row(4.0);
     let mut row = area.row(28.0);
     let button = row.column(110.0);
@@ -982,6 +1032,68 @@ fn lanes(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
     ui.text(row, "The hour begins again.", 13.0, FADED, Align::Left);
     if let Some(tool) = wanted {
         game.mark(tool, id);
+    }
+}
+
+/// Which way a road goes, and who may come through it.
+fn ways(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
+    let Some(session) = &game.session else { return };
+    let world = &session.world;
+    let network = &world.district.network;
+    let link = network.link(id);
+    let is_both = link
+        .opposite
+        .is_some_and(|back| network.link(back).for_cars());
+    let text = if is_both {
+        format!(
+            "Both ways. One-way would be towards {}",
+            network.name(link.to)
+        )
+    } else {
+        format!("One-way, towards {}", network.name(link.to))
+    };
+    for line in wrapped(ui, &text, 14.0, area.size.x) {
+        ui.text(area.row(17.0), &line, 14.0, FADED, Align::Left);
+    }
+    let shut = world.plan.shut.get(&id).copied();
+    let is_marked = paid(ui, game, area, id);
+    let wanted = offers(ui, game, area, id, &Tool::WAYS);
+    settle(ui, game, area, id, is_marked, wanted);
+    if wanted.is_some() {
+        return;
+    }
+    area.row(8.0);
+    ui.text(
+        area.row(LINE),
+        "Closed to those who only come through",
+        15.0,
+        BRASS,
+        Align::Left,
+    );
+    let mut row = area.row(30.0);
+    let mut wanted = None;
+    let choices = [
+        (None, "Open", 58.0),
+        (Some(Shut::Lorries), "Lorries", 66.0),
+        (Some(Shut::Motors), "Cars too", 72.0),
+        (Some(Shut::All), "All", 48.0),
+    ];
+    for (one, label, wide) in choices {
+        let button = row.column(wide);
+        if button.contains(ui.pointer) {
+            beside(ui, button.at.y, words::shut(one));
+        }
+        if ui.button(button, label, one == shut) && one != shut {
+            wanted = Some(one);
+        }
+        row.column(4.0);
+    }
+    let text = shut.map_or("Whoever lives there always may.".into(), |shut| {
+        format!("{} a stretch", euros(shut.cost()))
+    });
+    ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
+    if let Some(wanted) = wanted {
+        game.shut(id, wanted);
     }
 }
 
@@ -1193,7 +1305,7 @@ fn lesson_panel(
     let Some((number, taught)) = words::taught(lesson.id) else {
         return;
     };
-    let is_passed = game.standing().is_some_and(|standing| standing.is_met());
+    let is_passed = game.is_met();
     if is_passed {
         options.pass(lesson.id);
     }
@@ -1267,10 +1379,7 @@ fn first_steps(ui: &mut Ui, game: &Game, options: &mut Options, top: f32) {
                 .as_ref()
                 .is_some_and(|session| session.world.plan.controls.len() > 1),
         ),
-        (
-            "Meet the goal",
-            game.standing().is_some_and(|standing| standing.is_met()),
-        ),
+        ("Meet the goal", game.is_met()),
     ];
     if steps.iter().all(|(_, done)| *done) {
         options.set_hints(false);
@@ -1582,7 +1691,8 @@ fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options
             game.goal.saving * 100.0,
             euros(game.goal.budget)
         ),
-        "cycle may pay for it. What you take back costs nothing.".into(),
+        "cycle may pay for it. What you take back costs nothing. In a district it is more than any cheap single".into(),
+        "measure saves there; the game tries a few behind the map when you begin.".into(),
         String::new(),
         "White rings are junctions with signals. A longer cycle lets more through but makes everybody wait".into(),
         "longer; between two phases nobody goes for five seconds. Where few turn left, let them go together".into(),

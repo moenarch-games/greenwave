@@ -116,7 +116,7 @@ fn whatever_is_marked_in_a_district_can_be_driven_and_taken_back() {
     for bundled in &DISTRICTS {
         let district = bundled.open();
         for link in 0..district.network.links().len() {
-            for tool in Tool::ALL {
+            for tool in Tool::all() {
                 let Ok(plan) = marked(&district, tool, link) else {
                     continue;
                 };
