@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use glam::{DVec2, Vec2};
 use greenwave_sim::demand::Hour;
 use greenwave_sim::geometry::heading;
+use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
 use greenwave_sim::plan::{keeps_signals, main_road, price};
-use greenwave_sim::scenario::GOAL;
 use greenwave_sim::signal::{Layout, Light, Programme, Runs};
 use greenwave_sim::vehicle::{Bound, Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave;
@@ -30,7 +30,7 @@ const MOST_NEAR: usize = 3;
 /// Draws everything and does what is clicked.
 pub fn draw(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options) {
     match game.page {
-        Page::Title => title(ui, game),
+        Page::Title => title(ui, game, options),
         Page::Help => {
             // Under the help the map stays, but no click reaches it.
             help(ui, game, controls, options);
@@ -40,7 +40,9 @@ pub fn draw(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Opt
             let first = ui.items.len();
             top(ui, game, controls);
             let low = fares(ui, game);
-            if options.hints() {
+            if let Some(lesson) = game.lesson() {
+                lesson_panel(ui, game, options, lesson, low);
+            } else if options.hints() {
                 first_steps(ui, game, options, low);
             }
             match game.chosen {
@@ -60,7 +62,9 @@ pub fn draw(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Opt
             ui.items.extend(panels);
         }
     }
-    credit(ui);
+    if game.page == Page::Title || game.lesson().is_none() {
+        credit(ui);
+    }
     notice(ui, game);
 }
 
@@ -105,8 +109,8 @@ fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
     );
 
     let cost = game.cost();
-    let color = if cost > GOAL.budget { RED } else { PAPER };
-    let money = format!("{} of {}", euros(cost), euros(GOAL.budget));
+    let color = if cost > game.goal.budget { RED } else { PAPER };
+    let money = format!("{} of {}", euros(cost), euros(game.goal.budget));
     ui.text(bar.column(142.0), &money, 16.0, color, Align::Left);
     let (text, color, share) = match game.standing() {
         Some(standing) => {
@@ -123,8 +127,8 @@ fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
                 "less lost"
             };
             let part = (standing.saved.abs() * 100.0).round();
-            let text = format!("{part}% {word}, goal {:.0}%", GOAL.saving * 100.0);
-            (text, color, standing.saved / GOAL.saving)
+            let text = format!("{part}% {word}, goal {:.0}%", game.goal.saving * 100.0);
+            (text, color, standing.saved / game.goal.saving)
         }
         None => ("The hour is played ahead…".into(), FADED, 0.0),
     };
@@ -244,7 +248,7 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     let columns = ["as found", "before", "now"];
     ui.text(
         area.row(LINE),
-        "What each loses in the whole hour",
+        "What each loses in all",
         15.0,
         BRASS,
         Align::Left,
@@ -327,8 +331,8 @@ fn verdict(game: &Game) -> (String, u32) {
     if game.cost() == 0 {
         let text = format!(
             "The goal: {:.0}% less lost, for {}",
-            GOAL.saving * 100.0,
-            euros(GOAL.budget)
+            game.goal.saving * 100.0,
+            euros(game.goal.budget)
         );
         return (text, FADED);
     }
@@ -946,7 +950,7 @@ fn causes(ui: &mut Ui) {
         (Bound::Bend, "a bend"),
         (Bound::Turn, "turning"),
         (Bound::Look, "giving way"),
-        (Bound::Gaining, "getting going"),
+        (Bound::Gaining, "starting"),
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
     ];
@@ -961,6 +965,71 @@ fn causes(ui: &mut Ui) {
         ui.fill(dot, 2.0, color_of(cause), 1.0);
         ui.text(part, name, 13.0, PAPER, Align::Left);
     }
+}
+
+/// What a lesson is about, and once it is passed, why that worked.
+fn lesson_panel(
+    ui: &mut Ui,
+    game: &mut Game,
+    options: &mut Options,
+    lesson: &'static Lesson,
+    top: f32,
+) {
+    let Some((number, taught)) = words::taught(lesson.id) else {
+        return;
+    };
+    let is_passed = game.standing().is_some_and(|standing| standing.is_met());
+    if is_passed {
+        options.pass(lesson.id);
+    }
+    let text = if is_passed {
+        taught.after
+    } else {
+        taught.before
+    };
+    let lines = wrapped(ui, text, 15.0, LEFT - 24.0);
+    let found = match is_passed {
+        true => wrapped(ui, taught.found, 14.0, LEFT - 24.0),
+        false => Vec::new(),
+    };
+    let height = 94.0 + 19.0 * (lines.len() + found.len()) as f32;
+    let panel = Area::new(12.0, top + 10.0, LEFT, height);
+    ui.panel(panel);
+    let mut area = panel.inset(12.0);
+    let name = format!("{}. {}", number + 1, taught.name);
+    ui.text(area.row(24.0), &name, 18.0, BRASS, Align::Left);
+    for line in &lines {
+        ui.text(area.row(19.0), line, 15.0, PAPER, Align::Left);
+    }
+    for line in &found {
+        ui.text(area.row(19.0), line, 14.0, FADED, Align::Left);
+    }
+    area.row(8.0);
+    let mut row = area.row(28.0);
+    if !is_passed {
+        let state = if options.has_passed(lesson.id) {
+            "You have passed this one before."
+        } else {
+            "Passed when the goal is met."
+        };
+        ui.text(row, state, 14.0, FADED, Align::Left);
+        return;
+    }
+    match LESSONS.get(number + 1) {
+        Some(next) => {
+            if ui.button(row.right(120.0), "Next lesson", true) {
+                game.learn(next);
+                return;
+            }
+        }
+        None => {
+            if ui.button(row.right(120.0), "To the districts", true) {
+                game.leave();
+                return;
+            }
+        }
+    }
+    ui.text(row, "Passed.", 16.0, GREEN, Align::Left);
 }
 
 /// What to do first, ticked off as it is done.
@@ -1176,8 +1245,8 @@ fn middle(ui: &mut Ui, width: f32, height: f32) -> Area {
     area.inset(24.0)
 }
 
-fn title(ui: &mut Ui, game: &mut Game) {
-    let mut area = middle(ui, 640.0, 520.0);
+fn title(ui: &mut Ui, game: &mut Game, options: &Options) {
+    let mut area = middle(ui, 1_000.0, 530.0);
     ui.text(area.row(46.0), "GREEN WAVE", 44.0, BRASS, Align::Center);
     area.row(6.0);
     for line in [
@@ -1190,7 +1259,12 @@ fn title(ui: &mut Ui, game: &mut Game) {
     let begun = game.session.is_some();
     if (begun || game.has_save) && game.opening.is_none() {
         if ui.button(
-            area.row(36.0),
+            {
+                let mut row = area.row(36.0);
+                row.column(200.0);
+                row.right(200.0);
+                row
+            },
             if begun {
                 "Back to the game"
             } else {
@@ -1208,7 +1282,29 @@ fn title(ui: &mut Ui, game: &mut Game) {
     } else {
         area.row(36.0);
     }
-    area.row(12.0);
+    area.row(16.0);
+    let mut learn = area.right(350.0);
+    area.right(24.0);
+    ui.text(
+        learn.row(30.0),
+        "Learn how traffic is run",
+        17.0,
+        BRASS,
+        Align::Left,
+    );
+    learn.row(4.0);
+    for (index, (lesson, taught)) in LESSONS.iter().zip(&words::LESSONS).enumerate() {
+        let mut row = learn.row(36.0);
+        row.size.y = 31.0;
+        let label = format!("{}. {}", index + 1, taught.name);
+        if ui.button(row, &label, false) {
+            game.learn(lesson);
+            return;
+        }
+        if options.has_passed(lesson.id) {
+            ui.text(row.right(62.0), "passed", 14.0, GREEN, Align::Left);
+        }
+    }
     let mut row = area.row(30.0);
     ui.text(row.column(90.0), "The hour", 16.0, FADED, Align::Left);
     for hour in [Hour::Morning, Hour::Midday, Hour::Evening] {
@@ -1267,8 +1363,8 @@ fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options
         "errands. So the figures at the left differ by your change and by nothing else.".into(),
         format!(
             "The goal: {:.0}% less lost than as found, for {} at most, and neither those who drive nor those who",
-            GOAL.saving * 100.0,
-            euros(GOAL.budget)
+            game.goal.saving * 100.0,
+            euros(game.goal.budget)
         ),
         "cycle may pay for it. What you take back costs nothing.".into(),
         String::new(),

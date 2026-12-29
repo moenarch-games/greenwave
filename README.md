@@ -6,6 +6,22 @@ on the same errands show what that was worth.
 
 **Play it in the browser: <https://moenarch-games.github.io/greenwave/>**
 
+## Learn it first
+
+Seven short lessons on the title page, each a small place made for one idea. A lesson says what is
+wrong, you change something, the same people drive again, and it is passed when they lose so much
+less.
+
+| Lesson | What it is about | Where a district has a place for it |
+| --- | --- | --- |
+| What a stop costs | long greens on a busy road | Hammer Straße in the evening: Weseler Straße at Geiststraße |
+| What a bend costs | a road that turns needs more green | Kolde-Ring: from Sperlichstraße into Weseler Straße |
+| Who goes first | a priority road instead of right before left | Kolde-Ring, a little: Sperlichstraße at Dunantstraße |
+| Count, then set | times worked out from who comes | Hammer Straße, most of all in the evening |
+| The green wave | neighbours timed to each other | Hammer Straße: from Goebenstraße to Geiststraße |
+| Signals that see | actuated signals where few come | every district at midday |
+| Room behind the line | pressure where a short road fills up | Kolde-Ring in the morning: Weseler Straße at Sperlichstraße |
+
 ## How to play
 
 Choose a district and an hour. White rings on the map are junctions with signals; people who stand

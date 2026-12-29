@@ -46,7 +46,7 @@ impl Trial {
     /// How much of the hour is done.
     #[must_use]
     pub fn done(&self) -> f64 {
-        self.world.tick as f64 / (crate::demand::END * crate::vehicle::TICKS_PER_SECOND) as f64
+        self.world.tick as f64 / (self.world.demand.end * crate::vehicle::TICKS_PER_SECOND) as f64
     }
 
     #[must_use]

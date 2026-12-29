@@ -11,9 +11,10 @@ use crate::hash::Scatter;
 use crate::network::{Class, LinkId, Network};
 use crate::plan::District;
 use crate::route::{self, Alone};
+use crate::sketch::Sketch;
 use crate::vehicle::{Kind, TICKS_PER_SECOND};
 
-/// Seconds in which trips begin, and after which the hour is judged.
+/// Seconds in which the trips of a district begin, and after which its hour is judged.
 pub const SPAN: u64 = 2_400;
 pub const END: u64 = 3_000;
 
@@ -77,6 +78,9 @@ pub struct Trip {
 pub struct Demand {
     pub hour: Hour,
     pub seed: u64,
+    /// Seconds in which trips begin, and after which the hour is judged.
+    pub span: u64,
+    pub end: u64,
     /// In the order they set out.
     pub trips: Vec<Trip>,
 }
@@ -181,7 +185,72 @@ impl Demand {
             }
         }
         trips.sort_by_key(|trip| (trip.due, trip.kind, trip.from, trip.to));
-        Self { hour, seed, trips }
+        Self {
+            hour,
+            seed,
+            span: SPAN,
+            end: END,
+            trips,
+        }
+    }
+
+    /// The trips of a place where it is known who goes where: as many as its streams say, one
+    /// after the other with chance between them.
+    ///
+    /// # Panics
+    ///
+    /// If a stream leads nowhere; a place is opened first, which refuses that.
+    #[must_use]
+    pub fn streams(
+        district: &District,
+        place: &Sketch,
+        hour: Hour,
+        [span, end]: [u64; 2],
+        seed: u64,
+    ) -> Self {
+        let network = &district.network;
+        let mut trips = Vec::new();
+        for (number, stream) in place.streams.iter().enumerate() {
+            let (from, to) = place.ends(network, stream).expect("the place was opened");
+            for (kind, hourly) in [
+                (Kind::Car, stream.cars),
+                (Kind::Lorry, stream.lorries),
+                (Kind::Bicycle, stream.bicycles),
+            ] {
+                let count = (hourly * span as f64 / 3600.0).round() as u64;
+                if count == 0 {
+                    continue;
+                }
+                let cost = empty_roads(network, kind);
+                let way = district.chart.way(kind, from, to, &cost);
+                let (way, _) = way.expect("the stream leads somewhere");
+                let limit = |link: LinkId| network.link(link).limit;
+                let drive = Alone::new(network, kind, &way, limit);
+                let speed = limit(from).min(kind.fastest());
+                let empty = drive.seconds(kind.length(), drive.long(), speed);
+                let label = 100 + 3 * number as u64 + kind as u64;
+                let mut scatter = Scatter::new(seed, label);
+                // Each somewhere in his own part of the time, so that no hour is much fuller.
+                let part = (span * TICKS_PER_SECOND) as f64 / count as f64;
+                trips.extend((0..count).map(|index| Trip {
+                    due: ((index as f64 + scatter.unit()) * part) as u64,
+                    kind,
+                    from,
+                    leaves_at: 0.0,
+                    to,
+                    arrives_at: network.link(to).length,
+                    empty: empty.max(1.0),
+                }));
+            }
+        }
+        trips.sort_by_key(|trip| (trip.due, trip.kind, trip.from, trip.to));
+        Self {
+            hour,
+            seed,
+            span,
+            end,
+            trips,
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 //! What is kept between visits: the options, declared and checked with settings-core, and the game
 //! as its commands. In the browser both live in the page's storage, natively in
 //! `$GREENWAVE_HOME`, else `$XDG_CONFIG_HOME/greenwave`, else `~/.config/greenwave`.
+use greenwave_sim::lesson::LESSONS;
 use greenwave_sim::replay::Record;
 use settings_core::{
     ApplyMode, PreservedEntries, SettingDefinition, SettingId, SettingKind, SettingScope,
@@ -13,6 +14,8 @@ const OPTIONS: &str = "options.json";
 const VOLUME: &str = "audio.volume";
 const SHADOWS: &str = "graphics.shadows";
 const HINTS: &str = "hud.hints";
+/// Whether a lesson was passed, by its name.
+const PASSED: &str = "lessons.";
 
 #[cfg(not(target_arch = "wasm32"))]
 mod place {
@@ -76,6 +79,8 @@ pub struct Options {
     registry: SettingsRegistry,
     state: SettingsState,
     preserved: PreservedEntries,
+    /// Whether changes are written down.
+    is_kept: bool,
 }
 
 fn id(key: &str) -> SettingId {
@@ -85,17 +90,17 @@ fn id(key: &str) -> SettingId {
 impl Options {
     #[must_use]
     pub fn load() -> Self {
-        Self::from_json(place::read(OPTIONS).as_deref())
+        Self::from_json(place::read(OPTIONS).as_deref(), true)
     }
 
-    /// The options as they come.
+    /// The options as they come, for pictures: what changes is not kept.
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
     pub fn fresh() -> Self {
-        Self::from_json(None)
+        Self::from_json(None, false)
     }
 
-    fn from_json(saved: Option<&str>) -> Self {
+    fn from_json(saved: Option<&str>, is_kept: bool) -> Self {
         let mut registry = SettingsRegistry::new();
         let definitions = [
             (
@@ -106,10 +111,17 @@ impl Options {
             (SHADOWS, SettingKind::Bool, SettingValue::Bool(true)),
             (HINTS, SettingKind::Bool, SettingValue::Bool(true)),
         ];
-        for (key, kind, default) in definitions {
+        let definitions = definitions
+            .map(|(key, kind, default)| (key.to_owned(), kind, default))
+            .into_iter();
+        let passed = LESSONS.iter().map(|lesson| {
+            let key = format!("{PASSED}{}", lesson.id);
+            (key, SettingKind::Bool, SettingValue::Bool(false))
+        });
+        for (key, kind, default) in definitions.chain(passed) {
             registry
                 .register(SettingDefinition {
-                    id: id(key),
+                    id: id(&key),
                     kind,
                     default,
                     scope: SettingScope::User,
@@ -135,6 +147,7 @@ impl Options {
             registry,
             state,
             preserved,
+            is_kept,
         }
     }
 
@@ -151,6 +164,9 @@ impl Options {
     fn set(&mut self, key: &str, value: SettingValue) {
         if let Err(error) = self.state.set(&self.registry, &id(key), value) {
             crate::log(&format!("{key}: {error}"));
+            return;
+        }
+        if !self.is_kept {
             return;
         }
         let user = SettingScope::User;
@@ -191,5 +207,16 @@ impl Options {
 
     pub fn set_hints(&mut self, on: bool) {
         self.set(HINTS, SettingValue::Bool(on));
+    }
+
+    #[must_use]
+    pub fn has_passed(&self, lesson: &str) -> bool {
+        self.is_on(&format!("{PASSED}{lesson}"))
+    }
+
+    pub fn pass(&mut self, lesson: &str) {
+        if !self.has_passed(lesson) {
+            self.set(&format!("{PASSED}{lesson}"), SettingValue::Bool(true));
+        }
     }
 }

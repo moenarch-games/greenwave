@@ -132,3 +132,14 @@ What works today is described in the [README](../../README.md).
   all does not slow down. Under right before left that is nearly everybody, on a priority road only
   the side roads. Without it a priority road was worth nothing anywhere. Recommended: keep it; how far
   one sees into the other road would decide it better, and the file does not tell.
+- **Q23.i2** How does the tutorial teach (D6.i2)? Interim: seven lessons, each a small place drawn for
+  one idea and a game like any other: it says what is wrong, the player changes something, the same
+  people drive again, and the goal, a figure, passes it. Nothing is locked, nothing is asked for in a
+  certain order, and what works another way passes too. In order: what a stop costs, what a bend
+  costs, who goes first, counting before setting, the green wave, signals that see, room behind the
+  line. Recommended: keep it; ask whoever plays them first which one was not understood.
+- **Q24.i2** Do motorways get a signal at the slip road and a limit that falls before a jam? Interim:
+  no. Both help where a jam lets fewer through than the free road does. In this simulation a full
+  join lets about as many through as before it filled (`--example join`), so either would only move
+  the waiting to another place, and the game would teach something it cannot show. Recommended: wait
+  until drivers in a jam leave more room than those who flow; that is a change of its own.

@@ -1,0 +1,38 @@
+{
+  "hour": "Morning",
+  "minutes": 12,
+  "judged": 16,
+  "goal": { "budget": 6000, "saving": 0.33, "grace": 0.05 },
+  "place": {
+    "name": "Four lights on Bridge Road",
+    "junctions": [
+      [0, 0], [300, 0], [600, 0], [900, 0], [-420, 0], [1320, 0],
+      [0, 260], [0, -260], [300, 260], [300, -260], [600, 260], [600, -260], [900, 260], [900, -260]
+    ],
+    "roads": [
+      { "name": "Bridge Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "along": [4, 0, 1, 2, 3, 5] },
+      { "name": "First Street", "class": "Tertiary", "limit": 50, "lanes": [1, 1], "along": [6, 0, 7] },
+      { "name": "Second Street", "class": "Tertiary", "limit": 50, "lanes": [1, 1], "along": [8, 1, 9] },
+      { "name": "Third Street", "class": "Tertiary", "limit": 50, "lanes": [1, 1], "along": [10, 2, 11] },
+      { "name": "Fourth Street", "class": "Tertiary", "limit": 50, "lanes": [1, 1], "along": [12, 3, 13] }
+    ],
+    "signals": [
+      { "at": 0, "layout": "Facing", "greens": [38, 10], "offset": 0 },
+      { "at": 1, "layout": "Facing", "greens": [38, 10], "offset": 55 },
+      { "at": 2, "layout": "Facing", "greens": [38, 10], "offset": 45 },
+      { "at": 3, "layout": "Facing", "greens": [38, 10], "offset": 35 }
+    ],
+    "streams": [
+      { "from": 4, "to": 5, "cars": 620, "lorries": 30 },
+      { "from": 5, "to": 4, "cars": 140 },
+      { "from": 6, "to": 7, "cars": 80 },
+      { "from": 7, "to": 6, "cars": 80 },
+      { "from": 8, "to": 9, "cars": 80 },
+      { "from": 9, "to": 8, "cars": 80 },
+      { "from": 10, "to": 11, "cars": 80 },
+      { "from": 11, "to": 10, "cars": 80 },
+      { "from": 12, "to": 13, "cars": 80 },
+      { "from": 13, "to": 12, "cars": 80 }
+    ]
+  }
+}
