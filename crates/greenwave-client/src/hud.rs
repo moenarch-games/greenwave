@@ -933,11 +933,11 @@ fn causes(ui: &mut Ui) {
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
     ];
-    let area = Area::new(LEFT + 24.0, 66.0, 632.0, 30.0);
+    let area = Area::new(LEFT + 24.0, 66.0, 540.0, 30.0);
     ui.panel(area);
     let mut row = area.inset(6.0);
     for (cause, name) in all {
-        let mut part = row.column(103.0);
+        let mut part = row.column(88.0);
         let mut dot = part.column(16.0);
         dot.at += Vec2::new(1.0, 5.0);
         dot.size = Vec2::splat(9.0);
