@@ -946,9 +946,10 @@ pub fn slowed(strain: &Strain, link: LinkId) -> Option<Bound> {
     if taken < 120.0 || lost < SLOWED * taken {
         return None;
     }
-    // A queue hides what it is there for: a bend or a turn that costs a good part is the news.
+    // A queue hides what it is there for: a bend, a turn or a crossing that costs a good part is the
+    // news.
     let held = &strain.held[link];
-    let bends = [Bound::Bend, Bound::Turn]
+    let bends = [Bound::Bend, Bound::Turn, Bound::Look]
         .into_iter()
         .max_by(|a, b| held[*a as usize].total_cmp(&held[*b as usize]))
         .filter(|bound| held[*bound as usize] > lost * 0.25);
@@ -961,6 +962,7 @@ pub fn color_of(cause: Bound) -> u32 {
     match cause {
         Bound::Bend => 0x4f8fe8,
         Bound::Turn => 0x9b6be0,
+        Bound::Look => 0x35b8a6,
         Bound::Gaining | Bound::Free => 0xf7c948,
         Bound::Behind => 0xf0702a,
         Bound::Line => 0xd7261e,

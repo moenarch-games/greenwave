@@ -124,3 +124,8 @@ What works today is described in the [README](../../README.md).
 - **Q21.i2** Is a green wave's price fair to the player? Interim: €1,500 for each of its signals, like
   any other times. The game says that the other direction pays. Recommended: keep it; what it costs is
   the people who drive the other way, and the table shows them.
+- **Q22.i2** How fast does one come to a crossing without signals? Interim: whoever may have to let
+  others go comes at 25 km/h to look, whether anybody is there or not; whoever has right of way over
+  all does not slow down. Under right before left that is nearly everybody, on a priority road only
+  the side roads. Without it a priority road was worth nothing anywhere. Recommended: keep it; how far
+  one sees into the other road would decide it better, and the file does not tell.

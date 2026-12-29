@@ -37,6 +37,9 @@ const PATIENCE: u32 = 4;
 const COURTESY: u32 = 30;
 /// Metres a second below which traffic is so slow.
 const SLOW: f64 = 4.0;
+/// The speed at which one comes to a crossing where others may go first: 25 km/h. Interim: Q22 in
+/// the decision atlas.
+const LOOKS: f64 = 7.0;
 /// Ticks somebody waits at the end of the wrong lane before he takes the way it leads.
 const RESIGNS: u32 = 10;
 /// Ticks after which he turns out of the wrong lane, where no other way leads there.
@@ -98,6 +101,9 @@ pub struct World {
     limits: Vec<f64>,
     /// Whether the turn has to let the other of each of its conflicts go.
     yielding: Vec<Vec<bool>>,
+    /// Whether one comes to the turn slowly to look, since others may go first and no signal says
+    /// whether they come.
+    looks: Vec<bool>,
     /// Seconds a link has taken lately; what people know when they choose their way.
     taken: Vec<f64>,
     cost: [Vec<f64>; 2],
@@ -180,6 +186,7 @@ impl World {
             next_trip: 0,
             limits: vec![0.0; links],
             yielding: vec![Vec::new(); turns],
+            looks: vec![false; turns],
             taken: vec![0.0; links],
             cost: [vec![0.0; links], vec![0.0; links]],
             entered: vec![0; trips],
@@ -259,6 +266,25 @@ impl World {
                 .iter()
                 .map(|conflict| yields(network, control, one, &network.turns[conflict.with]))
                 .collect();
+            let is_open = !matches!(control, Control::Signals(_));
+            self.looks[*turn] = is_open
+                && one
+                    .conflicts
+                    .iter()
+                    .zip(&self.yielding[*turn])
+                    .any(|(conflict, yields)| {
+                        *yields && network.turns[conflict.with].from != one.from
+                    });
+        }
+    }
+
+    /// How fast one goes over a turn by its bend, or by looking out for those who go first.
+    fn rounds(&self, kind: Kind, turn: TurnId) -> (f64, Bound) {
+        let bend = kind.round(self.district.network.turns[turn].radius);
+        if self.looks[turn] && LOOKS < bend {
+            (LOOKS, Bound::Look)
+        } else {
+            (bend, Bound::Turn)
         }
     }
 
@@ -1099,7 +1125,7 @@ impl World {
             _ => None,
         };
         if !turn.conflicts.is_empty() {
-            let most = me.kind.round(turn.radius).min(self.limits[turn.to]);
+            let most = self.rounds(me.kind, ask.turn).0.min(self.limits[turn.to]);
             let most = most.min(me.kind.fastest());
             let gone = (-ahead).max(0.0);
             let reach = |metres: f64| turns(me.kind, ahead.max(0.0), metres - gone, me.speed, most);
@@ -1231,7 +1257,7 @@ impl World {
         }
         let limit = self.limits[other.to];
         let meets = |them: &Vehicle, ahead: f64| {
-            let most = them.kind.round(other.radius).min(limit);
+            let most = self.rounds(them.kind, conflict.with).0.min(limit);
             let most = most.min(them.kind.fastest());
             let reach = |metres: f64| turns(them.kind, ahead, metres, them.speed, most);
             let first = reach(conflict.there);
@@ -1422,7 +1448,10 @@ impl World {
                 }
             }
         };
-        let rounds = |id: TurnId| kind.round(network.turns[id].radius) * me.haste;
+        let rounds = |most: &mut Most, ahead: f64, id: TurnId| {
+            let (speed, bound) = self.rounds(kind, id);
+            slow(most, ahead, speed * me.haste, bound);
+        };
         let follow = |most: &mut Most, gap: f64, other: &Vehicle| {
             let speed = kind.follows(me.speed, gap - kind.gap(), other.kind, other.speed);
             if speed < most.speed {
@@ -1438,7 +1467,7 @@ impl World {
                 slow(&mut most, 0.0, allowed(link), Bound::Free);
                 bends(&mut most, link, -me.at);
                 if let Some(turn) = me.came_by.filter(|_| me.at < kind.length()) {
-                    slow(&mut most, 0.0, rounds(turn), Bound::Turn);
+                    rounds(&mut most, 0.0, turn);
                 }
                 let (list, place) = place.expect("a place in the lane");
                 let list = &self.on_lane[list];
@@ -1478,7 +1507,7 @@ impl World {
             Place::Turn(id) => {
                 let turn = &network.turns[id];
                 slow(&mut most, 0.0, allowed(turn.to), Bound::Free);
-                slow(&mut most, 0.0, rounds(id), Bound::Turn);
+                rounds(&mut most, 0.0, id);
                 leg += 1;
                 ahead = turn.length - me.at;
                 found |= self.follow_on_turn(id, me, -me.at, &follow, &mut most);
@@ -1500,7 +1529,7 @@ impl World {
             }
             let turn = &network.turns[*id];
             slow(&mut most, ahead, allowed(turn.to), Bound::Free);
-            slow(&mut most, ahead, rounds(*id), Bound::Turn);
+            rounds(&mut most, ahead, *id);
             found |= self.follow_on_turn(*id, me, ahead, &follow, &mut most);
             ahead += turn.length;
             if !found {

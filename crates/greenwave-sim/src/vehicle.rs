@@ -192,6 +192,8 @@ pub enum Bound {
     Bend,
     /// The bend of a turn over a junction.
     Turn,
+    /// Looking out for those who may go first where no signal says so.
+    Look,
     /// Whoever is before it.
     Behind,
     /// The line it has to stop at.
@@ -207,13 +209,14 @@ impl Bound {
             Self::Gaining => "getting up to speed",
             Self::Bend => "a bend",
             Self::Turn => "a turn over a junction",
+            Self::Look => "looking who goes first",
             Self::Behind => "others before it",
             Self::Line => "the line to stop at",
         }
     }
 
     /// How many there are.
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 7;
 
     /// All that slow somebody, as [`crate::measure::Strain::held`] numbers them.
     pub const ALL: [Self; Self::COUNT] = [
@@ -221,6 +224,7 @@ impl Bound {
         Self::Gaining,
         Self::Bend,
         Self::Turn,
+        Self::Look,
         Self::Behind,
         Self::Line,
     ];

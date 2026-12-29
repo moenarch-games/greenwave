@@ -928,15 +928,16 @@ fn causes(ui: &mut Ui) {
     let all = [
         (Bound::Bend, "a bend"),
         (Bound::Turn, "turning"),
+        (Bound::Look, "giving way"),
         (Bound::Gaining, "getting going"),
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
     ];
-    let area = Area::new(LEFT + 24.0, 66.0, 540.0, 30.0);
+    let area = Area::new(LEFT + 24.0, 66.0, 632.0, 30.0);
     ui.panel(area);
     let mut row = area.inset(6.0);
     for (cause, name) in all {
-        let mut part = row.column(105.0);
+        let mut part = row.column(103.0);
         let mut dot = part.column(16.0);
         dot.at += Vec2::new(1.0, 5.0);
         dot.size = Vec2::splat(9.0);
@@ -1076,7 +1077,7 @@ fn slow_places(ui: &mut Ui, game: &Game) {
     let strain = &now.verdict.strain;
     let mut places: Vec<(LinkId, Bound, f64)> = (0..network.links().len())
         .filter_map(|link| Some((link, slowed(strain, link)?)))
-        .filter(|(_, cause)| matches!(cause, Bound::Bend | Bound::Turn))
+        .filter(|(_, cause)| matches!(cause, Bound::Bend | Bound::Turn | Bound::Look))
         .map(|(link, cause)| (link, cause, strain.held[link][cause as usize]))
         .collect();
     places.sort_by(|a, b| b.2.total_cmp(&a.2));
@@ -1093,6 +1094,7 @@ fn slow_places(ui: &mut Ui, game: &Game) {
                     format!("bend: {speed:.0} km/h"),
                 )
             }
+            (Bound::Look, _) => (link.length - 6.0, "who goes first?".into()),
             _ => (link.length - 6.0, "turn".into()),
         };
         let at = link.place(0, at.clamp(0.0, link.length)).0;
