@@ -729,7 +729,7 @@ impl Plan {
             }
         }
         if offer.fits == 0 {
-            return Err(refused.unwrap_or_else(|| "there is nothing to mark here".into()));
+            return Err(refused.unwrap_or_else(|| "there is nothing to mark".into()));
         }
         let lanes = self.fits(district, &offer.lanes)?;
         let found = &district.as_found().network;

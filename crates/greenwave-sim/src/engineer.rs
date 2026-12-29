@@ -10,7 +10,7 @@ use crate::demand::Demand;
 use crate::measure::{Report, Strain};
 use crate::network::{Class, Control, JunctionId, LinkId, Network, Use};
 use crate::plan::{Command, District, Plan, Shut, main_road};
-use crate::scenario::{Goal, Standing};
+use crate::scenario::{CHEAP, Goal, Standing};
 use crate::section::{self, Freed, Marks, Tool};
 use crate::signal::{GREEN, Layout, Programme, Runs};
 use crate::trial::{Verdict, run};
@@ -274,17 +274,24 @@ fn runs_by(district: &Arc<District>, strain: &Strain, budget: u32, runs: Runs) -
     })
 }
 
-/// What anybody would do without looking twice, for the money there is: three single measures. A
-/// district's goal is set by what the best of them saves ([`Goal::set_by`]). `strain` is that of
-/// the hour as found, in which people set out for `span` seconds.
+/// What anybody would do without looking twice: single measures, for little money and for all there
+/// is. A district's goal is set by what the best of them save ([`Goal::set_by`]). `strain` is that
+/// of the hour as found, in which people set out for `span` seconds.
 #[must_use]
 pub fn yardsticks(district: &Arc<District>, strain: &Strain, span: u64, budget: u32) -> Vec<Plan> {
-    let mut plans = vec![
+    let all = [
+        timed(district, Plan::default(), strain, span),
+        runs_by(district, strain, budget / CHEAP, Runs::Answers),
         runs_by(district, strain, budget, Runs::Answers),
         runs_by(district, strain, budget, Runs::Pressure),
-        timed(district, Plan::default(), strain, span),
     ];
-    plans.retain(|plan| *plan != Plan::default() && plan.cost(district) <= budget);
+    let mut plans: Vec<Plan> = Vec::new();
+    for plan in all {
+        let is_new = plan != Plan::default() && !plans.contains(&plan);
+        if is_new && plan.cost(district) <= budget {
+            plans.push(plan);
+        }
+    }
     plans
 }
 

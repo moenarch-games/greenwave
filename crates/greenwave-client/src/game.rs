@@ -113,10 +113,10 @@ pub struct Game {
     pub goal: Goal,
     pub has_goal: bool,
     /// The single measures still to be tried for that, whether one is on trial, and the most one
-    /// has saved.
+    /// has saved: one that is cheap, and any.
     yardsticks: VecDeque<Plan>,
     measures: bool,
-    pub measured: f64,
+    pub measured: [f64; 2],
     pub camera: Camera,
     pub speed: usize,
     pub chosen: Chosen,
@@ -163,7 +163,7 @@ impl Default for Game {
             has_goal: false,
             yardsticks: VecDeque::new(),
             measures: false,
-            measured: 0.0,
+            measured: [0.0; 2],
             camera: Camera::over(DVec2::ZERO, 900.0),
             speed: 2,
             chosen: Chosen::Nothing,
@@ -295,7 +295,7 @@ impl Game {
         self.goal = session.place.goal();
         self.has_goal = matches!(session.place, Whereabouts::Lesson(_));
         self.yardsticks.clear();
-        (self.measures, self.measured) = (false, 0.0);
+        (self.measures, self.measured) = (false, [0.0; 2]);
         let reach = low.abs().max(high.abs());
         self.camera.reach = reach;
         self.page = Page::Play;
@@ -908,7 +908,11 @@ impl Game {
         if let Some(found) = &self.imported {
             let (before, after) = (&found.verdict.report, &judged.verdict.report);
             let standing = Standing::new(&self.goal, judged.cost, before, after);
-            self.measured = self.measured.max(standing.saved);
+            let [cheap, dear] = &mut self.measured;
+            *dear = dear.max(standing.saved);
+            if self.goal.is_cheap(judged.cost) {
+                *cheap = cheap.max(standing.saved);
+            }
         }
         self.measures = false;
         if self.yardsticks.is_empty() {
@@ -937,7 +941,7 @@ impl Game {
                 let span = world.demand.span;
                 self.yardsticks = yardsticks(&found, strain, span, self.goal.budget).into();
                 if self.yardsticks.is_empty() {
-                    self.goal = Goal::set_by(0.0);
+                    self.goal = Goal::set_by([0.0; 2]);
                     self.has_goal = true;
                 }
             }

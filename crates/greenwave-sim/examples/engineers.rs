@@ -1,6 +1,6 @@
 //! Scripted engineers on the same districts, hours and mornings, one table for each district and
 //! hour: `engineers FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…] [--hours morning,evening]
-//! [--volume 1.0] [--budget 40000]`.
+//! [--volume 1.0] [--budget 30000]`.
 //!
 //! Each engineer makes a plan on the first seed, as a player does, and it is judged on all of
 //! them: what a plan is worth on the morning it was made for, and on mornings it has not seen.
@@ -183,30 +183,33 @@ fn main() {
             });
             let found: Vec<Played> = found.into_inner().unwrap().into_iter().flatten().collect();
             let idle = &found[0].1;
-            // What the game would ask for on each of these days, and with little money.
-            let goals: Vec<[Goal; 2]> = demands
+            // What the game would ask for on each of these days, and the most a cheap single measure
+            // and any single one save.
+            let goals: Vec<(Goal, [f64; 2])> = demands
                 .iter()
                 .zip(idle)
                 .map(|(demand, before)| {
                     let strain = run(&district, demand, Plan::default()).strain;
-                    [money.budget, money.budget / 4].map(|budget| {
-                        let plans = yardsticks(&district, &strain, demand.span, budget);
-                        let saved = plans.into_iter().map(|plan| {
-                            let after = run(&district, demand, plan).report;
-                            Standing::new(&money, 0, before, &after).saved
-                        });
-                        let goal = Goal::set_by(saved.fold(0.0, f64::max));
-                        Goal {
-                            budget: money.budget,
-                            ..goal
+                    let mut best = [0.0_f64; 2];
+                    for plan in yardsticks(&district, &strain, demand.span, money.budget) {
+                        let cost = plan.cost(&district);
+                        let after = run(&district, demand, plan).report;
+                        let saved = Standing::new(&money, cost, before, &after).saved;
+                        best[1] = best[1].max(saved);
+                        if money.is_cheap(cost) {
+                            best[0] = best[0].max(saved);
                         }
-                    })
+                    }
+                    let goal = Goal {
+                        budget: money.budget,
+                        ..Goal::set_by(best)
+                    };
+                    (goal, best)
                 })
                 .collect();
-            let asked = |which: usize| -> Vec<String> {
-                let all = goals.iter();
-                all.map(|goal| format!("{:.0} %", goal[which].saving * 100.0))
-                    .collect()
+            let list = |of: &dyn Fn(&(Goal, [f64; 2])) -> f64| -> String {
+                let all = goals.iter().map(|one| format!("{:.0} %", of(one) * 100.0));
+                all.collect::<Vec<_>>().join(", ")
             };
             println!(
                 "\n## {place}, {}, {} trips, seeds {first} to {last}\n",
@@ -214,9 +217,10 @@ fn main() {
                 demands[0].trips.len()
             );
             println!(
-                "Asked for: {}; by what a quarter of the money does: {}\n",
-                asked(0).join(", "),
-                asked(1).join(", ")
+                "Asked for: {}; a cheap single measure saves {}, any {}\n",
+                list(&|one| one.0.saving),
+                list(&|one| one.1[0]),
+                list(&|one| one.1[1])
             );
             println!(
                 "| Engineer | cost | lost each | cars | bicycles | arrived | saved, own seed | saved, other seeds | better on | goal |"
@@ -241,7 +245,7 @@ fn main() {
                     .iter()
                     .zip(idle)
                     .zip(&goals)
-                    .filter(|((after, before), [goal, _])| {
+                    .filter(|((after, before), (goal, _))| {
                         Standing::new(goal, cost, before, after).is_met()
                     })
                     .count();

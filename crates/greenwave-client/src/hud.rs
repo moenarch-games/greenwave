@@ -341,7 +341,7 @@ fn verdict(game: &Game) -> (String, u32) {
     }
     if game.cost() == 0 {
         let (saving, budget) = (game.goal.saving * 100.0, euros(game.goal.budget));
-        let text = if game.lesson().is_none() && game.measured < 0.05 {
+        let text = if game.lesson().is_none() && game.measured[1] < 0.05 {
             // Honest where the place is too full: signals alone do nothing for it.
             format!("Signals alone help little here. The goal: {saving:.0}% less, for {budget}")
         } else {
@@ -1692,8 +1692,8 @@ fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options
             game.goal.saving * 100.0,
             euros(game.goal.budget)
         ),
-        "cycle may pay for it. What you take back costs nothing. In a district the goal is a good part more than".into(),
-        "the best single measure for that money saves there, tried behind the map when you begin.".into(),
+        "cycle may pay for it. What you take back costs nothing. In a district it is more than any cheap single".into(),
+        "measure saves there; the game tries a few behind the map when you begin.".into(),
         String::new(),
         "White rings are junctions with signals. A longer cycle lets more through but makes everybody wait".into(),
         "longer; between two phases nobody goes for five seconds. Where few turn left, let them go together".into(),
