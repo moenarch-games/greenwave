@@ -1326,7 +1326,7 @@ fn names(ui: &mut Ui, game: &Game) {
         Class::Tertiary
     };
     for link in network.links() {
-        if link.name.is_empty() || link.class > most {
+        if link.name.is_empty() || link.class > most || !link.is_open() {
             continue;
         }
         let at = link.place(0, link.length / 2.0).0;
@@ -1377,6 +1377,7 @@ fn slow_places(ui: &mut Ui, game: &Game) {
     let network = &session.world.district.network;
     let strain = &now.verdict.strain;
     let mut places: Vec<(LinkId, Bound, f64)> = (0..network.links().len())
+        .filter(|link| network.link(*link).is_open())
         .filter_map(|link| Some((link, slowed(strain, link)?)))
         .filter(|(_, cause)| matches!(cause, Bound::Bend | Bound::Turn | Bound::Look))
         .map(|(link, cause)| (link, cause, strain.held[link][cause as usize]))
