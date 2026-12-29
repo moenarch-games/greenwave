@@ -95,13 +95,29 @@ plans with each other and tell nothing about the real place.
 ## What plans are worth
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
-One who looks where people stand and keeps only what helps, forty tries, saves 1 to 37 % of the time
-lost in 16 of 18 hours at six places, and meets the goal in ten of them in most games. A cycle of 50
-seconds everywhere does so in five; it spares bicycles time nearly everywhere, but those who drive
-lose anything from a sixth less to almost twice as much. One of 120 seconds, left turns always
-apart, or 30 km/h on every road make every hour at every place worse. At Hammer Straße, taking the
-signals of small junctions out of use is the strongest plan and within the budget; elsewhere it is
-worth less or cannot be done. Matching all neighbours by rule is worth next to nothing.
+Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules were
+made at the first three places; the last three, in Göttingen, Bremen and Braunschweig, were looked at
+only once they were done.
+
+| | Actuated, for €40,000 | Pressure everywhere | Times worked out | Looks and tries, 40 times |
+| --- | --- | --- | --- | --- |
+| Hammer Straße | 28 / 34 / 48 % | 30 / 54 / 52 % | 14 / 15 / 37 % | 7 / 11 / 33 % |
+| Kolde-Ring | 57 / 48 / 32 % | 64 / 50 / 19 % | 35 / 8 / 3 % | 58 / 32 / 20 % |
+| Eberstadt | 37 / 27 / 16 % | 43 / 33 / −24 % | 17 / 1 / 10 % | 27 / 23 / 10 % |
+| Göttingen, Weender Landstraße | 19 / 26 / 2 % | 25 / 47 / −5 % | 6 / 18 / −64 % | 4 / 9 / −6 % |
+| Bremen, Schwachhauser Heerstraße | 29 / 45 / 38 % | 42 / 57 / 48 % | 12 / 19 / 13 % | 13 / 27 / 27 % |
+| Braunschweig, Hamburger Straße | 9 / 29 / 6 % | 9 / 26 / 7 % | 4 / −4 / −9 % | 6 / −2 / 4 % |
+
+- **Actuated** signals are the best use of the money nearly everywhere, most of all where few come: at
+  a third of the traffic they save 72 % at Kolde-Ring, at half as much again 11 %.
+- **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
+  a short road behind them, and harms where many junctions are full at once.
+- **Times worked out** are the cheapest help, and wrong where a road does not get rid of its queue.
+- **A green wave** is good for those who drive along it and for nobody else: along Hammer Straße from
+  Goebenstraße to Geiststraße they lose 69 s before and 49 s after at midday, those who come the other
+  way 55 s and 64 s. Few go all the way, so all together gain nothing.
+- A cycle of 120 seconds, left turns always apart, or 30 km/h on every road make nearly every hour
+  worse. A cycle of 50 seconds helps at some places and harms at others.
 
 ## Building it
 

@@ -45,7 +45,10 @@ What works today is described in the [README](../../README.md).
 - **Q3.i1** What wins? Interim: one goal everywhere, a quarter less time lost than as found (a tenth
   before signals could answer to who comes, which alone saves that nearly everywhere), for no more
   than €40,000, with as many arriving and neither drivers nor cyclists losing more than 5 % more
-  than before. The figures are placeholders. The README tells which scripted engineers meet it.
+  than before. The figures are placeholders. The README tells what scripted engineers save. Actuated
+  signals for the budget meet it in most games of 12 hours of 18; at Kolde-Ring in the morning a
+  single one does. Recommended: a goal of its own for each district and hour, once somebody has
+  played them by hand.
 - **Q4.i1** May a change pay for one kind of traveller with the time of another? Interim: it may be
   made and played, but does not meet the goal. Recommended: keep it as the condition of the goal,
   not as a forbidden move, since the game is about that choice.
