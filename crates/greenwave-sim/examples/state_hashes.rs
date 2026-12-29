@@ -8,6 +8,7 @@ use greenwave_sim::engineer::signals;
 use greenwave_sim::network::Control;
 use greenwave_sim::plan::{Command, Plan};
 use greenwave_sim::scenario::DISTRICTS;
+use greenwave_sim::signal::{Programme, Runs};
 use greenwave_sim::world::World;
 
 fn main() {
@@ -24,8 +25,16 @@ fn main() {
         let mut world = World::new(Arc::clone(&district), demand, Plan::default());
         for tick in 0..ticks {
             if tick == ticks / 2 {
-                for (junction, programme) in signals(&district, &Plan::default()) {
-                    let control = Some(Control::Signals(programme.stretched(100)));
+                // Every way of running signals beside the others.
+                let ways = Runs::ALL.into_iter().cycle();
+                for ((junction, programme), runs) in
+                    signals(&district, &Plan::default()).into_iter().zip(ways)
+                {
+                    let programme = Programme {
+                        runs,
+                        ..programme.stretched(100)
+                    };
+                    let control = Some(Control::Signals(programme));
                     world
                         .apply(&Command::SetControl { junction, control })
                         .expect("a longer cycle");

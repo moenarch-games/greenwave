@@ -12,10 +12,10 @@ use greenwave_sim::network::{Control, JunctionId, LinkId};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
-use greenwave_sim::signal::{Layout, Programme};
+use greenwave_sim::signal::{Layout, Programme, Runs};
 use greenwave_sim::trial::{Trial, Verdict};
 use greenwave_sim::vehicle::{Bound, TICKS_PER_SECOND};
-use greenwave_sim::wave::Approach;
+use greenwave_sim::wave::{self, Approach};
 
 use crate::camera::Camera;
 use crate::controls::Controls;
@@ -265,10 +265,18 @@ impl Game {
     /// Gives a command; the hour on show goes on with it, and is played again from the beginning
     /// behind it.
     pub fn give(&mut self, command: Command) {
+        self.give_all(vec![command]);
+    }
+
+    /// Several commands as one change, judged once.
+    fn give_all(&mut self, commands: Vec<Command>) {
         let Some(session) = &mut self.session else {
             return;
         };
-        match session.apply(command) {
+        let given = commands
+            .into_iter()
+            .try_for_each(|command| session.apply(command));
+        match given {
             Ok(()) => {
                 self.sounds.push("changed");
                 let plan = session.world.plan.clone();
@@ -348,6 +356,7 @@ impl Game {
         let district = &session.world.district;
         let mut programme = district.programme(junction, layout, old.cycle());
         programme.offset = old.offset;
+        programme.runs = old.runs;
         self.phase = 0;
         self.set(junction, Some(Control::Signals(programme)));
     }
@@ -369,6 +378,42 @@ impl Game {
         let world = &session.world;
         if let Some(programme) = approach.matched(&world.district, &world.plan) {
             self.set(approach.to, Some(Control::Signals(programme)));
+        }
+    }
+
+    /// Sets all signals of the road a neighbour's traffic comes along to each other.
+    pub fn wave(&mut self, approach: &Approach) {
+        let Some(session) = &self.session else { return };
+        let world = &session.world;
+        let road = wave::road(&world.district, &world.plan, approach);
+        let commands = wave::along(&world.district, &world.plan, &road);
+        if commands.is_empty() {
+            self.say("This road is a green wave already.");
+        } else {
+            self.give_all(commands);
+        }
+    }
+
+    /// Lets the signals chosen be run another way, with the phases they have.
+    pub fn run_by(&mut self, runs: Runs) {
+        self.change(|programme| programme.runs = runs);
+    }
+
+    /// Works the times of the signals chosen out from who came in the hour as last judged.
+    pub fn work_out(&mut self) {
+        let (Some((junction, old)), Some(now), Some(session)) =
+            (self.programme(), &self.now, &self.session)
+        else {
+            self.say("The hour has to be played once before times can be worked out.");
+            return;
+        };
+        let came = &now.verdict.strain.came;
+        let mut new = session.world.district.worked_out(junction, old, came);
+        new.runs = old.runs;
+        if new == *old {
+            self.say("These are the times that come out already.");
+        } else {
+            self.set(junction, Some(Control::Signals(new)));
         }
     }
 
@@ -901,9 +946,10 @@ pub fn slowed(strain: &Strain, link: LinkId) -> Option<Bound> {
     if taken < 120.0 || lost < SLOWED * taken {
         return None;
     }
-    // A queue hides what it is there for: a bend or a turn that costs a good part is the news.
+    // A queue hides what it is there for: a bend, a turn or a crossing that costs a good part is the
+    // news.
     let held = &strain.held[link];
-    let bends = [Bound::Bend, Bound::Turn]
+    let bends = [Bound::Bend, Bound::Turn, Bound::Look]
         .into_iter()
         .max_by(|a, b| held[*a as usize].total_cmp(&held[*b as usize]))
         .filter(|bound| held[*bound as usize] > lost * 0.25);
@@ -916,6 +962,7 @@ pub fn color_of(cause: Bound) -> u32 {
     match cause {
         Bound::Bend => 0x4f8fe8,
         Bound::Turn => 0x9b6be0,
+        Bound::Look => 0x35b8a6,
         Bound::Gaining | Bound::Free => 0xf7c948,
         Bound::Behind => 0xf0702a,
         Bound::Line => 0xd7261e,

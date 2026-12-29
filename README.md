@@ -21,15 +21,20 @@ colour the road behind them yellow, orange and red.
    the other. Between two phases nobody goes for five seconds, so fewer phases let more through,
    until those who turn left find no gap. Signals can be switched off only at small junctions: where a
    road has more than one lane in a direction, people on foot need them.
-4. **Match neighbours.** The panel says when those the next signals let go arrive: "wait 14 s", or
-   "find green". *Match* sets the cycle so that they do. That suits one direction; the other pays.
-5. **See what slows people.** `V` changes what the map shows; one view colours each road by what costs
+4. **Choose how signals are run.** *Fixed* goes by the clock. *Work out* shares the clock's times out
+   by who came. *Actuated* signals see who comes: they stay green while somebody does and leave out
+   whoever is not there. *Pressure* gives green to the phase with most before it and least room taken
+   behind it. The last two need loops in the road, which cost more than new times.
+5. **Make a green wave.** Under fixed times the panel says when those the next signals let go arrive:
+   "wait 14 s", or "find green". *Match* sets this cycle so that they do, *Wave* those of the whole
+   road. That suits one direction; the other pays.
+6. **See what slows people.** `V` changes what the map shows; one view colours each road by what costs
    most time on it: a bend, a turn over the junction, getting going again, the queue, or the line.
    Come near and click somebody on the way: the panel tells his speed, what the road allows, and
    what is between the two.
-6. **Click a road** for its limit, how fast it is driven and why not faster, and a junction without signals for its right of way: right before
+7. **Click a road** for its limit, how fast it is driven and why not faster, and a junction without signals for its right of way: right before
    left, give way, stop, and which road goes first.
-7. **Meet the goal**: 10 % less lost than as found, for no more than €40,000, with as many arriving,
+8. **Meet the goal**: a quarter less lost than as found, for no more than €40,000, with as many arriving,
    and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
@@ -52,7 +57,8 @@ hangs. The file stays on your computer; the save holds the roads read from it.
 Every car, lorry and bicycle is on the road by itself, in steps of half a second. Each has a place
 to set out from, a place to go to, and takes the way that is fastest by what it has heard of the
 queues. It gets going as its kind does (a car takes 9 seconds to 50 km/h, a lorry 22), brakes before
-a bend or a turn to the speed it can take it at, keeps a distance it can stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
+a bend or a turn to the speed it can take it at, comes to a crossing slowly where others may go first
+and no signal says so, keeps a distance it can stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
 the right, and enters a junction only when there is room behind it: a queue that reaches back blocks
 the junction before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever
 has waited for long at a side road. Bicycles are slower, need less room, may use lanes and paths
@@ -73,13 +79,29 @@ plans with each other and tell nothing about the real place.
 ## What plans are worth
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
-One who looks where people stand and keeps only what helps, forty tries, saves 1 to 37 % of the time
-lost in 16 of 18 hours at six places, and meets the goal in ten of them in most games. A cycle of 50
-seconds everywhere does so in five; it spares bicycles time nearly everywhere, but those who drive
-lose anything from a sixth less to almost twice as much. One of 120 seconds, left turns always
-apart, or 30 km/h on every road make every hour at every place worse. At Hammer Straße, taking the
-signals of small junctions out of use is the strongest plan and within the budget; elsewhere it is
-worth less or cannot be done. Matching all neighbours by rule is worth next to nothing.
+Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules were
+made at the first three places; the last three, in Göttingen, Bremen and Braunschweig, were looked at
+only once they were done.
+
+| | Actuated, for €40,000 | Pressure everywhere | Times worked out | Looks and tries, 40 times |
+| --- | --- | --- | --- | --- |
+| Hammer Straße | 28 / 34 / 48 % | 30 / 54 / 52 % | 14 / 15 / 37 % | 7 / 11 / 33 % |
+| Kolde-Ring | 57 / 48 / 32 % | 64 / 50 / 19 % | 35 / 8 / 3 % | 58 / 32 / 20 % |
+| Eberstadt | 37 / 27 / 16 % | 43 / 33 / −24 % | 17 / 1 / 10 % | 27 / 23 / 10 % |
+| Göttingen, Weender Landstraße | 19 / 26 / 2 % | 25 / 47 / −5 % | 6 / 18 / −64 % | 4 / 9 / −6 % |
+| Bremen, Schwachhauser Heerstraße | 29 / 45 / 38 % | 42 / 57 / 48 % | 12 / 19 / 13 % | 13 / 27 / 27 % |
+| Braunschweig, Hamburger Straße | 9 / 29 / 6 % | 9 / 26 / 7 % | 4 / −4 / −9 % | 6 / −2 / 4 % |
+
+- **Actuated** signals are the best use of the money nearly everywhere, most of all where few come: at
+  a third of the traffic they save 72 % at Kolde-Ring, at half as much again 11 %.
+- **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
+  a short road behind them, and harms where many junctions are full at once.
+- **Times worked out** are the cheapest help, and wrong where a road does not get rid of its queue.
+- **A green wave** is good for those who drive along it and for nobody else: along Hammer Straße from
+  Goebenstraße to Geiststraße they lose 69 s before and 49 s after at midday, those who come the other
+  way 55 s and 64 s. Few go all the way, so all together gain nothing.
+- A cycle of 120 seconds, left turns always apart, or 30 km/h on every road make nearly every hour
+  worse. A cycle of 50 seconds helps at some places and harms at others.
 
 ## Building it
 

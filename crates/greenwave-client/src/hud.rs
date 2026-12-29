@@ -9,7 +9,7 @@ use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
 use greenwave_sim::plan::{keeps_signals, main_road, price};
 use greenwave_sim::scenario::GOAL;
-use greenwave_sim::signal::{Layout, Light, Programme};
+use greenwave_sim::signal::{Layout, Light, Programme, Runs};
 use greenwave_sim::vehicle::{Bound, Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave;
 
@@ -18,11 +18,14 @@ use crate::game::{Chosen, Game, Judged, Overlay, Page, color_of, districts, slow
 use crate::store::Options;
 use crate::ui::{Align, Area, BRASS, FADED, GREEN, INK, PAPER, RED, Ui};
 use crate::view::placed;
+use crate::words;
 
 /// Height of a line of text in a panel.
 const LINE: f32 = 21.0;
 const LEFT: f32 = 336.0;
 const RIGHT: f32 = 356.0;
+/// Neighbours a junction's panel tells about.
+const MOST_NEAR: usize = 3;
 
 /// Draws everything and does what is clicked.
 pub fn draw(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options) {
@@ -421,7 +424,12 @@ fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
     let is_changed = session.world.plan.controls.contains_key(&junction);
     let paid = price(&district.controls[junction], &control);
     let about = match &control {
-        Control::Signals(programme) => format!("Signals, a cycle of {} s", programme.cycle()),
+        Control::Signals(programme) if programme.runs == Runs::Fixed => {
+            format!("Signals, a cycle of {} s", programme.cycle())
+        }
+        Control::Signals(programme) => {
+            format!("Signals, at most {} s round", programme.cycle())
+        }
         Control::Priority { halt: true, .. } => "Who has a stop sign waits".into(),
         Control::Priority { .. } => "Who comes from the side road gives way".into(),
         Control::RightFirst => "Whoever comes from the right goes first".into(),
@@ -434,9 +442,14 @@ fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
     let height = match &control {
         Control::Signals(programme) => {
             let near = wave::approaches(&district, &session.world.plan, junction).len();
-            250.0 + 44.0 * programme.phases.len() as f32 + 27.0 * near.min(4) as f32
+            let near = if programme.runs == Runs::Fixed {
+                27.0 * near.clamp(1, MOST_NEAR) as f32 + 60.0
+            } else {
+                0.0
+            };
+            282.0 + 44.0 * programme.phases.len() as f32 + near
         }
-        _ => 190.0 + 28.0 * district.network.junctions[junction].arriving.len() as f32,
+        _ => 244.0 + 28.0 * district.network.junctions[junction].arriving.len() as f32,
     };
     let (mut area, closed) = side_panel(ui, height, &name, &about);
     if closed {
@@ -486,7 +499,36 @@ fn signals(
         game.lay_out(wanted);
         return;
     }
-    area.row(8.0);
+    area.row(6.0);
+    // The ways to run them, and what the one under the pointer or the one there is does.
+    let mut row = area.row(28.0);
+    let mut about = words::runs(programme.runs);
+    for runs in Runs::ALL {
+        let button = row.column(77.0);
+        if button.contains(ui.pointer) {
+            about = words::runs(runs);
+        }
+        let on = programme.runs == runs;
+        if ui.button(button, words::name(runs), on) && !on {
+            game.run_by(runs);
+            return;
+        }
+        row.column(6.0);
+    }
+    let button = row.column(82.0);
+    if button.contains(ui.pointer) {
+        about = words::WORKED_OUT;
+    }
+    if ui.button(button, words::WORK_OUT, false) {
+        game.work_out();
+        return;
+    }
+    area.row(3.0);
+    let mut lines = area.row(51.0);
+    for line in wrapped(ui, about, 13.0, lines.size.x) {
+        ui.text(lines.row(17.0), &line, 13.0, FADED, Align::Left);
+    }
+    area.row(5.0);
     let mut change = None;
     let world = &session.world;
     let stood = game
@@ -513,7 +555,11 @@ fn signals(
         }
         ui.text(
             row.right(48.0),
-            &format!("{} s", phase.seconds),
+            &if programme.runs == Runs::Fixed {
+                format!("{} s", phase.seconds)
+            } else {
+                format!("≤{} s", phase.seconds)
+            },
             16.0,
             PAPER,
             Align::Center,
@@ -547,6 +593,38 @@ fn signals(
         game.lengthen(phase, by);
         return;
     }
+    if programme.runs == Runs::Fixed {
+        clocked(ui, game, area, junction, programme);
+    }
+    area.row(4.0);
+    let Some(session) = &game.session else { return };
+    let paid = price(&district.controls[junction], &Control::RightFirst);
+    let row = area.row(28.0);
+    if let Some(lanes) = keeps_signals(network, junction) {
+        let text = format!("Signals stay: people on foot cross {lanes} lanes");
+        ui.text(row, &text, 14.0, FADED, Align::Left);
+        return;
+    }
+    let _ = session;
+    let label = format!("Switch the signals off: {}", euros(paid));
+    if ui.button(row, &label, false) {
+        let major = main_road(network, junction);
+        game.set(junction, Some(Control::Priority { major, halt: false }));
+    }
+}
+
+/// What only signals have that go by the clock: when the cycle begins, and the neighbours.
+fn clocked(
+    ui: &mut Ui,
+    game: &mut Game,
+    area: &mut Area,
+    junction: JunctionId,
+    programme: &Programme,
+) {
+    let Some(session) = &game.session else { return };
+    let world = &session.world;
+    let district = std::sync::Arc::clone(&world.district);
+    let network = &district.network;
     area.row(4.0);
     let mut row = area.row(26.0);
     let mut by = 0;
@@ -587,45 +665,66 @@ fn signals(
             Align::Left,
         );
     }
-    for approach in approaches.iter().take(4) {
+    let mut wave = None;
+    for approach in approaches.iter().take(MOST_NEAR) {
         let mut row = area.row(27.0);
         row.size.y = 24.0;
-        if ui.button(row.right(60.0), "Match", false) {
+        let road = wave::road(&district, &world.plan, approach);
+        let button = row.right(62.0);
+        if road.len() > 1 {
+            if button.contains(ui.pointer) {
+                beside(ui, button.at.y, words::WAVE);
+            }
+            if ui.button(button, &format!("Wave {}", road.len() + 1), false) {
+                wave = Some(approach.clone());
+            }
+        }
+        row.right(4.0);
+        if ui.button(row.right(52.0), "Match", false) {
             joined = Some(approach.clone());
         }
         let side = side_of(network, approach.links[approach.links.len() - 1]);
         let far = approach.metres.round();
         let (text, color) = match approach.late(&district, &world.plan) {
-            None => (format!("From {side}, {far} m: another cycle"), FADED),
-            Some(late) if late > 1 => (format!("From {side}, {far} m: wait {late} s"), PAPER),
-            Some(late) if late > -10 => (format!("From {side}, {far} m: find green"), GREEN),
-            Some(late) => (
-                format!("From {side}, {far} m: {} s into green", -late),
-                PAPER,
-            ),
+            None => (format!("{side}, {far} m: another cycle"), FADED),
+            Some(late) if late > 1 => (format!("{side}, {far} m: wait {late} s"), PAPER),
+            Some(late) if late > -10 => (format!("{side}, {far} m: find green"), GREEN),
+            Some(late) => (format!("{side}, {far} m: {} s into green", -late), PAPER),
         };
         ui.text(row, &text, 14.0, color, Align::Left);
     }
     if let Some(approach) = joined {
         game.join(&approach);
-        return;
+    } else if let Some(approach) = wave {
+        game.wave(&approach);
     }
-    area.row(6.0);
-    let row = area.row(28.0);
-    if let Some(lanes) = keeps_signals(network, junction) {
-        let text = format!("Signals stay: people on foot cross {lanes} lanes");
-        ui.text(row, &text, 14.0, FADED, Align::Left);
-        return;
+}
+
+/// An explanation at the left of the side panel.
+fn beside(ui: &mut Ui, top: f32, text: &str) {
+    let lines = wrapped(ui, text, 14.0, 236.0);
+    let height = 16.0 + 18.0 * lines.len() as f32;
+    let area = Area::new(ui.size.x - RIGHT - 280.0, top, 256.0, height);
+    ui.fill(area, 6.0, INK, 0.97);
+    let mut rows = area.inset(8.0);
+    for line in &lines {
+        ui.text(rows.row(18.0), line, 14.0, PAPER, Align::Left);
     }
-    let off = Control::RightFirst;
-    let label = format!(
-        "Switch the signals off: {}",
-        euros(price(&district.controls[junction], &off))
-    );
-    if ui.button(row, &label, false) {
-        let major = main_road(network, junction);
-        game.set(junction, Some(Control::Priority { major, halt: false }));
+}
+
+/// `text` in lines no wider than `width`.
+fn wrapped(ui: &Ui, text: &str, size: f32, width: f32) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    for word in text.split_whitespace() {
+        let last = lines.len() - 1;
+        let longer = format!("{} {word}", lines[last]);
+        if ui.width(longer.trim_start(), size) > width {
+            lines.push(word.into());
+        } else {
+            lines[last] = longer.trim_start().into();
+        }
     }
+    lines
 }
 
 fn signs(ui: &mut Ui, game: &mut Game, area: &mut Area, junction: JunctionId, control: &Control) {
@@ -654,7 +753,12 @@ fn signs(ui: &mut Ui, game: &mut Game, area: &mut Area, junction: JunctionId, co
     if ui.button(row.column(100.0), "Stop", !is_right && halt) {
         wanted = Some(with(true));
     }
-    area.row(8.0);
+    area.row(3.0);
+    let mut lines = area.row(51.0);
+    for line in wrapped(ui, words::signs(control), 13.0, lines.size.x) {
+        ui.text(lines.row(17.0), &line, 13.0, FADED, Align::Left);
+    }
+    area.row(5.0);
     for link in &network.junctions[junction].arriving {
         let mut row = area.row(28.0);
         row.size.y = 25.0;
@@ -841,6 +945,7 @@ fn causes(ui: &mut Ui) {
     let all = [
         (Bound::Bend, "a bend"),
         (Bound::Turn, "turning"),
+        (Bound::Look, "giving way"),
         (Bound::Gaining, "getting going"),
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
@@ -849,7 +954,7 @@ fn causes(ui: &mut Ui) {
     ui.panel(area);
     let mut row = area.inset(6.0);
     for (cause, name) in all {
-        let mut part = row.column(105.0);
+        let mut part = row.column(88.0);
         let mut dot = part.column(16.0);
         dot.at += Vec2::new(1.0, 5.0);
         dot.size = Vec2::splat(9.0);
@@ -989,7 +1094,7 @@ fn slow_places(ui: &mut Ui, game: &Game) {
     let strain = &now.verdict.strain;
     let mut places: Vec<(LinkId, Bound, f64)> = (0..network.links().len())
         .filter_map(|link| Some((link, slowed(strain, link)?)))
-        .filter(|(_, cause)| matches!(cause, Bound::Bend | Bound::Turn))
+        .filter(|(_, cause)| matches!(cause, Bound::Bend | Bound::Turn | Bound::Look))
         .map(|(link, cause)| (link, cause, strain.held[link][cause as usize]))
         .collect();
     places.sort_by(|a, b| b.2.total_cmp(&a.2));
@@ -1006,6 +1111,7 @@ fn slow_places(ui: &mut Ui, game: &Game) {
                     format!("bend: {speed:.0} km/h"),
                 )
             }
+            (Bound::Look, _) => (link.length - 6.0, "who goes first?".into()),
             _ => (link.length - 6.0, "turn".into()),
         };
         let at = link.place(0, at.clamp(0.0, link.length)).0;
@@ -1039,16 +1145,7 @@ fn notice(ui: &mut Ui, game: &Game) {
         _ => return,
     };
     // In as many lines as it takes.
-    let mut lines = vec![String::new()];
-    for word in text.split(' ') {
-        let last = lines.len() - 1;
-        let longer = format!("{} {word}", lines[last]);
-        if ui.width(&longer, 16.0) > 560.0 {
-            lines.push(word.into());
-        } else {
-            lines[last] = longer.trim_start().into();
-        }
-    }
+    let lines = wrapped(ui, &text, 16.0, 560.0);
     let height = 20.0 + LINE * lines.len() as f32;
     let area = Area::new(
         ui.size.x / 2.0 - 300.0,

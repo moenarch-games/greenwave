@@ -17,8 +17,8 @@ pub const RETIME: u32 = 1_500;
 pub const REPHASE: u32 = 8_000;
 /// Loops in the road that tell the signals who is there, before the line and also behind the
 /// junction.
-pub const DETECTORS: u32 = 5_000;
-pub const DETECTORS_ALL: u32 = 12_000;
+pub const DETECTORS: u32 = 8_000;
+pub const DETECTORS_ALL: u32 = 14_000;
 pub const SIGNS: u32 = 3_000;
 pub const SIGNALS_OFF: u32 = 10_000;
 pub const NEW_SIGNALS: u32 = 60_000;

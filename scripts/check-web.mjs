@@ -4,8 +4,9 @@
 //
 // With target/shots/clicks.json, which the client's --screenshot writes, it starts a district,
 // gives a junction's first phase more green, and compares the figures the page shows with those
-// the native client came to: the hour is the same everywhere. Then it takes the change back, goes
-// to the menu and back, and opens a file of its own.
+// the native client came to: the hour is the same everywhere. Then it takes the change back, lets the
+// same signals answer to who comes, takes that back too, goes to the menu, and opens a file of its
+// own.
 //
 // Fails if the page reports an error, never draws, or comes to other figures. Chromium has no
 // WebGPU here, so this looks at the WebGL 2 page, drawn on the CPU.
@@ -109,10 +110,20 @@ try {
   await judged();
   await same("lost by each once it is as found again", "now", places.imported);
   await same("the cost then", "cost", 0);
+  // Another way of running the same signals.
+  await click(places.answers);
+  await judged();
+  await picture("actuated");
+  await same("lost by each with signals that answer", "now", places.answered);
+  await same("the cost of that", "cost", places.answersCost);
+  if (places.answered === places.imported) problems.push("signals that answer made no difference");
+  await click(places.foundAgain);
+  await judged();
+  await same("lost by each as found at last", "now", places.imported);
   await click(places.menu);
   if ((await told("page")) !== "title") problems.push("the menu did not open");
   const saved = await page.evaluate(() => localStorage.getItem("greenwave/game.json"));
-  if (JSON.parse(saved ?? "{}").commands?.length !== places.presses + 1) {
+  if (JSON.parse(saved ?? "{}").commands?.length !== places.presses + 3) {
     problems.push(`the save does not hold what was done: ${saved?.slice(0, 200)}`);
   }
   // A file of the player's own, by the page's own input.

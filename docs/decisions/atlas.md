@@ -42,9 +42,13 @@ What works today is described in the [README](../../README.md).
   same way on an empty road, everybody counting the same whether they drive, ride or wait outside
   the district. Recommended: keep it. Counting a lorry or a bus by the people in it is the question
   once there are buses.
-- **Q3.i1** What wins? Interim: one goal everywhere, 10 % less time lost than as found, for no more
+- **Q3.i1** What wins? Interim: one goal everywhere, a quarter less time lost than as found (a tenth
+  before signals could answer to who comes, which alone saves that nearly everywhere), for no more
   than €40,000, with as many arriving and neither drivers nor cyclists losing more than 5 % more
-  than before. The figures are placeholders. The README tells which scripted engineers meet it.
+  than before. The figures are placeholders. The README tells what scripted engineers save. Actuated
+  signals for the budget meet it in most games of 12 hours of 18; at Kolde-Ring in the morning a
+  single one does. Recommended: a goal of its own for each district and hour, once somebody has
+  played them by hand.
 - **Q4.i1** May a change pay for one kind of traveller with the time of another? Interim: it may be
   made and played, but does not meet the goal. Recommended: keep it as the condition of the goal,
   not as a forbidden move, since the game is about that choice.
@@ -64,7 +68,8 @@ What works today is described in the [README](../../README.md).
   the change at once; behind it the whole hour is played again from its beginning, with the same
   people, and that is what the table compares. Recommended: keep it.
 - **Q8.i1** What do changes cost? Interim: €1,500 for other times at signals, €8,000 for other
-  phases, €3,000 for other signs at a junction, €10,000 to take signals out of use, €60,000 for new
+  phases, €8,000 for signals that see who comes to them and €14,000 for those that also see who is
+  behind the junction, €3,000 for other signs at a junction, €10,000 to take signals out of use, €60,000 for new
   ones, and for a limit €400 a stretch and €4 a metre, both directions together. What is taken back
   costs nothing. The figures are guesses in the right order of size.
 - **Q9.i1** Are the three districts the right ones? Interim: Hammer Straße and Kolde-Ring in
@@ -110,3 +115,20 @@ What works today is described in the [README](../../README.md).
 - **Q18.i2** Do hills count? Interim: no. An OpenStreetMap file has no heights, and a lorry on a
   slope is therefore too quick. Recommended: leave it out until the owner asks for heights from
   another source.
+- **Q19.i2** Which ways of running signals are there to choose (D6.i2)? Interim: fixed times; times
+  worked out by Webster's rule from those who came; traffic actuated signals, which keep green while
+  somebody comes and leave out phases nobody waits for; max pressure, which serves the phase with
+  most before it and least behind it; and a green wave along a road, one button for all its signals.
+  Recommended: keep these five. Each is a different idea, and variants of one would teach nothing new.
+- **Q20.i2** What decides who goes first where there are no signals? Interim: right before left, a
+  priority road, or a priority road with stop signs, and a roundabout only where the map has one. A
+  junction where everybody has to stop is left out: it is no way of running traffic in the country the
+  districts are from. Recommended: keep it, and offer it once districts from elsewhere are played.
+- **Q21.i2** Is a green wave's price fair to the player? Interim: €1,500 for each of its signals, like
+  any other times. The game says that the other direction pays. Recommended: keep it; what it costs is
+  the people who drive the other way, and the table shows them.
+- **Q22.i2** How fast does one come to a crossing without signals? Interim: whoever may have to let
+  others go comes at 25 km/h to look, whether anybody is there or not; whoever has right of way over
+  all does not slow down. Under right before left that is nearly everybody, on a priority road only
+  the side roads. Without it a priority road was worth nothing anywhere. Recommended: keep it; how far
+  one sees into the other road would decide it better, and the file does not tell.
