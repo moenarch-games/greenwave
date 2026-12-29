@@ -7,14 +7,15 @@ use greenwave_sim::demand::Hour;
 use greenwave_sim::geometry::heading;
 use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::{Fared, Report};
-use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
+use greenwave_sim::network::{Arrows, Class, Control, JunctionId, LinkId, Network, Use};
 use greenwave_sim::plan::{keeps_signals, main_road, price};
+use greenwave_sim::section::Tool;
 use greenwave_sim::signal::{Layout, Light, Programme, Runs};
-use greenwave_sim::vehicle::{Bound, Kind, TICKS_PER_SECOND};
+use greenwave_sim::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave;
 
 use crate::controls::Controls;
-use crate::game::{Chosen, Game, Judged, Overlay, Page, color_of, districts, slowed};
+use crate::game::{Chosen, Game, Judged, Overlay, Page, Tab, color_of, districts, slowed};
 use crate::store::Options;
 use crate::ui::{Align, Area, BRASS, FADED, GREEN, INK, PAPER, RED, Ui};
 use crate::view::placed;
@@ -536,8 +537,7 @@ fn signals(
     let mut change = None;
     let world = &session.world;
     let stood = game
-        .now
-        .as_ref()
+        .alike()
         .map(|now| &now.verdict.strain.movements[junction]);
     for (index, phase) in programme.phases.iter().enumerate() {
         let mut row = area.row(24.0);
@@ -802,35 +802,24 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
     let Some(session) = &game.session else { return };
     let world = &session.world;
     let district = std::sync::Arc::clone(&world.district);
-    let link = district.network.link(id);
+    let network = &district.network;
+    let link = network.link(id);
     let limit = world.plan.limit(&district, id);
-    let lanes = link.car_lanes().count();
-    let about = format!(
-        "{:.0} m, {lanes} {} this way{}",
-        link.length,
-        if lanes == 1 { "lane" } else { "lanes" },
-        match (link.cycle_lane().is_some(), link.cycling) {
-            (true, _) => ", bicycles apart",
-            (false, true) => ", bicycles among the cars",
-            _ => ", no bicycles",
-        }
-    );
-    let now = game.now.as_ref().map(|now| {
-        let strain = &now.verdict.strain;
-        (strain.stood[id], strain.longest[id], strain.full[id])
-    });
-    let bend = district.network.bends[id]
+    let to = network.name(link.to);
+    let about = format!("{:.0} m, towards {to}", link.length);
+    let bend = network.bends[id]
         .iter()
         .map(|bend| bend.radius)
         .min_by(f64::total_cmp)
         .filter(|radius| Kind::Lorry.round(*radius) * 3.6 < f64::from(limit));
-    let height = 316.0 + if bend.is_some() { LINE } else { 0.0 };
-    let (mut area, closed) = side_panel(ui, height, &road_name(&district.network, id), &about);
+    let (mut area, closed) = side_panel(ui, 584.0, &road_name(network, id), &about);
     if closed {
         game.choose(Chosen::Nothing);
         return;
     }
-    if let Some((stood, longest, full)) = now {
+    if let Some(now) = &game.now {
+        let strain = &now.verdict.strain;
+        let (stood, longest, full) = (strain.stood[id], strain.longest[id], strain.full[id]);
         let text = format!(
             "Stood here: drivers {:.0} min, cyclists {:.0} min",
             stood[0] / 60.0,
@@ -847,18 +836,20 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         };
         let color = if full > 0.0 { RED } else { FADED };
         ui.text(area.row(LINE), &text, 14.0, color, Align::Left);
-    }
-    let driven = game.now.as_ref().and_then(|now| {
-        let strain = &now.verdict.strain;
-        Some((strain.speed(id)? * 3.6, strain.worst(id)))
-    });
-    if let Some((speed, worst)) = driven {
-        let text = format!("Driven at {speed:.0} km/h on the average, {limit} allowed");
-        ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
-        let text = worst.map_or("Nothing slows them much.".into(), |(cause, part)| {
-            format!("Slowed most by {} ({:.0}%)", cause.name(), part * 100.0)
-        });
-        ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+        if let Some(speed) = strain.speed(id) {
+            let speed = speed * 3.6;
+            let text = format!("Driven at {speed:.0} km/h on the average, {limit} allowed");
+            ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+            let text = strain
+                .worst(id)
+                .map_or("Nothing slows them much.".into(), |(cause, part)| {
+                    format!("Slowed most by {} ({:.0}%)", cause.name(), part * 100.0)
+                });
+            ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+        }
+        if let Some(text) = waited_for(&strain.behind[id]) {
+            ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+        }
     }
     if let Some(radius) = bend {
         let speed = |kind: Kind| (kind.round(radius) * 3.6).min(f64::from(limit));
@@ -870,6 +861,240 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
     }
     area.row(8.0);
+    let mut row = area.row(28.0);
+    for (tab, label) in [(Tab::Lanes, "Lanes"), (Tab::Limit, "Limit")] {
+        if ui.button(row.column(78.0), label, game.tab == tab) {
+            game.tab = tab;
+        }
+        row.column(6.0);
+    }
+    row.column(8.0);
+    let label = if game.whole_street {
+        "The whole street"
+    } else {
+        "This stretch"
+    };
+    if ui.button(row, label, false) {
+        game.whole_street = !game.whole_street;
+        game.choose(Chosen::Road(id));
+    }
+    area.row(8.0);
+    match game.tab {
+        Tab::Lanes => lanes(ui, game, &mut area, id),
+        Tab::Limit => limits(ui, game, &mut area, id, limit),
+    }
+}
+
+/// What most of the time behind others was lost by: what these waited for.
+fn waited_for(behind: &[f64; Cause::COUNT]) -> Option<String> {
+    let worst = Cause::ALL
+        .into_iter()
+        .filter(|cause| *cause != Cause::None)
+        .max_by(|a, b| behind[*a as usize].total_cmp(&behind[*b as usize]))?;
+    let minutes = behind[worst as usize] / 60.0;
+    let whom = match worst {
+        Cause::None => return None,
+        Cause::Red => "those stopped by a red light",
+        Cause::Left => "somebody waiting to turn left",
+        Cause::Right => "somebody waiting to turn right",
+        Cause::Through => "somebody waiting for a gap",
+        Cause::Full => "those with no room to go on",
+        Cause::Lane => "somebody in the wrong lane",
+        Cause::Bicycle => "bicycles",
+    };
+    (minutes >= 1.0).then(|| format!("Lost behind {whom}: {minutes:.0} min"))
+}
+
+/// The road from kerb to kerb, who has which part of it, and what can be marked.
+fn lanes(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
+    let Some(session) = &game.session else { return };
+    let world = &session.world;
+    let district = std::sync::Arc::clone(&world.district);
+    let network = &district.network;
+    let link = network.link(id);
+    let found = district.as_found().network.link(id);
+    let stood = game.alike().map(|now| &now.verdict.strain.lanes);
+    let strip = area.row(66.0);
+    section(ui, strip, network, id, stood);
+    let room = link.room;
+    let text = format!(
+        "{:.1} m from kerb to kerb, {}",
+        room.wide,
+        if room.is_guess {
+            "guessed by the kind of road"
+        } else {
+            "as the map says"
+        }
+    );
+    ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
+    // What the marking took from whom.
+    let taken = greenwave_sim::section::taken(found, link);
+    let is_marked = game
+        .reached(id)
+        .iter()
+        .any(|link| world.plan.lanes.contains_key(link));
+    let text = match (taken.is_empty(), is_marked) {
+        (false, _) => format!("Paid for: {}", taken.join("; ")),
+        (true, true) => "Marked anew: the road had room for it.".into(),
+        (true, false) => "The lanes are as they were found.".into(),
+    };
+    let color = if taken.is_empty() { FADED } else { BRASS };
+    let mut lines = area.row(34.0);
+    for line in wrapped(ui, &text, 14.0, lines.size.x) {
+        ui.text(lines.row(17.0), &line, 14.0, color, Align::Left);
+    }
+    area.row(4.0);
+    let mut wanted = None;
+    for tool in Tool::ALL {
+        let mut row = area.row(29.0);
+        row.size.y = 26.0;
+        let is_under = row.contains(ui.pointer);
+        match world.plan.offer(&district, tool, id, game.whole_street) {
+            Ok(offer) => {
+                let sign = if offer.cost < 0 { "-" } else { "" };
+                let cost = euros(offer.cost.unsigned_abs() as u32);
+                if is_under {
+                    beside(ui, row.at.y, words::tool(tool));
+                }
+                if ui.button(row, &format!("{}: {sign}{cost}", tool.name()), false) {
+                    wanted = Some(tool);
+                }
+            }
+            Err(why) => {
+                if is_under {
+                    let text = format!("{} Here {why}.", words::tool(tool));
+                    beside(ui, row.at.y, &text);
+                }
+                ui.disabled(row, tool.name());
+            }
+        }
+    }
+    area.row(4.0);
+    let mut row = area.row(28.0);
+    let button = row.column(110.0);
+    if !is_marked {
+        ui.disabled(button, "As found");
+    } else if ui.button(button, "As found", false) {
+        game.unmark(id);
+        return;
+    }
+    row.column(10.0);
+    ui.text(row, "The hour begins again.", 13.0, FADED, Align::Left);
+    if let Some(tool) = wanted {
+        game.mark(tool, id);
+    }
+}
+
+/// A cut through the road, those who go this way at the right: each lane as wide as it is to the
+/// others, with its arrows, its metres, and the minutes stood in it.
+fn section(ui: &mut Ui, area: Area, network: &Network, id: LinkId, stood: Option<&Vec<f64>>) {
+    let link = network.link(id);
+    let parked = link.room.parked;
+    // From the left kerb to the right one: whose lane it is, its number, and its width.
+    let mut parts: Vec<(Option<(LinkId, usize)>, f64)> = Vec::new();
+    if let Some(back) = link.opposite {
+        let other = network.link(back);
+        let lanes = other.lanes.iter().enumerate();
+        parts.extend(lanes.map(|(lane, one)| (Some((back, lane)), one.wide)));
+    }
+    for lane in (0..link.lanes.len()).rev() {
+        parts.push((Some((id, lane)), link.lanes[lane].wide));
+    }
+    if parked > 0.5 {
+        parts.push((None, parked));
+    }
+    let all: f64 = parts.iter().map(|(_, wide)| wide).sum();
+    let scale = (f64::from(area.size.x) / all.max(0.1)).min(26.0) as f32;
+    let mut row = area;
+    for (lane, wide) in parts {
+        let mut part = row.column(wide as f32 * scale);
+        part.size.x -= 2.0;
+        let mut top = part;
+        top.size.y = 34.0;
+        let below = |line: f32| {
+            Area::new(
+                part.at.x - 4.0,
+                part.at.y + 35.0 + 15.0 * line,
+                part.size.x + 8.0,
+                15.0,
+            )
+        };
+        let Some((of, number)) = lane else {
+            ui.fill(top, 2.0, 0x39434a, 1.0);
+            ui.text(top, "parked", 11.0, FADED, Align::Center);
+            continue;
+        };
+        let road = network.link(of);
+        let lane = &road.lanes[number];
+        let is_mine = of == id;
+        let color = match lane.of {
+            Use::Bicycles => 0xa1584a,
+            Use::Buses => 0x5b5a86,
+            Use::Traffic => 0x5b6469,
+        };
+        ui.fill(top, 2.0, color, if is_mine { 1.0 } else { 0.5 });
+        if lane.short.is_some() {
+            // It begins only before the junction.
+            let begins = Area::new(top.at.x, top.at.y + 27.0, top.size.x, 7.0);
+            ui.fill(begins, 0.0, INK, 0.8);
+        }
+        if lane.of == Use::Traffic {
+            arrows(ui, top, network.arrows(of, number), is_mine);
+        }
+        if wide > 1.4 {
+            let color = if is_mine { PAPER } else { FADED };
+            ui.text(
+                below(0.0),
+                &format!("{wide:.1}"),
+                12.0,
+                color,
+                Align::Center,
+            );
+        }
+        let minutes = stood.map(|stood| stood[network.lane(of, number)] / 60.0);
+        if let Some(minutes) = minutes.filter(|minutes| *minutes >= 1.0) {
+            let color = if minutes > 20.0 { RED } else { BRASS };
+            let text = format!("{minutes:.0} min");
+            ui.text(below(1.0), &text, 11.0, color, Align::Center);
+        }
+    }
+}
+
+/// The arrows on a lane: up for those who go this way, down for the others.
+fn arrows(ui: &mut Ui, lane: Area, ways: Arrows, is_mine: bool) {
+    let alpha = if is_mine { 0.95 } else { 0.4 };
+    let middle = lane.at.x + lane.size.x / 2.0;
+    let up = |from: f32, to: f32| {
+        let (from, to) = if is_mine {
+            (from, to)
+        } else {
+            (34.0 - to, 34.0 - from)
+        };
+        (lane.at.y + from, to - from)
+    };
+    let mut bar = |x: f32, wide: f32, from: f32, to: f32| {
+        let (y, high) = up(from, to);
+        let x = if is_mine { x } else { -x - wide };
+        ui.fill(Area::new(middle + x, y, wide, high), 0.5, PAPER, alpha);
+    };
+    if !(ways.left || ways.through || ways.right) {
+        return;
+    }
+    bar(-1.0, 2.0, if ways.through { 5.0 } else { 14.0 }, 26.0);
+    if ways.through {
+        bar(-3.0, 6.0, 6.0, 8.0);
+    }
+    if ways.left {
+        bar(-7.0, 7.0, 13.0, 15.0);
+        bar(-7.0, 2.0, 11.0, 17.0);
+    }
+    if ways.right {
+        bar(0.0, 7.0, 13.0, 15.0);
+        bar(5.0, 2.0, 11.0, 17.0);
+    }
+}
+
+fn limits(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId, limit: u32) {
     ui.text(area.row(LINE), "Limit in km/h", 15.0, BRASS, Align::Left);
     let mut wanted = None;
     let limits = game.limits(id);
@@ -880,19 +1105,9 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         }
         row.column(4.0);
     }
-    area.row(8.0);
-    let mut row = area.row(28.0);
-    if ui.button(row.column(150.0), "The whole street", game.whole_street) {
-        game.whole_street = true;
-        game.choose(Chosen::Road(id));
-    }
-    row.column(6.0);
-    if ui.button(row.column(150.0), "This stretch", !game.whole_street) {
-        game.whole_street = false;
-        game.choose(Chosen::Road(id));
-    }
     area.row(6.0);
-    let first = format!("The last is how it was found: {} km/h.", district.limit(id));
+    let first = limits.last().copied().unwrap_or(limit);
+    let first = format!("The last is how it was found: {first} km/h.");
     ui.text(area.row(LINE), &first, 14.0, FADED, Align::Left);
     if let Some(wanted) = wanted {
         game.limit(id, wanted);
@@ -1111,7 +1326,7 @@ fn names(ui: &mut Ui, game: &Game) {
         Class::Tertiary
     };
     for link in network.links() {
-        if link.name.is_empty() || link.class > most {
+        if link.name.is_empty() || link.class > most || !link.is_open() {
             continue;
         }
         let at = link.place(0, link.length / 2.0).0;
@@ -1162,6 +1377,7 @@ fn slow_places(ui: &mut Ui, game: &Game) {
     let network = &session.world.district.network;
     let strain = &now.verdict.strain;
     let mut places: Vec<(LinkId, Bound, f64)> = (0..network.links().len())
+        .filter(|link| network.link(*link).is_open())
         .filter_map(|link| Some((link, slowed(strain, link)?)))
         .filter(|(_, cause)| matches!(cause, Bound::Bend | Bound::Turn | Bound::Look))
         .map(|(link, cause)| (link, cause, strain.held[link][cause as usize]))
@@ -1343,7 +1559,7 @@ fn title(ui: &mut Ui, game: &mut Game, options: &Options) {
 }
 
 fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options) {
-    let mut area = middle(ui, 720.0, 640.0);
+    let mut area = middle(ui, 720.0, 684.0);
     let mut head = area.row(34.0);
     if ui.button(head.right(80.0), "Close", true) {
         game.page = Page::Play;
@@ -1378,6 +1594,8 @@ fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options
         "twenty. Bends and turns are driven slowly, and all behind wait along. Ask the map what slows people.".into(),
         "A lower limit costs time on an empty road, but shortens the gaps that others need to get in.".into(),
         "Bicycles without a lane of their own ride among the cars, and cars wait for room to pass them.".into(),
+        "A road is only so wide: click one and see who has which part of it. What a lane gives to some it".into(),
+        "takes from others, and after a change the hour begins again, for roads are marked at night.".into(),
         "A map does not know how signals are timed: what you find is a guess, and so is where people go.".into(),
         String::new(),
         "Drag the map to move it, drag with the right button to turn it, scroll to come nearer.".into(),

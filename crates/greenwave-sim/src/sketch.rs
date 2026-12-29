@@ -9,7 +9,9 @@ use serde::Deserialize;
 
 use crate::count::Counts;
 use crate::geometry::{cut, length};
-use crate::network::{Class, Control, Gate, JunctionId, Lane, Link, LinkId, Network, Plain, Use};
+use crate::network::{
+    Class, Control, Gate, JunctionId, Lane, Link, LinkId, Network, Plain, Room, Use,
+};
 use crate::plan::District;
 use crate::route::Chart;
 use crate::signal::{Layout, Programme, Runs};
@@ -43,6 +45,9 @@ pub struct Road {
     /// Whether bicycles may ride here.
     #[serde(default = "yes")]
     pub cycling: bool,
+    /// Metres from kerb to kerb; as much as its lanes take if it is not said.
+    #[serde(default)]
+    pub wide: Option<f64>,
     pub along: Vec<Point>,
 }
 
@@ -228,6 +233,7 @@ impl Sketch {
                 out: find(&|link| link.to),
             });
         }
+        plain.settle();
         Ok(plain)
     }
 }
@@ -261,6 +267,16 @@ impl Road {
                 length: length(&path),
                 path,
                 lanes: vec![Lane::plain(Use::Traffic); lanes],
+                room: Room {
+                    wide: self
+                        .wide
+                        .unwrap_or(Lane::plain(Use::Traffic).wide * f64::from(self.wide())),
+                    parked: 0.0,
+                    is_guess: false,
+                },
+                kerb: 0.0,
+                pinched: [None; 2],
+                narrowed: false,
                 limit: self.limit / 3.6,
                 class: self.class,
                 name: self.name.clone(),

@@ -1,17 +1,20 @@
 //! The road network as the game knows it: links from junction to junction, their lanes, and the
 //! turns that lead from lane to lane. OpenStreetMap ends in [`crate::import`]; nothing here names
-//! a tag.
+//! a tag. The junctions and the ground stay what they are; how a road's width is shared out among
+//! lanes the engineer may change, and [`Network::marked`] is the network then.
 //!
 //! Traffic keeps to the right. Lanes are counted from the kerb: lane 0 is the rightmost.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{self, Bend, along, bend, crossing, heading, length, side};
 use crate::hash::Hasher;
+use crate::section;
 use crate::signal::Programme;
+use crate::vehicle::Kind;
 
 pub type JunctionId = usize;
 pub type LinkId = usize;
@@ -58,22 +61,69 @@ pub struct Arrows {
 pub struct Lane {
     pub of: Use,
     pub arrows: Option<Arrows>,
+    /// Metres from side to side.
+    pub wide: f64,
+    /// Beside the carriageway and not on it, as a cycle track is.
+    pub apart: bool,
+    /// Only a short lane for those who turn: so many metres before the junction.
+    pub short: Option<f64>,
 }
 
 impl Lane {
     #[must_use]
     pub fn plain(of: Use) -> Self {
-        Self { of, arrows: None }
+        Self {
+            of,
+            arrows: None,
+            wide: match of {
+                Use::Bicycles => CYCLE_LANE,
+                _ => LANE,
+            },
+            apart: false,
+            short: None,
+        }
+    }
+
+    /// A cycle track beside the carriageway.
+    #[must_use]
+    pub fn track() -> Self {
+        Self {
+            apart: true,
+            ..Self::plain(Use::Bicycles)
+        }
     }
 
     #[must_use]
     pub fn width(&self) -> f64 {
-        match self.of {
-            Use::Bicycles => CYCLE_LANE,
-            _ => LANE,
-        }
+        self.wide
     }
 }
+
+/// How wide a road is from kerb to kerb, both directions together, and what of it is taken.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Room {
+    pub wide: f64,
+    /// Metres of it where cars are parked.
+    pub parked: f64,
+    /// The map did not say how wide the road is.
+    pub is_guess: bool,
+}
+
+/// A stretch at one end of a link where its lanes lie closer together than elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pinch {
+    pub metres: f64,
+    /// Metres from the path to the right edge there.
+    pub kerb: f64,
+    /// How wide each lane is there against elsewhere.
+    pub scale: f64,
+}
+
+/// Metres in which lanes come together before a pinch.
+const TAPER: f64 = 12.0;
+
+/// The lanes of the links the engineer has marked anew.
+pub type Markings = BTreeMap<LinkId, Vec<Lane>>;
 
 /// One direction of a road between two junctions.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -83,7 +133,17 @@ pub struct Link {
     /// The road's middle, or the carriageway's where it stands alone, in the direction of travel.
     pub path: Vec<DVec2>,
     pub length: f64,
+    /// None where nobody may go this way, though the road is there.
     pub lanes: Vec<Lane>,
+    /// The road's width, the same on both of its links.
+    pub room: Room,
+    /// Metres from the path to the right edge of the lanes.
+    pub kerb: f64,
+    /// Where it is pinched at its beginning and at its end, as a short lane takes room there.
+    #[serde(default)]
+    pub pinched: [Option<Pinch>; 2],
+    /// Lanes that were made so narrow that people slow down.
+    pub narrowed: bool,
     /// The speed limit as imported, in metres a second.
     pub limit: f64,
     pub class: Class,
@@ -120,9 +180,15 @@ impl Link {
             .or_else(|| own(Use::Traffic))
     }
 
-    /// The lanes cars may use.
+    /// The lanes cars may use, a short one for turning among them.
     pub fn car_lanes(&self) -> impl DoubleEndedIterator<Item = usize> + Clone + '_ {
         (0..self.lanes.len()).filter(|lane| self.lanes[*lane].of == Use::Traffic)
+    }
+
+    /// The lanes cars may use from the one end to the other.
+    pub fn full_lanes(&self) -> impl DoubleEndedIterator<Item = usize> + Clone + '_ {
+        self.car_lanes()
+            .filter(|lane| self.lanes[*lane].short.is_none())
     }
 
     #[must_use]
@@ -130,22 +196,54 @@ impl Link {
         self.car_lanes().next().is_some()
     }
 
+    /// Whether anybody may go this way.
     #[must_use]
-    pub fn width(&self) -> f64 {
-        self.lanes.iter().map(Lane::width).sum()
+    pub fn is_open(&self) -> bool {
+        !self.lanes.is_empty()
     }
 
-    /// How far the middle of `lane` lies to the right of the path.
+    /// Whether this kind of vehicle may go this way.
     #[must_use]
-    pub fn aside(&self, lane: usize) -> f64 {
-        let to_kerb: f64 = self.lanes[..lane].iter().map(Lane::width).sum();
-        let middle = to_kerb + self.lanes[lane].width() / 2.0;
-        let kerb = if self.opposite.is_some() {
-            self.width()
+    pub fn takes(&self, kind: Kind) -> bool {
+        if kind.is_bicycle() {
+            self.cycle_lane().is_some()
         } else {
-            self.width() / 2.0
-        };
-        kerb - middle
+            self.for_cars()
+        }
+    }
+
+    /// Metres from the link's beginning to where the lane begins.
+    #[must_use]
+    pub fn begins(&self, lane: usize) -> f64 {
+        self.lanes[lane]
+            .short
+            .map_or(0.0, |short| (self.length - short).max(0.0))
+    }
+
+    /// The width of all lanes that go from end to end.
+    #[must_use]
+    pub fn width(&self) -> f64 {
+        let full = self.lanes.iter().filter(|lane| lane.short.is_none());
+        full.map(Lane::width).sum()
+    }
+
+    /// How far the middle of `lane` lies to the right of the path `metres` from the beginning,
+    /// and how wide the lane is there.
+    #[must_use]
+    pub fn across(&self, lane: usize, metres: f64) -> (f64, f64) {
+        let to_kerb: f64 = self.lanes[..lane].iter().map(Lane::width).sum();
+        let wide = self.lanes[lane].width();
+        let middle = to_kerb + wide / 2.0;
+        let mut found = (self.kerb - middle, wide);
+        for (pinch, away) in self.pinched.iter().zip([metres, self.length - metres]) {
+            if let Some(pinch) = pinch {
+                let share = ((pinch.metres + TAPER - away) / TAPER).clamp(0.0, 1.0);
+                let there = (pinch.kerb - middle * pinch.scale, wide * pinch.scale);
+                found.0 += (there.0 - found.0) * share;
+                found.1 += (there.1 - found.1) * share;
+            }
+        }
+        found
     }
 
     /// Where something on `lane` is after `metres`, and where it heads.
@@ -155,7 +253,7 @@ impl Link {
             &self.path,
             metres * length(&self.path) / self.length.max(0.1),
         );
-        (at + side(to) * self.aside(lane), to)
+        (at + side(to) * self.across(lane, metres).0, to)
     }
 }
 
@@ -272,6 +370,19 @@ pub struct Plain {
     pub buildings: Vec<Building>,
 }
 
+impl Plain {
+    /// Lays the lanes about the roads' middles, as they are found: two directions on either side of
+    /// it, one alone with its own middle on it.
+    pub fn settle(&mut self) {
+        for id in 0..self.links.len() {
+            let link = &self.links[id];
+            let is_both = link.opposite.is_some_and(|back| self.links[back].is_open());
+            let share = if is_both { 1.0 } else { 0.5 };
+            self.links[id].kerb = share * self.links[id].width();
+        }
+    }
+}
+
 /// The network with its turns.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Network {
@@ -302,8 +413,10 @@ impl Network {
             ..Self::default()
         };
         for (id, link) in plain.links.iter().enumerate() {
-            network.junctions[link.to].arriving.push(id);
-            network.junctions[link.from].leaving.push(id);
+            if link.is_open() {
+                network.junctions[link.to].arriving.push(id);
+                network.junctions[link.from].leaving.push(id);
+            }
             network.first_lane.push(network.lanes);
             network.lanes += link.lanes.len();
             network.onward.push(vec![Vec::new(); link.lanes.len()]);
@@ -319,6 +432,67 @@ impl Network {
         network
     }
 
+    /// The network with these lanes on some of its links. Links, junctions and what is built stay;
+    /// turns, movements and conflicts follow from the lanes and get new numbers.
+    #[must_use]
+    pub fn marked(&self, markings: &Markings) -> Self {
+        let mut plain = self.plain.clone();
+        for (id, lanes) in markings {
+            plain.links[*id].lanes.clone_from(lanes);
+        }
+        for id in markings.keys().copied() {
+            let (old, new) = (&self.plain.links, &plain.links);
+            let back = old[id].opposite;
+            let wide = |links: &[Link], id: Option<LinkId>| -> f64 {
+                let lanes = id.iter().flat_map(|id| &links[*id].lanes);
+                lanes.map(Lane::width).sum()
+            };
+            // The edges of the road stay where they are unless it takes more than there was.
+            let left = match back.filter(|back| old[*back].is_open()) {
+                Some(back) => old[back].kerb,
+                None => wide(old, Some(id)) - old[id].kerb,
+            };
+            let right = match (old[id].is_open(), back) {
+                (false, Some(back)) => wide(old, Some(back)) - old[back].kerb,
+                _ => old[id].kerb,
+            };
+            let more = wide(new, Some(id)) + wide(new, back) - left - right;
+            plain.links[id].kerb = right + more.max(0.0) / 2.0;
+            let old = &self.plain.links[id];
+            let narrowest = |link: &Link| {
+                let lanes = link.full_lanes().map(|lane| link.lanes[lane].wide);
+                lanes.fold(f64::MAX, f64::min)
+            };
+            let found = section::found_width(old, back.map(|back| &self.plain.links[back]));
+            let each = narrowest(&plain.links[id]);
+            plain.links[id].narrowed = each < section::EASY - 1e-6 && each < found - 0.01;
+        }
+        for id in markings.keys().copied() {
+            let Some(short) = plain.links[id].lanes.last().and_then(|lane| lane.short) else {
+                continue;
+            };
+            let back = plain.links[id].opposite;
+            let link = &plain.links[id];
+            // All lanes side by side where the short one is, between the edges there can be.
+            let full = back.map_or(0.0, |back| plain.links[back].width());
+            let wanted = link.width() + full + link.lanes.last().map_or(0.0, Lane::width);
+            let now =
+                link.kerb + back.map_or(link.width() - link.kerb, |back| plain.links[back].kerb);
+            let there = wanted.min(link.room.wide.max(now));
+            let more = (there - now).max(0.0) / 2.0;
+            let pinch = |kerb: f64| Pinch {
+                metres: short,
+                kerb: kerb + more,
+                scale: (there / wanted).min(1.0),
+            };
+            plain.links[id].pinched[1] = Some(pinch(link.kerb));
+            if let Some(back) = back {
+                plain.links[back].pinched[0] = Some(pinch(plain.links[back].kerb));
+            }
+        }
+        Self::new(plain)
+    }
+
     #[must_use]
     pub fn links(&self) -> &[Link] {
         &self.plain.links
@@ -327,6 +501,15 @@ impl Network {
     #[must_use]
     pub fn link(&self, id: LinkId) -> &Link {
         &self.plain.links[id]
+    }
+
+    /// The direction of a road this kind of vehicle uses to get to a house there: the link's own,
+    /// or the other one where this is closed to it.
+    #[must_use]
+    pub fn open_for(&self, link: LinkId, kind: Kind) -> Option<LinkId> {
+        let back = self.link(link).opposite;
+        let mut both = [Some(link), back].into_iter().flatten();
+        both.find(|link| self.link(*link).takes(kind))
     }
 
     #[must_use]
@@ -338,7 +521,8 @@ impl Network {
     #[must_use]
     pub fn hash(&self) -> u64 {
         let mut hasher = Hasher::default();
-        for (id, link) in self.links().iter().enumerate() {
+        let open = |(_, link): &(usize, &Link)| link.is_open();
+        for (id, link) in self.links().iter().enumerate().filter(open) {
             hasher.word(link.from as u64);
             hasher.word(link.to as u64);
             hasher.word(link.lanes.len() as u64);
@@ -543,7 +727,7 @@ fn lanes_onward(
         })
         .collect();
     for ((_, to), way) in exits.iter().zip(&ways) {
-        let targets: Vec<usize> = links[*to].car_lanes().collect();
+        let targets: Vec<usize> = links[*to].full_lanes().collect();
         let serves = |arrows: &Arrows| match way {
             Way::Right => arrows.right,
             Way::Through => arrows.through,
@@ -566,11 +750,11 @@ fn lanes_onward(
             let place = same.iter().position(|e| exits[*e].1 == *to).unwrap_or(0);
             let wanted: usize = same
                 .iter()
-                .map(|e| links[exits[*e].1].car_lanes().count())
+                .map(|e| links[exits[*e].1].full_lanes().count())
                 .sum();
             let before: usize = same[..place]
                 .iter()
-                .map(|e| links[exits[*e].1].car_lanes().count())
+                .map(|e| links[exits[*e].1].full_lanes().count())
                 .sum();
             let share = |lanes_before: usize| (lanes_before * from.len() + wanted / 2) / wanted;
             let first = share(before).min(from.len() - 1);
@@ -607,6 +791,84 @@ fn lanes_onward(
 }
 
 impl Network {
+    /// The ways cars may leave a link by.
+    #[must_use]
+    pub fn ways(&self, link: LinkId) -> Arrows {
+        let lanes = 0..self.onward[link].len();
+        lanes.fold(Arrows::default(), |all, lane| {
+            let one = self.arrows(link, lane);
+            Arrows {
+                left: all.left || one.left,
+                through: all.through || one.through,
+                right: all.right || one.right,
+            }
+        })
+    }
+
+    /// The ways cars in this lane go on by, whether arrows say so or not.
+    #[must_use]
+    pub fn arrows(&self, link: LinkId, lane: usize) -> Arrows {
+        let mut arrows = Arrows::default();
+        for turn in &self.onward[link][lane] {
+            let turn = &self.turns[*turn];
+            match turn.way {
+                _ if turn.cycles => {}
+                Way::Right => arrows.right = true,
+                Way::Through => arrows.through = true,
+                Way::Left | Way::Back => arrows.left = true,
+            }
+        }
+        arrows
+    }
+
+    /// The links of the street `link` belongs to that go on in its direction, from the first to
+    /// the last.
+    #[must_use]
+    pub fn course(&self, link: LinkId) -> Vec<LinkId> {
+        let name = &self.link(link).name;
+        let mut course = vec![link];
+        if name.is_empty() {
+            return course;
+        }
+        let next = |at: LinkId, ahead: bool| {
+            let out = heading(&self.link(at).path, ahead);
+            let joins = |other: &LinkId| {
+                let road = self.link(*other);
+                road.name == *name && Some(*other) != self.link(at).opposite
+            };
+            let all = 0..self.links().len();
+            all.filter(|other| {
+                let road = self.link(*other);
+                if ahead {
+                    road.from == self.link(at).to
+                } else {
+                    road.to == self.link(at).from
+                }
+            })
+            .filter(joins)
+            .map(|other| {
+                let turn = bend(out, heading(&self.link(other).path, !ahead)).abs();
+                (turn, other)
+            })
+            .filter(|(turn, _)| *turn < 0.9)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, other)| other)
+        };
+        while let Some(after) = next(course[course.len() - 1], true) {
+            if course.contains(&after) {
+                break;
+            }
+            course.push(after);
+        }
+        while let Some(before) = next(course[0], false) {
+            if course.contains(&before) {
+                break;
+            }
+            course.insert(0, before);
+        }
+        course
+    }
+
     /// What people call a junction: the names of the roads that meet there, the largest first.
     #[must_use]
     pub fn name(&self, junction: JunctionId) -> String {
@@ -647,7 +909,7 @@ impl Network {
             street.push(link);
             let road = self.link(link);
             if name.is_empty() {
-                open.extend(road.opposite);
+                open.extend(road.opposite.filter(|back| self.link(*back).is_open()));
                 continue;
             }
             for junction in [road.from, road.to] {

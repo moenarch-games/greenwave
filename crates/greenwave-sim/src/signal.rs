@@ -273,6 +273,34 @@ impl Programme {
         }
     }
 
+    /// The programme for the same junction after its roads were marked anew: whoever had green has
+    /// it still, and those who have got a lane of their own have it with the ones they stood among.
+    #[must_use]
+    pub fn carried(&self, old: &Network, new: &Network, junction: JunctionId) -> Self {
+        let before = &old.junctions[junction].movements;
+        let after = &new.junctions[junction].movements;
+        let was = |from, left| {
+            before
+                .iter()
+                .position(|movement| (movement.from, movement.left) == (from, left))
+        };
+        let mut programme = self.clone();
+        for phase in &mut programme.phases {
+            let mut green = 0;
+            for (index, movement) in after.iter().enumerate() {
+                let same = was(movement.from, movement.left)
+                    .or_else(|| was(movement.from, !movement.left));
+                if same.is_some_and(|same| phase.green & (1 << same) != 0) {
+                    green |= 1 << index;
+                }
+            }
+            phase.green = green;
+        }
+        programme.phases.retain(|phase| phase.green != 0);
+        programme.offset %= programme.cycle().max(1);
+        programme
+    }
+
     /// The programme with another cycle, its greens in the same proportion.
     #[must_use]
     pub fn stretched(&self, cycle: u32) -> Self {

@@ -230,6 +230,41 @@ impl Bound {
     ];
 }
 
+/// What a queue waits for, from its first to its last.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Cause {
+    /// Nothing in particular: the queue moves.
+    #[default]
+    None,
+    Red,
+    /// Somebody who turns left, right or goes straight on waits for a gap.
+    Left,
+    Right,
+    Through,
+    /// The road behind the junction is full.
+    Full,
+    /// Somebody stands in a lane that does not lead where he goes.
+    Lane,
+    /// A bicycle rides ahead.
+    Bicycle,
+}
+
+impl Cause {
+    pub const COUNT: usize = 8;
+
+    /// All of them, as [`crate::measure::Strain::behind`] numbers them.
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::None,
+        Self::Red,
+        Self::Left,
+        Self::Right,
+        Self::Through,
+        Self::Full,
+        Self::Lane,
+        Self::Bicycle,
+    ];
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Vehicle {
     /// Its number among the trips of the hour.
@@ -243,6 +278,9 @@ pub struct Vehicle {
     pub place: Place,
     /// Metres from the beginning of the link or turn to its front.
     pub at: f64,
+    /// Where on its first link it set out, and where on the last it wants to be.
+    pub begun_at: f64,
+    pub arrives_at: f64,
     pub speed: f64,
     /// It has just lost speed, by its brakes.
     pub brakes: bool,
@@ -258,6 +296,8 @@ pub struct Vehicle {
     pub came_by: Option<TurnId>,
     /// What keeps it from being as fast as the road allows here.
     pub bound: Bound,
+    /// What it waits for, or those before it.
+    pub cause: Cause,
     /// The lanes from which its route goes on, one bit each.
     pub lanes: u32,
     /// Ticks until it may change lanes again.

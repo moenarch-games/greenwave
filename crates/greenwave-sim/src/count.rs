@@ -46,6 +46,8 @@ pub struct Count {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Counts {
     pub movements: Vec<Vec<Count>>,
+    /// The cars an hour from one link to another that these are made of.
+    pairs: BTreeMap<(LinkId, LinkId), f64>,
 }
 
 impl Counts {
@@ -82,7 +84,7 @@ impl Counts {
                 }
             }
         }
-        Self::between(network, &pairs)
+        Self::between(network, pairs)
     }
 
     /// The counts if so many an hour go from one link to another, by the shortest way.
@@ -103,7 +105,7 @@ impl Counts {
                 }
             }
         }
-        Self::between(network, &pairs)
+        Self::between(network, pairs)
     }
 
     /// The counts of an hour that was played: who came to each junction, and which way they wanted
@@ -115,11 +117,11 @@ impl Counts {
             let hourly = f64::from(*came) * 3600.0 / span as f64 * PEAK;
             *pairs.entry((turn.from, turn.to)).or_default() += hourly;
         }
-        Self::between(network, &pairs)
+        Self::between(network, pairs)
     }
 
     /// The counts by movement of those who go from one link to another.
-    fn between(network: &Network, pairs: &BTreeMap<(LinkId, LinkId), f64>) -> Self {
+    fn between(network: &Network, pairs: BTreeMap<(LinkId, LinkId), f64>) -> Self {
         let movements = (0..network.junctions.len())
             .map(|junction| {
                 let place = &network.junctions[junction];
@@ -151,7 +153,13 @@ impl Counts {
                     .collect()
             })
             .collect();
-        Self { movements }
+        Self { movements, pairs }
+    }
+
+    /// The same traffic where the roads are marked in another way.
+    #[must_use]
+    pub fn on(&self, network: &Network) -> Self {
+        Self::between(network, self.pairs.clone())
     }
 
     /// Cars an hour that one lane would let through in the time each phase needs for those who
@@ -230,6 +238,7 @@ impl Counts {
             count.left *= traffic;
             count.others *= traffic;
         }
+        counts.pairs.values_mut().for_each(|cars| *cars *= traffic);
         counts
     }
 

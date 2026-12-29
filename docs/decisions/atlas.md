@@ -76,8 +76,9 @@ What works today is described in the [README](../../README.md).
   Münster, Eberstadt with the A 5. They were taken for their signals, their bicycles and a motorway
   with slip roads at a size a page can hold. Recommended: ask for a place the owner knows.
 - **Q10.i1** Which tool comes next? D3 names lanes, bicycle and bus lanes, one-way streets and
-  closures; none of them is in this milestone, and there are no buses. Recommended: bicycle lanes
-  and lanes for turning first, since they decide between the two kinds of traffic there are.
+  closures. Interim: lanes for turning and for bicycles came first, since they decide between the two
+  kinds of traffic there are; one-way streets and closures follow, and lanes for buses once there are
+  buses. Recommended: keep that order.
 - **Q11.i1** Does the game drive on the left too? Interim: no; a file from a country that does is
   driven on the right, and the import does not notice. Recommended: refuse such a file with a
   sentence until it can.
@@ -92,8 +93,9 @@ What works today is described in the [README](../../README.md).
   or a lane that ends waits for as long as the main road is full. Recommended: keep it.
 - **Q12.i1** People on foot: they are not in the game, so signals have no green for them. Interim:
   signals may be switched off only where nobody on foot has to cross more than one lane in a
-  direction; without that rule switching everything off was the best plan everywhere. Recommended:
-  give signals a shortest green for crossing before there are people to see.
+  direction; without that rule switching everything off was the best plan everywhere. It counts the
+  lanes as they are marked now, so a second lane is refused where signals are off. Recommended: give
+  signals a shortest green for crossing before there are people to see.
 - **Q15.i2** How do vehicles gain and lose speed (D7.i2)? Interim: each kind has a pull from standing
   that fades with speed, a way of braking at ease and one at need, a distance it keeps, and a pull
   to the side it accepts in a bend; the speed of a bend is the square root of that pull times the
@@ -143,3 +145,30 @@ What works today is described in the [README](../../README.md).
   join lets about as many through as before it filled (`--example join`), so either would only move
   the waiting to another place, and the game would teach something it cannot show. Recommended: wait
   until drivers in a jam leave more room than those who flow; that is a change of its own.
+- **Q25.i5** How wide is a road? The lanes, the cars parked and the bicycles share what there is from
+  kerb to kerb, and few maps say how much that is. Interim: `width` where the map has it; else the
+  lanes there are, each as wide as usual for its road (3.75 m on a motorway, 3.5 m on a main road, 3.25
+  m on one below, 3 m in a side street, 3.5 m where that is one-way), with 1.75 m for a cycle lane and 2 m
+  for a row of parked cars, more where they stand across. The narrowest piece between two junctions
+  counts for all of it. The road's panel shows this cross-section and says whether it is guessed.
+  Recommended: keep it. A guessed road has no metre to spare, so the guess never gives the player room
+  that may not be there; it refuses some that is.
+- **Q26.i5** How little is enough? Interim: no lane for cars under 2.75 m, unless it was narrower before;
+  in lanes under 3 m nobody drives over 40 km/h; a cycle lane has 1.75 m, or 1.5 m where the cars would
+  have to slow down for it. Recommended: keep it. Taking the width from the cars' speed rather than from
+  a lane is the cheap way out, and the panel names it as what was paid.
+- **Q27.i5** What does marking cost? Interim: €800 a road and €12 a metre for each direction whose lanes
+  change, €1,500 for arrows alone, €4,000 for a short lane before the junction. Other phases for the
+  signals there cost what they always do. Guesses, as in Q8.i1. Recommended: keep them until somebody has
+  played with them; a cycle lane along one stretch then costs less than new phases, and one along a
+  whole road most of the budget.
+- **Q28.i5** What is a short lane for turning? Interim: 45 m before the junction, or six tenths of a
+  shorter road; it takes the room of cars parked there, and the lanes beside it move together. It holds
+  some seven cars. Whoever turns after them waits in the lane beside it, with all behind him.
+  Recommended: keep it, and offer other lengths only if somebody misses them.
+- **Q29.i5** When is a road marked? Interim: at night. The hour on show begins again with the new lanes and
+  runs on quickly to where it was; limits and signals change at once, as before. Recommended: keep it.
+- **Q30.i5** May parked cars be taken away for a cycle lane? Interim: no; only a short lane before a
+  junction takes their place. Nobody in the game looks for a place to park, so it would be free, and
+  many streets are full from kerb to kerb for no other reason. Recommended: offer it with a price in
+  money and, once people park, in the time they take to find a place.

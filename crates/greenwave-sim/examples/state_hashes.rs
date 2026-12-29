@@ -8,6 +8,7 @@ use greenwave_sim::engineer::signals;
 use greenwave_sim::network::Control;
 use greenwave_sim::plan::{Command, Plan};
 use greenwave_sim::scenario::DISTRICTS;
+use greenwave_sim::section::Tool;
 use greenwave_sim::signal::{Programme, Runs};
 use greenwave_sim::world::World;
 
@@ -24,11 +25,24 @@ fn main() {
         let demand = bundled.demand(&district, Hour::Evening, 5);
         let mut world = World::new(Arc::clone(&district), demand, Plan::default());
         for tick in 0..ticks {
+            if tick == ticks / 4 {
+                // Lanes marked anew wherever they fit; the hour begins again.
+                for tool in Tool::ALL {
+                    for link in (0..district.network.links().len()).step_by(5) {
+                        let offer = world.plan.offer(&world.district, tool, link, false);
+                        if let Ok(offer) = offer {
+                            let lanes = offer.lanes;
+                            // Some would leave a crossing with too many lanes or too few.
+                            let _ = world.apply(&Command::SetLanes { lanes });
+                        }
+                    }
+                }
+            }
             if tick == ticks / 2 {
                 // Every way of running signals beside the others.
                 let ways = Runs::ALL.into_iter().cycle();
                 for ((junction, programme), runs) in
-                    signals(&district, &Plan::default()).into_iter().zip(ways)
+                    signals(&world.district, &world.plan).into_iter().zip(ways)
                 {
                     let programme = Programme {
                         runs,

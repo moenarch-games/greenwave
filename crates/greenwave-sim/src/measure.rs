@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::network::{LinkId, Network};
-use crate::vehicle::{Bound, Kind, TICKS_PER_SECOND};
+use crate::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND, Vehicle};
 use crate::world::World;
 
 /// How one kind of vehicle fared.
@@ -70,9 +70,10 @@ impl Report {
                 // As much of the way as is done, by its length.
                 let network = &world.district.network;
                 let whole: f64 = me.route.iter().map(|link| network.link(*link).length).sum();
-                let gone = me.done + me.at - trip.leaves_at;
-                let left = network.link(trip.to).length - trip.arrives_at;
-                let all = (whole - trip.leaves_at - left).max(1.0);
+                let gone = me.done + me.at - me.begun_at;
+                let last = me.route[me.route.len() - 1];
+                let left = network.link(last).length - me.arrives_at;
+                let all = (whole - me.begun_at - left).max(1.0);
                 fared.empty += trip.empty * (gone / all).clamp(0.0, 1.0);
             }
         }
@@ -107,6 +108,8 @@ pub struct Strain {
     pub stood: Vec<[f64; 2]>,
     /// The same by movement of the junction it leads to.
     pub movements: Vec<Vec<f64>>,
+    /// The same by lane, all kinds together, as [`Network::lane`] numbers them.
+    pub lanes: Vec<f64>,
     /// How much of the link's length its queue has reached at most.
     pub longest: Vec<f64>,
     /// Seconds its queue reached back to the junction before it.
@@ -119,6 +122,8 @@ pub struct Strain {
     /// Seconds they lost there against the limit, by what held them ([`Bound::ALL`]); the turn at
     /// its end counts as well.
     pub held: Vec<[f64; Bound::COUNT]>,
+    /// Seconds they lost behind others, by what these waited for ([`Cause::ALL`]).
+    pub behind: Vec<[f64; Cause::COUNT]>,
 }
 
 impl Strain {
@@ -132,11 +137,13 @@ impl Strain {
                 .iter()
                 .map(|junction| vec![0.0; junction.movements.len()])
                 .collect(),
+            lanes: vec![0.0; network.lanes],
             longest: vec![0.0; links],
             full: vec![0.0; links],
             came: vec![0; network.turns.len()],
             driven: vec![[0.0; 2]; links],
             held: vec![[0.0; Bound::COUNT]; links],
+            behind: vec![[0.0; Cause::COUNT]; links],
         }
     }
 
@@ -154,9 +161,13 @@ impl Strain {
         }
     }
 
-    /// Notes somebody who drives at `speed` for `seconds` where `allowed` would do.
-    pub fn drives(&mut self, link: LinkId, speed: f64, allowed: f64, bound: Bound, seconds: f64) {
-        self.held[link][bound as usize] += seconds * (1.0 - speed / allowed).max(0.0);
+    /// Notes `me` in a car or lorry, driving for `seconds` where `allowed` would do.
+    pub fn drives(&mut self, link: LinkId, me: &Vehicle, allowed: f64, seconds: f64) {
+        let lost = seconds * (1.0 - me.speed / allowed).max(0.0);
+        self.held[link][me.bound as usize] += lost;
+        if me.bound == Bound::Behind {
+            self.behind[link][me.cause as usize] += lost;
+        }
     }
 
     /// Metres a second people drive at on a link on the average, the time they stand included.

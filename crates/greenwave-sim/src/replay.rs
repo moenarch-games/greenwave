@@ -12,7 +12,7 @@ use crate::scenario::{Bundled, GOAL, Goal};
 use crate::world::World;
 
 /// Raised whenever the same commands no longer give the same session.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// The district a session is played in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -125,7 +125,13 @@ impl Session {
     /// Why it cannot be carried out.
     pub fn apply(&mut self, command: Command) -> Result<(), String> {
         self.world.apply(&command)?;
-        self.commands.push((self.world.tick, command));
+        if matches!(command, Command::SetLanes { .. }) {
+            // The hour has begun again.
+            self.begun_with = self.world.plan.clone();
+            self.commands.clear();
+        } else {
+            self.commands.push((self.world.tick, command));
+        }
         Ok(())
     }
 
@@ -186,9 +192,13 @@ impl Session {
 }
 
 /// The plan if the district can be run by it. A save may have been changed by hand.
-fn checked(district: &District, plan: Plan) -> Result<Plan, String> {
+fn checked(district: &Arc<District>, plan: Plan) -> Result<Plan, String> {
     let damaged = |why: String| format!("the save is damaged: {why}");
-    let mut whole = Plan::default();
+    let lanes = plan.lanes.into_iter();
+    let lanes = lanes.map(|(link, lanes)| (link, Some(lanes))).collect();
+    let mut whole = Plan::default()
+        .with(district, &Command::SetLanes { lanes })
+        .map_err(damaged)?;
     for (junction, control) in plan.controls {
         let control = Some(control);
         whole = whole

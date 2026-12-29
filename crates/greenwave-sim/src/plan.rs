@@ -2,15 +2,20 @@
 //! to be run, so taking something back costs nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::count::Counts;
 use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
-use crate::network::{Class, Control, JunctionId, LinkId, Network, Plain, Sign, Turn, Way};
+use crate::network::{
+    Class, Control, JunctionId, Lane, Link, LinkId, Markings, Network, Plain, Sign, Turn, Use, Way,
+};
 use crate::route::Chart;
+use crate::section::{self, Tool};
 use crate::signal::{Layout, Programme, Runs};
+use crate::vehicle::Kind;
 
 /// What things cost, in euros. Interim: Q8 in the decision atlas.
 pub const RETIME: u32 = 1_500;
@@ -24,6 +29,16 @@ pub const SIGNALS_OFF: u32 = 10_000;
 pub const NEW_SIGNALS: u32 = 60_000;
 pub const LIMIT: u32 = 400;
 pub const LIMIT_PER_METRE: f64 = 4.0;
+/// Marking a road's lanes anew: for each road, and for each metre of each direction whose lanes
+/// change. Interim, as those that follow: Q27.i5 in the decision atlas.
+pub const MARKING: u32 = 800;
+pub const MARKING_PER_METRE: f64 = 12.0;
+/// Other arrows on the lanes there are.
+pub const ARROWS: u32 = 1_500;
+/// A short lane before the junction.
+pub const SHORT_LANE: u32 = 4_000;
+/// The signs and islands where a road is made one-way, or two-way again.
+pub const ONE_WAY: u32 = 3_000;
 
 /// The limits a road may be given, in kilometres an hour, up to the one it was imported with.
 pub const LIMITS: [u32; 9] = [20, 30, 40, 50, 60, 70, 80, 100, 120];
@@ -42,6 +57,10 @@ pub struct District {
     /// Traffic against what the size of the roads suggests.
     pub traffic: f64,
     pub hash: u64,
+    /// The lanes that are not as they were found.
+    pub lanes: Markings,
+    /// The district as found, where some are not.
+    found: Option<Arc<District>>,
 }
 
 impl District {
@@ -93,7 +112,50 @@ impl District {
             traffic,
             controls,
             network,
+            lanes: Markings::new(),
+            found: None,
         }
+    }
+
+    /// The district before anything was marked anew.
+    #[must_use]
+    pub fn as_found(&self) -> &Self {
+        self.found.as_deref().unwrap_or(self)
+    }
+
+    /// The district with these lanes on some of its roads instead of those it was found with. Who
+    /// lives where, the traffic and its name stay; signals keep their times.
+    #[must_use]
+    pub fn marked(self: &Arc<Self>, lanes: &Markings) -> Arc<Self> {
+        if self.lanes == *lanes {
+            return Arc::clone(self);
+        }
+        let found = self.found.as_ref().unwrap_or(self);
+        if lanes.is_empty() {
+            return Arc::clone(found);
+        }
+        let network = found.network.marked(lanes);
+        let counts = found.counts.on(&network);
+        let mut controls = found.controls.clone();
+        for junction in touched(&network, lanes) {
+            controls[junction] = carried(
+                &found.network,
+                &network,
+                &counts,
+                junction,
+                &found.controls[junction],
+            );
+        }
+        Arc::new(Self {
+            chart: Chart::new(&network),
+            counts,
+            traffic: found.traffic,
+            controls,
+            hash: found.hash,
+            lanes: lanes.clone(),
+            found: Some(Arc::clone(found)),
+            network,
+        })
     }
 
     /// A programme of this layout for an average day.
@@ -131,6 +193,58 @@ impl District {
     #[must_use]
     pub fn limit(&self, link: LinkId) -> u32 {
         (self.network.link(link).limit * 3.6).round() as u32
+    }
+}
+
+/// The junctions at the ends of these links.
+fn touched(network: &Network, lanes: &Markings) -> BTreeSet<JunctionId> {
+    let ends = |link: &LinkId| [network.link(*link).from, network.link(*link).to];
+    lanes.keys().flat_map(ends).collect()
+}
+
+/// How a junction is run after roads there were marked anew, if it was run by `control` before.
+fn carried(
+    old: &Network,
+    new: &Network,
+    counts: &Counts,
+    junction: JunctionId,
+    control: &Control,
+) -> Control {
+    match control {
+        Control::RightFirst => Control::RightFirst,
+        Control::Priority { major, halt } => {
+            if *control == first_signs(old, junction) {
+                return first_signs(new, junction);
+            }
+            let arriving = &new.junctions[junction].arriving;
+            let was = |link: &LinkId| old.junctions[junction].arriving.contains(link);
+            let named = |link: &LinkId| &new.link(*link).name;
+            let goes_first = |link: &&LinkId| {
+                major.contains(*link)
+                    || (!was(link) && major.iter().any(|one| named(one) == named(link)))
+            };
+            let major: BTreeSet<LinkId> = arriving.iter().filter(goes_first).copied().collect();
+            if major.is_empty() {
+                Control::RightFirst
+            } else {
+                Control::Priority { major, halt: *halt }
+            }
+        }
+        Control::Signals(programme) => {
+            let same = programme.carried(old, new, junction);
+            if same.check(new, junction).is_ok() {
+                return Control::Signals(same);
+            }
+            // The roads are not the same any more: other phases, as long as before together.
+            let mut other = first_programme(new, counts, junction);
+            if other.phases.is_empty() {
+                return first_signs(new, junction);
+            }
+            other = other.stretched(programme.cycle());
+            other.offset = programme.offset % other.cycle().max(1);
+            other.runs = programme.runs;
+            Control::Signals(other)
+        }
     }
 }
 
@@ -286,6 +400,22 @@ pub enum Command {
     },
     /// The limit on some links, in kilometres an hour.
     SetLimit { links: Vec<LinkId>, limit: u32 },
+    /// The lanes of some links; `None` is as they were found. Their widths follow from the road's.
+    /// The hour begins again, for nobody marks a road while people drive on it.
+    SetLanes {
+        lanes: Vec<(LinkId, Option<Vec<Lane>>)>,
+    },
+}
+
+/// What a tool would do to a road or a street.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Offer {
+    pub lanes: Vec<(LinkId, Option<Vec<Lane>>)>,
+    /// Euros more than the plan costs now.
+    pub cost: i64,
+    /// Stretches it fits on, and on which it does not.
+    pub fits: usize,
+    pub refused: usize,
 }
 
 /// All that differs from the district as imported.
@@ -293,11 +423,15 @@ pub enum Command {
 pub struct Plan {
     pub controls: BTreeMap<JunctionId, Control>,
     pub limits: BTreeMap<LinkId, u32>,
+    /// The lanes of both links of every road that was marked anew.
+    pub lanes: Markings,
 }
 
 impl Plan {
+    /// How a junction is run in `district`, which has the plan's lanes.
     #[must_use]
     pub fn control<'a>(&'a self, district: &'a District, junction: JunctionId) -> &'a Control {
+        debug_assert!(self.lanes == district.lanes, "a district with other lanes");
         self.controls
             .get(&junction)
             .unwrap_or(&district.controls[junction])
@@ -312,12 +446,28 @@ impl Plan {
             .unwrap_or_else(|| district.limit(link))
     }
 
+    /// Metres a second people go at most on a link: its limit, and less where lanes are narrow.
+    #[must_use]
+    pub fn goes(&self, district: &District, link: LinkId) -> f64 {
+        let road = district.network.link(link);
+        let limit = match self.limits.get(&link) {
+            Some(limit) => f64::from(*limit) / 3.6,
+            None => road.limit,
+        };
+        if road.narrowed {
+            limit.min(section::SLOWED)
+        } else {
+            limit
+        }
+    }
+
     /// The plan with `command` carried out.
     ///
     /// # Errors
     ///
     /// Why it cannot be, in words for the player.
-    pub fn with(&self, district: &District, command: &Command) -> Result<Self, String> {
+    pub fn with(&self, district: &Arc<District>, command: &Command) -> Result<Self, String> {
+        let district = &district.marked(&self.lanes);
         let network = &district.network;
         let mut plan = self.clone();
         match command {
@@ -363,6 +513,9 @@ impl Plan {
                     if *link >= network.links().len() {
                         return Err("there is no such road".into());
                     }
+                    if !network.link(*link).is_open() {
+                        continue;
+                    }
                     let first = district.limit(*link);
                     if *limit >= first {
                         // No road is made for more than it had.
@@ -374,13 +527,192 @@ impl Plan {
                     }
                 }
             }
+            Command::SetLanes { lanes } => return self.marked(district, lanes),
         }
         Ok(plan)
     }
 
+    /// The lanes the plan has if some links get others, with their widths.
+    ///
+    /// # Errors
+    ///
+    /// Why they do not fit, in words for the player.
+    pub fn fits(
+        &self,
+        district: &District,
+        wanted: &[(LinkId, Option<Vec<Lane>>)],
+    ) -> Result<Markings, String> {
+        let found = &district.as_found().network;
+        let mut asked: BTreeMap<LinkId, &[Lane]> = BTreeMap::new();
+        for (link, lanes) in wanted {
+            if *link >= found.links().len() {
+                return Err("there is no such road".into());
+            }
+            let as_found = &found.link(*link).lanes;
+            asked.insert(*link, lanes.as_ref().unwrap_or(as_found));
+        }
+        let mut marked = self.lanes.clone();
+        let roads: BTreeSet<LinkId> = asked
+            .keys()
+            .map(|link| {
+                found
+                    .link(*link)
+                    .opposite
+                    .map_or(*link, |back| back.min(*link))
+            })
+            .collect();
+        for link in roads {
+            let back = found.link(link).opposite;
+            let get = |link: LinkId| -> Vec<Lane> {
+                match (asked.get(&link), self.lanes.get(&link)) {
+                    (Some(lanes), _) => lanes.to_vec(),
+                    (None, Some(lanes)) => lanes.clone(),
+                    (None, None) => found.link(link).lanes.clone(),
+                }
+            };
+            let new = [get(link), back.map(get).unwrap_or_default()];
+            let is_found =
+                |link: LinkId, lanes: &[Lane]| section::is_same(&found.link(link).lanes, lanes);
+            if is_found(link, &new[0]) && back.is_none_or(|back| is_found(back, &new[1])) {
+                marked.remove(&link);
+                back.map(|back| marked.remove(&back));
+                continue;
+            }
+            let (road, other) = (found.link(link), back.map(|back| found.link(back)));
+            allows(found, link, &new[0])?;
+            if let Some(back) = back {
+                allows(found, back, &new[1])?;
+            }
+            if road.for_cars() || other.is_some_and(Link::for_cars) {
+                let drives = |lanes: &[Lane]| lanes.iter().any(|lane| lane.of == Use::Traffic);
+                if !new.iter().any(|lanes| drives(lanes)) {
+                    return Err("one lane has to stay for those who live there".into());
+                }
+            }
+            let [there, against] = section::fit(road, other, [&new[0], &new[1]])?.lanes;
+            marked.insert(link, there);
+            if let Some(back) = back {
+                marked.insert(back, against);
+            }
+        }
+        Ok(marked)
+    }
+
+    /// How a road, or where `whole` is set every stretch of its street where it fits, is marked by
+    /// `tool`.
+    ///
+    /// # Errors
+    ///
+    /// Why it does not fit anywhere, in words for the player.
+    pub fn offer(
+        &self,
+        district: &District,
+        tool: Tool,
+        link: LinkId,
+        whole: bool,
+    ) -> Result<Offer, String> {
+        let network = &district.network;
+        let mut links = vec![link];
+        if whole && tool.is_for_streets() {
+            links.extend(
+                network
+                    .street(link)
+                    .into_iter()
+                    .filter(|other| *other != link),
+            );
+        }
+        let mut done: BTreeSet<LinkId> = BTreeSet::new();
+        let mut offer = Offer::default();
+        let mut refused = None;
+        for link in links {
+            let road = network
+                .link(link)
+                .opposite
+                .map_or(link, |back| back.min(link));
+            if !done.insert(road) {
+                continue;
+            }
+            let Some(marks) = tool.marks(network, link) else {
+                continue;
+            };
+            let marks: Vec<_> = marks
+                .into_iter()
+                .map(|(link, lanes)| (link, Some(lanes)))
+                .collect();
+            match self.fits(district, &marks) {
+                Ok(_) => {
+                    offer.fits += 1;
+                    offer.lanes.extend(marks);
+                }
+                Err(why) => {
+                    offer.refused += 1;
+                    refused.get_or_insert(why);
+                }
+            }
+        }
+        if offer.fits == 0 {
+            return Err(refused.unwrap_or_else(|| "there is nothing to mark here".into()));
+        }
+        let lanes = self.fits(district, &offer.lanes)?;
+        let found = &district.as_found().network;
+        offer.cost = i64::from(markings(found, &lanes)) - i64::from(markings(found, &self.lanes));
+        Ok(offer)
+    }
+
+    /// The plan with other lanes on some links, and all else brought into line with them.
+    fn marked(
+        &self,
+        district: &Arc<District>,
+        wanted: &[(LinkId, Option<Vec<Lane>>)],
+    ) -> Result<Self, String> {
+        let mut plan = self.clone();
+        plan.lanes = self.fits(district, wanted)?;
+        let new = district.marked(&plan.lanes);
+        still_reaches(district.as_found(), &new)?;
+        plan.follow(district, &new)?;
+        Ok(plan)
+    }
+
+    /// Brings signals, signs and limits set for the lanes of `old` into line with those of `new`.
+    fn follow(&mut self, old: &District, new: &District) -> Result<(), String> {
+        let mut junctions = touched(&new.network, &old.lanes);
+        junctions.extend(touched(&new.network, &new.lanes));
+        for junction in junctions {
+            let Some(control) = self.controls.remove(&junction) else {
+                continue;
+            };
+            let (networks, counts) = ((&old.network, &new.network), &new.counts);
+            let control = carried(networks.0, networks.1, counts, junction, &control);
+            if matches!(new.controls[junction], Control::Signals(_))
+                && !matches!(control, Control::Signals(_))
+                && let Some(lanes) = keeps_signals(&new.network, junction)
+            {
+                return Err(format!(
+                    "the signals are off at {}, and people on foot would cross {lanes} lanes there",
+                    new.network.name(junction)
+                ));
+            }
+            if control != new.controls[junction] {
+                self.controls.insert(junction, control);
+            }
+        }
+        for (link, road) in new.network.links().iter().enumerate() {
+            let was_open = old.network.link(link).is_open();
+            if !road.is_open() {
+                self.limits.remove(&link);
+            } else if let Some(back) = road.opposite.filter(|_| !was_open)
+                && let Some(limit) = self.limits.get(&back).copied()
+            {
+                self.limits.insert(link, limit);
+            }
+        }
+        Ok(())
+    }
+
     /// What the plan costs, in euros.
     #[must_use]
-    pub fn cost(&self, district: &District) -> u32 {
+    pub fn cost(&self, district: &Arc<District>) -> u32 {
+        let district = district.marked(&self.lanes);
         let controls: u32 = self
             .controls
             .iter()
@@ -392,15 +724,156 @@ impl Plan {
             .map(|link| {
                 let link = district.network.link(*link);
                 let whole = f64::from(LIMIT) + LIMIT_PER_METRE * link.length;
-                if link.opposite.is_some() {
+                let back = link.opposite.map(|back| district.network.link(back));
+                if back.is_some_and(Link::is_open) {
                     whole / 2.0
                 } else {
                     whole
                 }
             })
             .sum();
-        controls + limits.round() as u32
+        controls + limits.round() as u32 + markings(&district.as_found().network, &self.lanes)
     }
+}
+
+/// What it costs to mark the lanes of these links.
+#[must_use]
+pub fn markings(found: &Network, lanes: &Markings) -> u32 {
+    let roads = lanes.keys().filter(|link| {
+        let back = found.link(**link).opposite;
+        back.is_none_or(|back| back > **link)
+    });
+    let costs = roads.map(|link| {
+        let back = found.link(*link).opposite;
+        marking(
+            found,
+            *link,
+            [&lanes[link], back.map_or(&[], |back| &lanes[&back])],
+        )
+    });
+    costs.sum::<f64>().round() as u32
+}
+
+/// What it costs to give a road these lanes, those of `link` and those of the other direction.
+fn marking(found: &Network, link: LinkId, lanes: [&[Lane]; 2]) -> f64 {
+    let road = found.link(link);
+    let old = [
+        &road.lanes[..],
+        road.opposite.map_or(&[], |back| &found.link(back).lanes),
+    ];
+    let of = |lanes: &[Lane]| -> Vec<(Use, bool)> {
+        let full = lanes.iter().filter(|lane| lane.short.is_none());
+        full.map(|lane| (lane.of, lane.apart)).collect()
+    };
+    let drives = |lanes: &[Lane]| lanes.iter().any(|lane| lane.of == Use::Traffic);
+    let (mut cost, mut is_marked, mut turns) = (0.0, false, false);
+    for (old, new) in old.into_iter().zip(lanes) {
+        let is_other = of(old) != of(new);
+        if is_other {
+            cost += MARKING_PER_METRE * road.length;
+        }
+        if new.iter().any(|lane| lane.short.is_some()) {
+            cost += f64::from(SHORT_LANE);
+        } else if !is_other && !section::is_same(old, new) {
+            cost += f64::from(ARROWS);
+        }
+        is_marked |= is_other;
+        turns |= drives(old) != drives(new);
+    }
+    if is_marked {
+        cost += f64::from(MARKING);
+    }
+    if turns {
+        cost += f64::from(ONE_WAY);
+    }
+    cost
+}
+
+/// Whether a link may have these lanes at all, however wide the road is.
+fn allows(found: &Network, link: LinkId, lanes: &[Lane]) -> Result<(), String> {
+    let road = found.link(link);
+    let kept = |lanes: &[Lane]| lanes.iter().filter(|lane| lane.apart).count();
+    if kept(&road.lanes) != kept(lanes) {
+        return Err("the track beside the road stays".into());
+    }
+    let order = |lane: &Lane| match lane.of {
+        Use::Bicycles => 0,
+        Use::Buses => 1,
+        Use::Traffic => 2,
+    };
+    if !lanes.iter().map(order).is_sorted() {
+        return Err("bicycles keep to the kerb, and buses beside them".into());
+    }
+    if lanes.iter().filter(|lane| order(lane) == 0).count() > 1 {
+        return Err("bicycles need one lane of their own, not two".into());
+    }
+    let is_gate = |gate: &crate::network::Gate| [gate.into, gate.out].contains(&Some(link));
+    if found.plain.gates.iter().any(is_gate) {
+        let has = |lanes: &[Lane], of: Use| lanes.iter().any(|lane| lane.of == of);
+        if has(&road.lanes, Use::Traffic) && !has(lanes, Use::Traffic) {
+            return Err("this road leads out of the district and has to stay open".into());
+        }
+    }
+    let mut last = Way::Right;
+    for arrows in lanes.iter().filter_map(|lane| lane.arrows) {
+        let ways = [
+            (arrows.right, Way::Right),
+            (arrows.through, Way::Through),
+            (arrows.left, Way::Left),
+        ];
+        let mut shown = ways.into_iter().filter(|(is_shown, _)| *is_shown);
+        let Some((_, first)) = shown.next() else {
+            continue;
+        };
+        if first < last {
+            return Err("those who turn would cross the ones beside them".into());
+        }
+        last = shown.next_back().map_or(first, |(_, way)| way);
+    }
+    Ok(())
+}
+
+/// Refuses lanes by which somebody could no longer get to where he goes.
+fn still_reaches(old: &District, new: &District) -> Result<(), String> {
+    let (before, after) = (&old.network, &new.network);
+    for kind in [Kind::Car, Kind::Bicycle] {
+        let closes =
+            |link: &LinkId| before.link(*link).takes(kind) && !after.link(*link).takes(kind);
+        if !new.lanes.keys().any(closes) {
+            continue;
+        }
+        let gates = &before.plain.gates;
+        let ends = |link: &LinkId| {
+            let road = before.link(*link);
+            let leads = |gate: &crate::network::Gate| [gate.into, gate.out].contains(&Some(*link));
+            road.takes(kind) && (road.homes + road.jobs >= 1.0 || gates.iter().any(leads))
+        };
+        let ends: Vec<LinkId> = (0..before.links().len()).filter(ends).collect();
+        let now = |link: LinkId| after.open_for(link, kind);
+        for from in &ends {
+            let reached = old.chart.reaches(kind, *from);
+            let still = now(*from).map(|from| new.chart.reaches(kind, from));
+            for to in ends.iter().filter(|to| reached[**to]) {
+                let is_reached = still
+                    .as_ref()
+                    .zip(now(*to))
+                    .is_some_and(|(still, to)| still[to]);
+                if !is_reached {
+                    let name = |link: LinkId| match &before.link(link).name[..] {
+                        "" => "a road without a name",
+                        name => name,
+                    };
+                    let who = if kind.is_bicycle() { "ride" } else { "drive" };
+                    return Err(format!(
+                        "nobody could {who} from {} to {} any more",
+                        name(*from),
+                        name(*to)
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What the loops cost that signals need to run so.

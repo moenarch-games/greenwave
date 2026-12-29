@@ -49,6 +49,12 @@ impl Trial {
         self.world.tick as f64 / (self.world.demand.end * crate::vehicle::TICKS_PER_SECOND) as f64
     }
 
+    /// The district with the plan's lanes.
+    #[must_use]
+    pub fn district(&self) -> &Arc<District> {
+        &self.world.district
+    }
+
     #[must_use]
     pub fn plan(&self) -> &Plan {
         &self.world.plan

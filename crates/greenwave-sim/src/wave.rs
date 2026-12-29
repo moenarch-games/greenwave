@@ -1,6 +1,8 @@
 //! What two neighbouring signals have to do with each other: when those the one lets go reach the
 //! other, and what it shows them then.
 
+use std::sync::Arc;
+
 use crate::network::{Control, JunctionId, LinkId, Way};
 use crate::plan::{Command, District, Plan};
 use crate::route::Alone;
@@ -112,7 +114,7 @@ pub fn road(district: &District, plan: &Plan, over: &Approach) -> Vec<Approach> 
 /// What makes a green wave of a road: one cycle for all its signals, the longest there is among
 /// them, and each turns green as those the one before has let go arrive.
 #[must_use]
-pub fn along(district: &District, plan: &Plan, road: &[Approach]) -> Vec<Command> {
+pub fn along(district: &Arc<District>, plan: &Plan, road: &[Approach]) -> Vec<Command> {
     let programme = |plan: &Plan, junction| match plan.control(district, junction) {
         Control::Signals(programme) => Some(programme.clone()),
         _ => None,
@@ -166,7 +168,7 @@ impl Approach {
     /// Seconds a car takes that sets out from standing: it has to get going, and bends slow it.
     #[must_use]
     pub fn seconds(&self, district: &District, plan: &Plan) -> f64 {
-        let limit = |link| f64::from(plan.limit(district, link)) / 3.6;
+        let limit = |link| plan.goes(district, link);
         let drive = Alone::new(&district.network, Kind::Car, &self.links, limit);
         drive.seconds(0.0, drive.long(), 0.0)
     }

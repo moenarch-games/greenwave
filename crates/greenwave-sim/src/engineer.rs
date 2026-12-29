@@ -1,18 +1,20 @@
 //! Scripted engineers. They change a district by the commands a person has, within the same
 //! budget, and know nothing a person cannot see. They judge the rules: see `examples/engineers`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
 use crate::measure::Report;
-use crate::network::{Class, Control, JunctionId, LinkId, Network};
+use crate::network::{Class, Control, JunctionId, LinkId, Network, Use};
 use crate::plan::{Command, District, Plan, main_road};
-use crate::scenario::Goal;
+use crate::scenario::{Goal, Standing};
+use crate::section::{self, Marks};
 use crate::signal::{GREEN, Layout, Programme, Runs};
 use crate::trial::{Verdict, run};
+use crate::vehicle::Cause;
 use crate::wave::{Approach, along, approaches, road};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +47,26 @@ pub enum Engineer {
     WorkedWave,
     /// A wave first, then looks.
     Both { trials: u32 },
+    /// A lane for those who turn left where cars lose most behind them, as far as the money goes.
+    TurnLanes,
+    /// Lanes for bicycles where cars lose most behind them and the road has room.
+    CycleLanes,
+    /// Lanes for bicycles along the main road, in place of a lane for cars where need be.
+    CycleRoad,
+    /// Whatever answers what people wait for, one thing after the other, kept if it helps those
+    /// it is done for.
+    Tries { trials: u32, whom: For },
+}
+
+/// Whom an engineer works for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum For {
+    /// All together, whoever pays.
+    All,
+    Motors,
+    Bicycles,
+    /// All together, but neither those who drive nor those who ride may pay for the others.
+    Fair,
 }
 
 impl Engineer {
@@ -67,6 +89,18 @@ impl Engineer {
             Self::Wave => "green wave".into(),
             Self::WorkedWave => "times worked out, then a wave".into(),
             Self::Both { trials } => format!("green wave, then looks ({trials})"),
+            Self::TurnLanes => "lanes for turning left".into(),
+            Self::CycleLanes => "cycle lanes where there is room".into(),
+            Self::CycleRoad => "cycle lanes along the main road".into(),
+            Self::Tries { trials, whom } => {
+                let whom = match whom {
+                    For::All => "all",
+                    For::Motors => "cars",
+                    For::Bicycles => "bicycles",
+                    For::Fair => "both alike",
+                };
+                format!("tries everything for {whom} ({trials})")
+            }
         }
     }
 
@@ -147,6 +181,40 @@ impl Engineer {
                 let plan = worked_out(district, demand);
                 return wave(district, demand, goal, &plan);
             }
+            Self::TurnLanes => {
+                let causes = [Cause::Left];
+                return marks(district, demand, goal, &causes, |network, link| {
+                    section::left_lane(network, link)
+                        .into_iter()
+                        .chain(section::short_left(network, link))
+                        .collect()
+                });
+            }
+            Self::CycleLanes => {
+                let causes = [Cause::Bicycle];
+                return marks(district, demand, goal, &causes, |network, link| {
+                    let both = section::both_ways(network, link, section::cycle_lane);
+                    both.into_iter()
+                        .chain(section::cycle_lane(network, link))
+                        .collect()
+                });
+            }
+            Self::CycleRoad => {
+                for link in arterial(district, &plan).iter().flat_map(|one| &one.links) {
+                    for marking in [section::cycle_lane, section::cycle_lane_for_cars] {
+                        let there = district.marked(&plan.lanes);
+                        let marks = section::both_ways(&there.network, *link, marking);
+                        let next = marks.map(|marks| plan.with(&there, &paint(marks)));
+                        if let Some(Ok(next)) = next {
+                            plan = next;
+                            break;
+                        }
+                    }
+                }
+            }
+            Self::Tries { trials, whom } => {
+                return tries(district, demand, goal, plan, trials, whom);
+            }
             Self::Both { trials } => {
                 let plan = wave(district, demand, goal, &plan);
                 return look(district, demand, goal, plan, trials);
@@ -207,6 +275,184 @@ fn worked_out(district: &Arc<District>, demand: &Arc<Demand>) -> Plan {
         programme.offset = old.offset % programme.cycle();
         if let Ok(next) = plan.with(district, &set(junction, programme)) {
             plan = next;
+        }
+    }
+    plan
+}
+
+fn paint(marks: Marks) -> Command {
+    let lanes = marks.into_iter();
+    Command::SetLanes {
+        lanes: lanes.map(|(link, lanes)| (link, Some(lanes))).collect(),
+    }
+}
+
+/// Marks lanes where cars lose most behind those who wait for `causes`, the first of the markings
+/// that fits, as far as the money goes.
+fn marks(
+    district: &Arc<District>,
+    demand: &Arc<Demand>,
+    goal: &Goal,
+    causes: &[Cause],
+    markings: impl Fn(&Network, LinkId) -> Vec<Marks>,
+) -> Plan {
+    let mut plan = Plan::default();
+    let strain = run(district, demand, plan.clone()).strain;
+    let lost = |link: &LinkId| -> f64 {
+        let behind = &strain.behind[*link];
+        causes.iter().map(|cause| behind[*cause as usize]).sum()
+    };
+    let mut links: Vec<LinkId> = (0..district.network.links().len())
+        .filter(|link| lost(link) > 60.0)
+        .collect();
+    links.sort_by(|a, b| lost(b).total_cmp(&lost(a)).then(a.cmp(b)));
+    for link in links {
+        let there = district.marked(&plan.lanes);
+        for marks in markings(&there.network, link) {
+            if let Ok(next) = plan.with(&there, &paint(marks))
+                && next.cost(district) <= goal.budget
+            {
+                plan = next;
+                break;
+            }
+        }
+    }
+    plan
+}
+
+/// Something to try, how much time is lost where it would help, and where that is.
+struct Idea {
+    commands: Vec<Command>,
+    worth: f64,
+    place: (bool, usize),
+}
+
+/// What might help given what people wait for, everywhere at once.
+fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u64) -> Vec<Idea> {
+    let network = &district.network;
+    let strain = &verdict.strain;
+    let mut all = Vec::new();
+    for (junction, movements) in strain.movements.iter().enumerate() {
+        let stood = movements.iter().sum::<f64>();
+        if stood < 60.0 {
+            continue;
+        }
+        for (rank, control) in ideas(district, plan, verdict, junction, span)
+            .into_iter()
+            .enumerate()
+        {
+            let control = Some(control);
+            all.push(Idea {
+                commands: vec![Command::SetControl { junction, control }],
+                worth: stood / (2 + rank) as f64,
+                place: (false, junction),
+            });
+        }
+    }
+    for (link, road) in network.links().iter().enumerate() {
+        let behind = &strain.behind[link];
+        let lefts = behind[Cause::Left as usize] + 0.3 * behind[Cause::Red as usize];
+        let turning = [section::left_lane, section::short_left];
+        for marks in turning.iter().filter_map(|marking| marking(network, link)) {
+            // The same, and a green of their own.
+            let mut commands = vec![paint(marks)];
+            if lefts > 60.0 {
+                all.push(Idea {
+                    commands: commands.clone(),
+                    worth: lefts,
+                    place: (true, link),
+                });
+            }
+            let there = plan.with(district, &commands[0]);
+            if let (true, Ok(there)) = (lefts > 60.0, there) {
+                let marked = district.marked(&there.lanes);
+                if let Control::Signals(old) = there.control(&marked, road.to) {
+                    let mut apart = marked.programme(road.to, Layout::LeftApart, old.cycle());
+                    apart.offset = old.offset;
+                    commands.push(set(road.to, apart));
+                    all.push(Idea {
+                        commands,
+                        worth: 0.8 * lefts,
+                        place: (true, link),
+                    });
+                }
+            }
+        }
+        let bicycles = behind[Cause::Bicycle as usize] + strain.stood[link][1];
+        if bicycles > 60.0
+            && road
+                .cycle_lane()
+                .is_some_and(|lane| road.lanes[lane].of == Use::Traffic)
+        {
+            let along = network.course(link);
+            for (rank, marking) in [section::cycle_lane, section::cycle_lane_for_cars]
+                .into_iter()
+                .enumerate()
+            {
+                let one = section::both_ways(network, link, marking);
+                let there: Marks = along
+                    .iter()
+                    .filter_map(|link| marking(network, *link))
+                    .flatten()
+                    .collect();
+                let there = (there.len() > 1).then_some(there);
+                for (more, marks) in [one, there].into_iter().enumerate() {
+                    all.extend(marks.map(|marks| Idea {
+                        commands: vec![paint(marks)],
+                        worth: bicycles / (1 + rank + more) as f64,
+                        place: (true, link),
+                    }));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// Tries one thing after the other where most time is lost, and keeps what helps `whom`.
+fn tries(
+    found: &Arc<District>,
+    demand: &Arc<Demand>,
+    goal: &Goal,
+    start: Plan,
+    trials: u32,
+    whom: For,
+) -> Plan {
+    let mut plan = start;
+    let mut verdict = run(found, demand, plan.clone());
+    let first = verdict.report;
+    let score = |report: &Report| match whom {
+        For::All | For::Fair => report.all().lost(),
+        For::Motors => report.motors().lost(),
+        For::Bicycles => report.kinds[2].lost(),
+    };
+    let mut tried: Vec<Vec<Command>> = Vec::new();
+    let mut visits: BTreeMap<(bool, usize), u32> = BTreeMap::new();
+    let mut left = trials.saturating_sub(1);
+    while left > 0 {
+        let district = found.marked(&plan.lanes);
+        let worth = |idea: &Idea| idea.worth / f64::from(1 + visits.get(&idea.place).unwrap_or(&0));
+        let best = everything(&district, &plan, &verdict, demand.span)
+            .into_iter()
+            .filter(|idea| !tried.contains(&idea.commands))
+            .max_by(|a, b| worth(a).total_cmp(&worth(b)));
+        let Some(idea) = best else { break };
+        tried.push(idea.commands.clone());
+        let mut next = Ok(plan.clone());
+        for command in &idea.commands {
+            next = next.and_then(|plan| plan.with(&district, command));
+        }
+        let Ok(next) = next else { continue };
+        if next == plan || next.cost(&district) > goal.budget {
+            continue;
+        }
+        left -= 1;
+        *visits.entry(idea.place).or_default() += 1;
+        let after = run(found, demand, next.clone());
+        let standing = Standing::new(goal, 0, &first, &after.report);
+        let pays = whom == For::Fair && !(standing.spares_motors && standing.spares_bicycles);
+        if !pays && score(&after.report) < score(&verdict.report) - 0.05 {
+            (plan, verdict) = (next, after);
         }
     }
     plan

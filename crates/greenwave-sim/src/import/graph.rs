@@ -269,7 +269,7 @@ fn beside_roads(roads: &mut Vec<(i64, Vec<i64>, Road)>, ground: &Ground) {
         if let Some(course) = course
             && course.lanes.iter().all(|lane| lane.of != Use::Bicycles)
         {
-            course.lanes.insert(0, Lane::plain(Use::Bicycles));
+            course.lanes.insert(0, Lane::track());
             course.cycling = true;
         }
     }
@@ -362,11 +362,7 @@ fn join_pieces(web: &mut Web, elements: &OsmElements) {
         }
         let one = turn(&web.edges[first], true);
         let two = turn(&web.edges[second], false);
-        let mut same = two.road.clone();
-        same.name.clone_from(&one.road.name);
-        let is_same_name = one.road.name == two.road.name || one.road.name.is_empty();
-        if one.road != same
-            || !is_same_name
+        if !one.road.goes_on(&two.road)
             || one.a == two.b
             || one.sign_there.is_some()
             || two.sign_back.is_some()
@@ -383,7 +379,10 @@ fn join_pieces(web: &mut Web, elements: &OsmElements) {
             b: two.b,
             path,
             nodes,
-            road: two.road,
+            road: Road {
+                room: one.road.narrower(&two.road),
+                ..two.road
+            },
             way_a: one.way_a,
             way_b: two.way_b,
             sign_there: two.sign_there,
@@ -648,24 +647,6 @@ fn assemble(
             web.edges[half.edge].b
         }
     };
-    let halves = |node: usize| {
-        web.ends[node]
-            .iter()
-            .flat_map(|edge| {
-                [
-                    Half {
-                        edge: *edge,
-                        back: false,
-                    },
-                    Half {
-                        edge: *edge,
-                        back: true,
-                    },
-                ]
-            })
-            .filter(move |half| start(*half) == node && course(*half).is_some())
-    };
-
     // How wide the roads at each node are, to know where the junction begins.
     let mut plain = Plain::default();
     let mut numbers: BTreeMap<usize, usize> = BTreeMap::new();
@@ -715,32 +696,48 @@ fn assemble(
                 path.reverse();
             }
             link_of.insert(half, plain.links.len());
-            plain.links.push(Link {
-                from,
-                to,
-                length: length(&path).max(4.0),
-                path,
-                lanes: course.lanes.clone(),
-                limit: course.limit,
-                class: edge.road.class,
-                name: edge.road.name.clone(),
-                opposite: None,
-                ring: edge.road.ring,
-                cycling: course.cycling,
-                sign: if back {
-                    edge.sign_back
-                } else {
-                    edge.sign_there
-                },
-                homes: 0.0,
-                jobs: 0.0,
-            });
+            plain.links.push(built(edge, back, from, to, path, course));
         }
         if plain.links.len() == first + 2 {
             plain.links[first].opposite = Some(first + 1);
             plain.links[first + 1].opposite = Some(first);
         }
     }
+    // A one-way street has another direction too, which nobody may take as yet.
+    for (id, edge) in web.edges.iter().enumerate() {
+        let halves = [false, true].map(|back| Half { edge: id, back });
+        let there = halves.map(|half| link_of.get(&half).copied());
+        let (link, half) = match there {
+            [Some(link), None] => (link, halves[1]),
+            [None, Some(link)] => (link, halves[0]),
+            _ => continue,
+        };
+        if !can_be_turned(web, &plain, id, link) {
+            continue;
+        }
+        let one = &plain.links[link];
+        let mut path = one.path.clone();
+        path.reverse();
+        let none = Course {
+            lanes: Vec::new(),
+            limit: one.limit,
+            cycling: one.cycling,
+        };
+        let mut other = built(edge, half.back, one.to, one.from, path, &none);
+        other.opposite = Some(link);
+        plain.links[link].opposite = Some(plain.links.len());
+        link_of.insert(half, plain.links.len());
+        plain.links.push(other);
+    }
+    let halves = |node: usize| {
+        let both = |edge: &usize| [false, true].map(|back| Half { edge: *edge, back });
+        web.ends[node]
+            .iter()
+            .flat_map(both)
+            .filter(|half| start(*half) == node)
+            .filter(|half| course(*half).is_some() || link_of.contains_key(half))
+            .collect::<Vec<_>>()
+    };
     for (junction, nodes) in members.iter_mut().enumerate() {
         nodes.sort_unstable();
         nodes.dedup();
@@ -808,7 +805,65 @@ fn assemble(
         .filter_map(|node| numbers.get(&cluster[*node]).copied())
         .collect();
     plain.gates = gates(web, &plain, &link_of);
+    plain.settle();
     plain
+}
+
+/// A direction of an edge as a link.
+fn built(
+    edge: &Edge,
+    back: bool,
+    from: usize,
+    to: usize,
+    path: Vec<DVec2>,
+    course: &Course,
+) -> Link {
+    Link {
+        from,
+        to,
+        length: length(&path).max(4.0),
+        path,
+        lanes: course.lanes.clone(),
+        room: edge.road.room,
+        kerb: 0.0,
+        pinched: [None; 2],
+        narrowed: false,
+        limit: course.limit,
+        class: edge.road.class,
+        name: edge.road.name.clone(),
+        opposite: None,
+        ring: edge.road.ring,
+        cycling: course.cycling,
+        sign: if back {
+            edge.sign_back
+        } else {
+            edge.sign_there
+        },
+        homes: 0.0,
+        jobs: 0.0,
+    }
+}
+
+/// Whether a one-way road could be driven the other way: it is a street of its own, and neither a
+/// slip road, a piece of a roundabout, nor one half of a road whose other half lies beside it.
+fn can_be_turned(web: &Web, plain: &Plain, id: usize, link: usize) -> bool {
+    const HALVES: f64 = 30.0;
+    let edge = &web.edges[id];
+    let one = &plain.links[link];
+    let leads_out = [edge.a, edge.b]
+        .iter()
+        .any(|node| web.ends[*node].len() == 1);
+    if edge.road.class < Class::Tertiary || edge.road.ring || !one.for_cars() || leads_out {
+        return false;
+    }
+    let (at, to) = geometry::along(&one.path, one.length / 2.0);
+    !plain.links.iter().any(|other| {
+        let is_half = other.name == one.name && other.opposite.is_none() && other.for_cars();
+        is_half && {
+            let (apart, run) = nearest(&other.path, at);
+            apart < HALVES && geometry::along(&other.path, run).1.dot(to) < -0.8
+        }
+    })
 }
 
 /// How far before `node` a link ends, so that it leaves the junction free.
