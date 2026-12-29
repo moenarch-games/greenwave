@@ -17,7 +17,7 @@ use greenwave_sim::wave;
 use crate::app::scale_of;
 use crate::camera::Camera;
 use crate::controls::Controls;
-use crate::game::{Chosen, Game, Overlay, Page, Pointer};
+use crate::game::{Chosen, Game, Overlay, Page, Pointer, Tab};
 use crate::gpu::Gpu;
 use crate::hud;
 use crate::store::Options;
@@ -354,13 +354,17 @@ impl Stage {
             "ways" => {
                 self.begin("hammer-strasse")?;
                 self.game.finish_trials();
-                let (link, at) = *self
-                    .roads(Tool::OneWayBicycles)
-                    .first()
-                    .ok_or("no road for it")?;
-                self.game.choose(Chosen::Road(link));
-                self.press("Access", 0)?;
-                self.press(Tool::OneWayBicycles.name(), 0)?;
+                self.game.tab = Tab::Ways;
+                // The longest street that can spare a direction.
+                let mut roads = self.roads(Tool::OneWayBicycles).into_iter();
+                let at = loop {
+                    let (link, at) = roads.next().ok_or("no road for it")?;
+                    self.game.choose(Chosen::Road(link));
+                    self.press(Tool::OneWayBicycles.name(), 0)?;
+                    if self.game.cost() > 0 {
+                        break at;
+                    }
+                };
                 self.game.finish_trials();
                 self.run(2_400);
                 self.look(at, 260.0, 0.3, 0.9);
