@@ -327,6 +327,44 @@ impl Stage {
                 self.game.choose(Chosen::Junction(3));
                 self.run(600);
             }
+            "lesson-turn" => {
+                self.game
+                    .learn(Lesson::find("turn").ok_or("no such lesson")?);
+                self.game.finish_trials();
+                let (link, _) = *self
+                    .roads(Tool::ShortLeft)
+                    .first()
+                    .ok_or("no road for it")?;
+                self.game.choose(Chosen::Road(link));
+                self.press(Tool::ShortLeft.name(), 0)?;
+                self.game.finish_trials();
+                self.run(900);
+            }
+            "lesson-cycle" => {
+                self.game
+                    .learn(Lesson::find("cycle").ok_or("no such lesson")?);
+                self.game.finish_trials();
+                let (link, _) = *self
+                    .roads(Tool::CycleForCars)
+                    .first()
+                    .ok_or("no road for it")?;
+                self.game.choose(Chosen::Road(link));
+                self.run(900);
+            }
+            "ways" => {
+                self.begin("hammer-strasse")?;
+                self.game.finish_trials();
+                let (link, at) = *self
+                    .roads(Tool::OneWayBicycles)
+                    .first()
+                    .ok_or("no road for it")?;
+                self.game.choose(Chosen::Road(link));
+                self.press("Access", 0)?;
+                self.press(Tool::OneWayBicycles.name(), 0)?;
+                self.game.finish_trials();
+                self.run(2_400);
+                self.look(at, 260.0, 0.3, 0.9);
+            }
             "help" => {
                 self.begin("hammer-strasse")?;
                 self.game.page = Page::Help;
@@ -349,11 +387,13 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 19] = [
+const PICTURES: [&str; 22] = [
     "title",
     "lesson",
     "lesson-passed",
     "lesson-wave",
+    "lesson-turn",
+    "lesson-cycle",
     "hammer-strasse",
     "kolde-ring",
     "eberstadt",
@@ -368,6 +408,7 @@ const PICTURES: [&str; 19] = [
     "road",
     "lanes",
     "cycle-lanes",
+    "ways",
     "help",
 ];
 
@@ -407,6 +448,30 @@ fn learnt(stage: &mut Stage) -> Result<serde_json::Value, String> {
     }))
 }
 
+/// Plays the lesson of the short lane for turning left to its end, from the title page and back to
+/// it. Tells what it clicked.
+fn turned(stage: &mut Stage) -> Result<serde_json::Value, String> {
+    let (number, taught) = words::taught("turn").ok_or("no such lesson")?;
+    let learn = stage.press(&format!("{}. {}", number + 1, taught.name), 0)?;
+    stage.game.finish_trials();
+    stage.game.camera.settle(10.0);
+    let tool = Tool::ShortLeft;
+    let (road, _) = stage.click_road(tool)?;
+    let mark = stage.press(tool.name(), 0)?;
+    stage.game.finish_trials();
+    if !stage.game.is_met() {
+        return Err("the lane for turning left does not pass its lesson".into());
+    }
+    Ok(serde_json::json!({
+        "id": taught.id,
+        "learn": learn,
+        "road": road.to_array(),
+        "mark": mark,
+        "lost": lost(stage),
+        "menu": stage.press("Menu", 0)?,
+    }))
+}
+
 /// What each loses with the plan as it is.
 fn lost(stage: &Stage) -> f64 {
     let now = stage.game.now.as_ref();
@@ -414,8 +479,8 @@ fn lost(stage: &Stage) -> f64 {
 }
 
 /// Where `scripts/check-web.mjs` clicks in a frame of 1280 by 720, one after the other: play the
-/// first lesson to its end, begin the first district, choose signals, give their first phase more green, take the change back, let
-/// them answer to who comes, and take that back too; then mark a lane on a road and take it back.
+/// first lesson to its end and that of the turning lane, begin the first district, choose signals,
+/// give their first phase more green, take the change back, let them answer to who comes, and take that back too; then mark a lane on a road and take it back.
 /// With them the figures the game shows then, which the page has to show as well.
 fn clicks() -> Result<serde_json::Value, String> {
     let mut stage = Stage::new((1280, 720))?;
@@ -426,6 +491,7 @@ fn clicks() -> Result<serde_json::Value, String> {
     lesson["learn"] = serde_json::json!(learn);
     lesson["next"] = serde_json::json!(stage.press("Next lesson", 0)?);
     lesson["menu"] = serde_json::json!(stage.press("Menu", 0)?);
+    let turning = turned(&mut stage)?;
     let begin = stage.press("Begin", 0)?;
     stage.game.finish_trials();
     let imported = lost(&stage);
@@ -480,6 +546,7 @@ fn clicks() -> Result<serde_json::Value, String> {
         "markedCost": marked_cost,
         "unmark": unmark,
         "lesson": lesson,
+        "turning": turning,
         "begin": begin,
         "signals": clear.to_array(),
         "longer": longer,
