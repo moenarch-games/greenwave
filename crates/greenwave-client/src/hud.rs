@@ -674,9 +674,14 @@ fn clocked(
         let mut row = area.row(27.0);
         row.size.y = 24.0;
         let road = wave::road(&district, &world.plan, approach);
-        let place = row.right(62.0);
-        if road.len() > 1 && ui.button(place, &format!("Wave {}", road.len() + 1), false) {
-            wave = Some(approach.clone());
+        let button = row.right(62.0);
+        if road.len() > 1 {
+            if button.contains(ui.pointer) {
+                beside(ui, button.at.y, words::WAVE);
+            }
+            if ui.button(button, &format!("Wave {}", road.len() + 1), false) {
+                wave = Some(approach.clone());
+            }
         }
         row.right(4.0);
         if ui.button(row.right(52.0), "Match", false) {
@@ -696,6 +701,18 @@ fn clocked(
         game.join(&approach);
     } else if let Some(approach) = wave {
         game.wave(&approach);
+    }
+}
+
+/// An explanation at the left of the side panel.
+fn beside(ui: &mut Ui, top: f32, text: &str) {
+    let lines = wrapped(ui, text, 14.0, 236.0);
+    let height = 16.0 + 18.0 * lines.len() as f32;
+    let area = Area::new(ui.size.x - RIGHT - 280.0, top, 256.0, height);
+    ui.fill(area, 6.0, INK, 0.97);
+    let mut rows = area.inset(8.0);
+    for line in &lines {
+        ui.text(rows.row(18.0), line, 14.0, PAPER, Align::Left);
     }
 }
 
