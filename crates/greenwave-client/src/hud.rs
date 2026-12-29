@@ -115,7 +115,7 @@ fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
     ui.text(bar.column(142.0), &money, 16.0, color, Align::Left);
     let (text, color, share) = match game.standing() {
         Some(standing) => {
-            let color = if standing.is_met() {
+            let color = if game.is_met() {
                 GREEN
             } else if standing.saved < 0.0 {
                 RED
@@ -128,8 +128,12 @@ fn top(ui: &mut Ui, game: &mut Game, controls: &Controls) {
                 "less lost"
             };
             let part = (standing.saved.abs() * 100.0).round();
-            let text = format!("{part}% {word}, goal {:.0}%", game.goal.saving * 100.0);
-            (text, color, standing.saved / game.goal.saving)
+            if game.has_goal {
+                let text = format!("{part}% {word}, goal {:.0}%", game.goal.saving * 100.0);
+                (text, color, standing.saved / game.goal.saving)
+            } else {
+                (format!("{part}% {word}, goal to come"), FADED, 0.0)
+            }
         }
         None => ("The hour is played ahead…".into(), FADED, 0.0),
     };
@@ -294,7 +298,7 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     }
     ui.text(row, "Arrived", 15.0, PAPER, Align::Left);
     area.row(6.0);
-    if game.is_trying() {
+    if game.is_judging() {
         let mut row = area.row(LINE);
         ui.text(
             row.column(180.0),
@@ -326,15 +330,23 @@ fn verdict(game: &Game) -> (String, u32) {
     let Some(standing) = game.standing() else {
         return (String::new(), FADED);
     };
-    if standing.is_met() {
+    if !game.has_goal {
+        return (
+            "What can be asked for here is being measured.".into(),
+            FADED,
+        );
+    }
+    if game.is_met() {
         return ("The goal is met.".into(), GREEN);
     }
     if game.cost() == 0 {
-        let text = format!(
-            "The goal: {:.0}% less lost, for {}",
-            game.goal.saving * 100.0,
-            euros(game.goal.budget)
-        );
+        let (saving, budget) = (game.goal.saving * 100.0, euros(game.goal.budget));
+        let text = if game.lesson().is_none() && game.measured < 0.05 {
+            // Honest where the place is too full: signals alone do nothing for it.
+            format!("Signals alone help little here. The goal: {saving:.0}% less, for {budget}")
+        } else {
+            format!("The goal: {saving:.0}% less lost, for {budget}")
+        };
         return (text, FADED);
     }
     let text = if !standing.all_arrive {
@@ -1294,7 +1306,7 @@ fn lesson_panel(
     let Some((number, taught)) = words::taught(lesson.id) else {
         return;
     };
-    let is_passed = game.standing().is_some_and(|standing| standing.is_met());
+    let is_passed = game.is_met();
     if is_passed {
         options.pass(lesson.id);
     }
@@ -1368,10 +1380,7 @@ fn first_steps(ui: &mut Ui, game: &Game, options: &mut Options, top: f32) {
                 .as_ref()
                 .is_some_and(|session| session.world.plan.controls.len() > 1),
         ),
-        (
-            "Meet the goal",
-            game.standing().is_some_and(|standing| standing.is_met()),
-        ),
+        ("Meet the goal", game.is_met()),
     ];
     if steps.iter().all(|(_, done)| *done) {
         options.set_hints(false);
@@ -1683,7 +1692,8 @@ fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options
             game.goal.saving * 100.0,
             euros(game.goal.budget)
         ),
-        "cycle may pay for it. What you take back costs nothing.".into(),
+        "cycle may pay for it. What you take back costs nothing. In a district the goal is a good part more than".into(),
+        "the best single measure for that money saves there, tried behind the map when you begin.".into(),
         String::new(),
         "White rings are junctions with signals. A longer cycle lets more through but makes everybody wait".into(),
         "longer; between two phases nobody goes for five seconds. Where few turn left, let them go together".into(),

@@ -6,10 +6,11 @@ use std::sync::Arc;
 
 use glam::{DVec2, DVec3, Vec2};
 use greenwave_sim::demand::{Demand, Hour};
+use greenwave_sim::engineer::yardsticks;
 use greenwave_sim::import;
 use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Strain;
-use greenwave_sim::network::{Control, JunctionId, LinkId};
+use greenwave_sim::network::{Control, JunctionId, LinkId, Markings};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan, Shut};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Goal, Standing};
@@ -107,8 +108,15 @@ pub struct Game {
     /// The hour the title page offers.
     pub hour: Hour,
     pub session: Option<Session>,
-    /// What is asked for there.
+    /// What is asked for there, once it is known: a lesson has its goal, a district's follows
+    /// from what single measures save there.
     pub goal: Goal,
+    pub has_goal: bool,
+    /// The single measures still to be tried for that, whether one is on trial, and the most one
+    /// has saved.
+    yardsticks: VecDeque<Plan>,
+    measures: bool,
+    pub measured: f64,
     pub camera: Camera,
     pub speed: usize,
     pub chosen: Chosen,
@@ -152,6 +160,10 @@ impl Default for Game {
             hour: Hour::Morning,
             session: None,
             goal: GOAL,
+            has_goal: false,
+            yardsticks: VecDeque::new(),
+            measures: false,
+            measured: 0.0,
             camera: Camera::over(DVec2::ZERO, 900.0),
             speed: 2,
             chosen: Chosen::Nothing,
@@ -281,6 +293,9 @@ impl Game {
         };
         self.camera = Camera::over(DVec2::new(focus.x, -focus.y), distance);
         self.goal = session.place.goal();
+        self.has_goal = matches!(session.place, Whereabouts::Lesson(_));
+        self.yardsticks.clear();
+        (self.measures, self.measured) = (false, 0.0);
         let reach = low.abs().max(high.abs());
         self.camera.reach = reach;
         self.page = Page::Play;
@@ -343,7 +358,12 @@ impl Game {
                     .as_ref()
                     .is_some_and(|trial| *trial.plan() != Plan::default())
                 {
-                    self.trial = None;
+                    // What the goal is measured by can wait until the change is judged.
+                    let trial = self.trial.take().filter(|_| self.measures);
+                    if let Some(trial) = trial {
+                        self.yardsticks.push_front(trial.plan().clone());
+                    }
+                    self.measures = false;
                 }
                 if self.now.as_ref().is_none_or(|now| now.plan != plan) {
                     self.pending.push_back(plan);
@@ -852,7 +872,9 @@ impl Game {
         let Some(session) = &self.session else { return };
         let world = &session.world;
         if self.trial.is_none() {
-            let Some(plan) = self.pending.pop_front() else {
+            let asked = self.pending.pop_front();
+            self.measures = asked.is_none();
+            let Some(plan) = asked.or_else(|| self.yardsticks.pop_front()) else {
                 return;
             };
             self.trial = Some(Trial::new(&world.district, &world.demand, plan));
@@ -874,7 +896,25 @@ impl Game {
             verdict,
         };
         self.trial = None;
-        self.judge(judged);
+        if self.measures {
+            self.measure(&judged);
+        } else {
+            self.judge(judged);
+        }
+    }
+
+    /// Takes a single measure into account for the goal, which is set once all were tried.
+    fn measure(&mut self, judged: &Judged) {
+        if let Some(found) = &self.imported {
+            let (before, after) = (&found.verdict.report, &judged.verdict.report);
+            let standing = Standing::new(&self.goal, judged.cost, before, after);
+            self.measured = self.measured.max(standing.saved);
+        }
+        self.measures = false;
+        if self.yardsticks.is_empty() {
+            self.goal = Goal::set_by(self.measured);
+            self.has_goal = true;
+        }
     }
 
     /// Plays whatever is still to be tried to its end, for pictures and tests.
@@ -888,6 +928,19 @@ impl Game {
     fn judge(&mut self, judged: Judged) {
         if judged.plan == Plan::default() && self.imported.is_none() {
             self.imported = Some(judged.clone());
+            if !self.has_goal
+                && let Some(session) = &self.session
+            {
+                let world = &session.world;
+                let found = world.district.marked(&Markings::new());
+                let strain = &judged.verdict.strain;
+                let span = world.demand.span;
+                self.yardsticks = yardsticks(&found, strain, span, self.goal.budget).into();
+                if self.yardsticks.is_empty() {
+                    self.goal = Goal::set_by(0.0);
+                    self.has_goal = true;
+                }
+            }
         } else if let Some(now) = &self.now {
             let lost = |judged: &Judged| judged.verdict.report.all().lost();
             self.sounds.push(if lost(&judged) < lost(now) {
@@ -902,7 +955,13 @@ impl Game {
 
     #[must_use]
     pub fn is_trying(&self) -> bool {
-        self.trial.is_some() || !self.pending.is_empty()
+        self.is_judging() || self.trial.is_some() || !self.yardsticks.is_empty()
+    }
+
+    /// Whether the plan as it is has still to be judged.
+    #[must_use]
+    pub fn is_judging(&self) -> bool {
+        (self.trial.is_some() && !self.measures) || !self.pending.is_empty()
     }
 
     /// How much of the hour the trial has done.
@@ -931,6 +990,12 @@ impl Game {
         ))
     }
 
+    /// Whether the plan as last judged meets the goal, if that is known yet.
+    #[must_use]
+    pub fn is_met(&self) -> bool {
+        self.has_goal && self.standing().is_some_and(|standing| standing.is_met())
+    }
+
     /// The game in figures, for whoever looks at the page from outside.
     #[cfg(target_arch = "wasm32")]
     pub fn figures(&self) -> Vec<(&'static str, String)> {
@@ -950,12 +1015,7 @@ impl Game {
                 "data-lesson",
                 self.lesson().map_or("", |lesson| lesson.id).into(),
             ),
-            (
-                "data-met",
-                self.standing()
-                    .is_some_and(|standing| standing.is_met())
-                    .to_string(),
-            ),
+            ("data-met", self.is_met().to_string()),
             (
                 "data-clock",
                 self.session

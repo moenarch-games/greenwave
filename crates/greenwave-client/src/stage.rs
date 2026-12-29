@@ -390,7 +390,7 @@ fn learnt(stage: &mut Stage) -> Result<serde_json::Value, String> {
     stage.hud(signals, true);
     let mut presses = 0;
     let mut longer = [0.0; 2];
-    while !stage.game.standing().is_some_and(|one| one.is_met()) {
+    while !stage.game.is_met() {
         if presses == 15 {
             return Err("the first lesson cannot be passed".into());
         }
