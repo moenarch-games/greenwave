@@ -57,7 +57,8 @@ hangs. The file stays on your computer; the save holds the roads read from it.
 Every car, lorry and bicycle is on the road by itself, in steps of half a second. Each has a place
 to set out from, a place to go to, and takes the way that is fastest by what it has heard of the
 queues. It gets going as its kind does (a car takes 9 seconds to 50 km/h, a lorry 22), brakes before
-a bend or a turn to the speed it can take it at, keeps a distance it can stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
+a bend or a turn to the speed it can take it at, comes to a crossing slowly where others may go first
+and no signal says so, keeps a distance it can stop in, changes to the lane its next turn needs, waits at a red light, gives way by the signs or to
 the right, and enters a junction only when there is room behind it: a queue that reaches back blocks
 the junction before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever
 has waited for long at a side road. Bicycles are slower, need less room, may use lanes and paths
