@@ -826,6 +826,7 @@ fn built(
         lanes: course.lanes.clone(),
         room: edge.road.room,
         kerb: 0.0,
+        pinched: [None; 2],
         narrowed: false,
         limit: course.limit,
         class: edge.road.class,

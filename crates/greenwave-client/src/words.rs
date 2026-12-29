@@ -2,6 +2,7 @@
 //! traffic.
 
 use greenwave_sim::network::Control;
+use greenwave_sim::section::Tool;
 use greenwave_sim::signal::Runs;
 
 /// What a lesson says: before, what is wrong and what one can do about it; after, why it worked
@@ -127,6 +128,29 @@ pub const WORKED_OUT: &str = "Works cycle and greens out from those who came in 
 /// What the button does that sets a whole road.
 pub const WAVE: &str = "A green wave: one cycle for all signals on this road, each turning green \
      as those from the one before arrive. The other direction pays.";
+
+/// What a marking does, for whom, and who gives for it.
+#[must_use]
+pub fn tool(tool: Tool) -> &'static str {
+    match tool {
+        Tool::LeftLane => {
+            "Those who turn left have the left lane for themselves, and nobody waits behind them. \
+             All others share the lanes that are left."
+        }
+        Tool::ShortLeft => {
+            "Before the junction a short lane for turning left, cut out of the width the road has. \
+             It holds some seven cars: a longer queue still blocks the lane beside it."
+        }
+        Tool::CycleLanes => {
+            "Bicycles get a lane at each kerb: nobody drives behind them any more, and they ride past \
+             the queue. Where the road is narrow the cars' lanes shrink, and all drive slower."
+        }
+        Tool::CycleForCars => {
+            "The lane at each kerb becomes one for bicycles. Where the other lanes cannot take the \
+             cars, their queue grows."
+        }
+    }
+}
 
 /// Who goes first where there are no signals.
 #[must_use]

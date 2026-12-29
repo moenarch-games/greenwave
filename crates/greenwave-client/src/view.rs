@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use glam::{DVec2, Mat4, Quat, Vec2, Vec3, Vec4};
 use greenwave_sim::geometry::side;
-use greenwave_sim::network::{LinkId, Network, Use};
+use greenwave_sim::network::{Link, LinkId, Network, Use};
 use greenwave_sim::plan::District;
 use greenwave_sim::signal::Light;
 use greenwave_sim::vehicle::Kind;
@@ -118,6 +118,30 @@ impl Mold {
         }
     }
 
+    /// A band along a link from one distance to another, whose middle and width `across` tells.
+    fn along(
+        &mut self,
+        path: &[DVec2],
+        [from, to]: [f64; 2],
+        across: impl Fn(f64) -> (f64, f64),
+        up: f32,
+        color: u32,
+    ) {
+        let mut last = None;
+        let count = ((to - from) / 3.0).ceil().max(1.0) as usize;
+        for index in 0..=count {
+            let metres = from + (to - from) * index as f64 / count as f64;
+            let (at, heads) = greenwave_sim::geometry::along(path, metres);
+            let (aside, wide) = across(metres);
+            let right = side(heads);
+            let edge = |by: f64| placed(at + right * (aside + by), up);
+            let (a, b) = (edge(-wide / 2.0), edge(wide / 2.0));
+            if let Some((before_a, before_b)) = last.replace((a, b)) {
+                self.face(&[before_a, before_b, b, a], color);
+            }
+        }
+    }
+
     /// A house: walls and a flat roof over any outline.
     fn house(&mut self, outline: &[DVec2], height: f32, color: u32) {
         let doubled: f64 = (0..outline.len())
@@ -226,8 +250,8 @@ fn libm_atan2(y: f64, x: f64) -> f32 {
 /// What is chosen, for the picture.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Marks {
-    /// Links laid over with a colour.
-    pub links: Vec<(LinkId, u32)>,
+    /// Links, or one lane of each, laid over with a colour.
+    pub links: Vec<(LinkId, Option<usize>, u32)>,
     /// Rings around places, with their radius.
     pub rings: Vec<(DVec2, f32, u32)>,
 }
@@ -245,7 +269,7 @@ pub struct View {
     lights: Vec<InstanceId>,
     marks: Marks,
     marked: Vec<InstanceId>,
-    bands: BTreeMap<LinkId, MeshId>,
+    bands: BTreeMap<(LinkId, Option<usize>), MeshId>,
 }
 
 impl View {
@@ -450,7 +474,7 @@ impl View {
                 lights.dedup();
                 let count = lights.len().min(2);
                 let (at, to) = link.place(lane, link.length - 0.8);
-                let wide = link.lanes[lane].width() * 0.86;
+                let wide = link.across(lane, link.length).1 * 0.86;
                 for (index, light) in lights.into_iter().take(2).enumerate() {
                     let part = wide / count as f64;
                     let aside = (index as f64 + 0.5) * part - wide / 2.0;
@@ -480,13 +504,19 @@ impl View {
             return;
         }
         let mut wanted = Vec::new();
-        for (link, color) in &marks.links {
-            let mesh = *self.bands.entry(*link).or_insert_with(|| {
+        for (link, lane, color) in &marks.links {
+            let mesh = *self.bands.entry((*link, *lane)).or_insert_with(|| {
                 let road = network.link(*link);
-                let half = road.width() / 2.0;
-                let aside = if road.opposite.is_some() { half } else { 0.0 };
                 let mut band = Mold::default();
-                band.band(&road.path, aside, half, QUEUE_UP, 0xffffff);
+                if let Some(lane) = *lane {
+                    let long = greenwave_sim::geometry::length(&road.path);
+                    let along = [road.begins(lane).min(long), long];
+                    let across = |at: f64| road.across(lane, at);
+                    band.along(&road.path, along, across, QUEUE_UP, 0xffffff);
+                } else {
+                    let half = road.width() / 2.0;
+                    band.band(&road.path, road.kerb - half, half, QUEUE_UP, 0xffffff);
+                }
                 world.add_mesh(&band.0)
             });
             wanted.push(Instance {
@@ -525,23 +555,21 @@ pub fn extent(network: &Network) -> (DVec2, DVec2) {
 /// Paves a link and paints its lanes.
 fn road(mold: &mut Mold, network: &Network, id: LinkId) {
     let link = network.link(id);
+    if link.pinched.iter().any(Option::is_some) {
+        return pinched(mold, link);
+    }
     for (index, lane) in link.lanes.iter().enumerate() {
-        let color = if lane.of == Use::Bicycles {
-            CYCLING
-        } else {
-            ASPHALT
-        };
         mold.band(
             &link.path,
-            link.aside(index),
+            link.across(index, 0.0).0,
             lane.width() / 2.0 + 0.05,
             ROAD_UP,
-            color,
+            paved(lane.of),
         );
     }
     // Dashes between lanes, a line towards those who come the other way.
     for index in 1..link.lanes.len() {
-        let aside = link.aside(index) + link.lanes[index].width() / 2.0;
+        let aside = link.across(index, 0.0).0 + link.lanes[index].width() / 2.0;
         let mut at = 2.0;
         while at + 3.0 < link.length {
             let dash = greenwave_sim::geometry::cut(&link.path, at, at + 3.0);
@@ -549,11 +577,57 @@ fn road(mold: &mut Mold, network: &Network, id: LinkId) {
             at += 8.0;
         }
     }
-    if link.opposite.is_some_and(|other| other > id)
-        && link.for_cars()
-        && link.class <= greenwave_sim::network::Class::Tertiary
-    {
+    let is_first = link
+        .opposite
+        .is_some_and(|other| other > id && network.link(other).is_open());
+    if is_first && link.for_cars() && link.class <= greenwave_sim::network::Class::Tertiary {
         mold.band(&link.path, 0.0, 0.09, PAINT_UP, PAINT);
+    }
+}
+
+fn paved(of: Use) -> u32 {
+    match of {
+        Use::Bicycles => CYCLING,
+        _ => ASPHALT,
+    }
+}
+
+/// The same where a short lane takes room from the others at an end of the link.
+fn pinched(mold: &mut Mold, link: &Link) {
+    let long = greenwave_sim::geometry::length(&link.path);
+    for (index, lane) in link.lanes.iter().enumerate() {
+        let from = link.begins(index).min(long);
+        let across = |at: f64| {
+            let (aside, wide) = link.across(index, at);
+            (aside, wide + 0.1)
+        };
+        mold.along(&link.path, [from, long], across, ROAD_UP, paved(lane.of));
+        // A short lane has a line beside it, the others dashes.
+        let edge = |at: f64| {
+            let (aside, wide) = link.across(index, at);
+            (aside + wide / 2.0, 0.18)
+        };
+        if index == 0 {
+            continue;
+        }
+        if lane.short.is_some() {
+            mold.along(&link.path, [from, long], edge, PAINT_UP, PAINT);
+            continue;
+        }
+        let mut at = 2.0;
+        while at + 3.0 < long {
+            mold.along(&link.path, [at, at + 3.0], edge, PAINT_UP, PAINT);
+            at += 8.0;
+        }
+    }
+    let last = link.lanes.len().saturating_sub(1);
+    if link.for_cars() && link.opposite.is_some() {
+        let from = link.begins(last).min(long);
+        let edge = |at: f64| {
+            let (aside, wide) = link.across(last, at);
+            (aside - wide / 2.0, 0.18)
+        };
+        mold.along(&link.path, [from, long], edge, PAINT_UP, PAINT);
     }
 }
 

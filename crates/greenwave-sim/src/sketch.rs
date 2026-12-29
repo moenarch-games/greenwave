@@ -275,6 +275,7 @@ impl Road {
                     is_guess: false,
                 },
                 kerb: 0.0,
+                pinched: [None; 2],
                 narrowed: false,
                 limit: self.limit / 3.6,
                 class: self.class,

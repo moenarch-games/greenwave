@@ -13,6 +13,7 @@ use greenwave_sim::network::{Control, JunctionId, LinkId};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Goal, Standing};
+use greenwave_sim::section::Tool;
 use greenwave_sim::signal::{Layout, Programme, Runs};
 use greenwave_sim::trial::{Trial, Verdict};
 use greenwave_sim::vehicle::{Bound, TICKS_PER_SECOND};
@@ -60,6 +61,13 @@ pub enum Chosen {
     Vehicle(usize),
 }
 
+/// What a road's panel shows below what happened there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Lanes,
+    Limit,
+}
+
 /// What is laid over the roads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overlay {
@@ -88,6 +96,7 @@ impl Overlay {
 #[derive(Clone, Debug)]
 pub struct Judged {
     pub plan: Plan,
+    pub cost: u32,
     pub verdict: Verdict,
 }
 
@@ -105,6 +114,7 @@ pub struct Game {
     pub phase: usize,
     /// Whether a limit goes for the whole street.
     pub whole_street: bool,
+    pub tab: Tab,
     pub overlay: Overlay,
     /// The hour as imported, with the plan before the last change, and with the plan as it is.
     pub imported: Option<Judged>,
@@ -124,6 +134,8 @@ pub struct Game {
     /// nothing moves, and the player is told before.
     pub opening: Option<(String, Vec<u8>, u8)>,
     owed: f64,
+    /// The tick the hour on show goes on to at once, after lanes were marked and it began again.
+    catches_up: u64,
     last_places: Vec<Option<(DVec2, DVec2)>>,
     since_saved: f64,
     since_marked: f64,
@@ -143,6 +155,7 @@ impl Default for Game {
             chosen: Chosen::Nothing,
             phase: 0,
             whole_street: true,
+            tab: Tab::Lanes,
             overlay: Overlay::Queues,
             imported: None,
             before: None,
@@ -155,6 +168,7 @@ impl Default for Game {
             wants_file: false,
             opening: None,
             owed: 0.0,
+            catches_up: 0,
             last_places: Vec::new(),
             since_saved: 0.0,
             since_marked: f64::MAX,
@@ -278,6 +292,7 @@ impl Game {
         self.last_places = Vec::new();
         self.since_marked = f64::MAX;
         self.replaced = true;
+        self.catches_up = 0;
         self.session = Some(session);
     }
 
@@ -304,9 +319,17 @@ impl Game {
         let Some(session) = &mut self.session else {
             return;
         };
+        let shown = session.world.tick;
         let given = commands
             .into_iter()
             .try_for_each(|command| session.apply(command));
+        if session.world.tick < shown {
+            // The roads are drawn anew, and the hour is played again up to where it was.
+            self.catches_up = shown;
+            self.replaced = true;
+            self.last_places = Vec::new();
+            self.since_marked = f64::MAX;
+        }
         match given {
             Ok(()) => {
                 self.sounds.push("changed");
@@ -325,13 +348,7 @@ impl Game {
                 }
                 self.save();
             }
-            Err(why) => {
-                let mut why = why;
-                if let Some(first) = why.get_mut(0..1) {
-                    first.make_ascii_uppercase();
-                }
-                self.refuse(&format!("{why}."));
-            }
+            Err(why) => self.refuse(&sentence(&why)),
         }
     }
 
@@ -433,7 +450,7 @@ impl Game {
     /// Works the times of the signals chosen out from who came in the hour as last judged.
     pub fn work_out(&mut self) {
         let (Some((junction, old)), Some(now), Some(session)) =
-            (self.programme(), &self.now, &self.session)
+            (self.programme(), self.alike(), &self.session)
         else {
             self.say("The hour has to be played once before times can be worked out.");
             return;
@@ -452,17 +469,67 @@ impl Game {
         }
     }
 
-    pub fn limit(&mut self, link: LinkId, limit: u32) {
+    /// Marks the lanes of a road, or of its whole street, by a tool.
+    pub fn mark(&mut self, tool: Tool, link: LinkId) {
         let Some(session) = &self.session else { return };
+        let world = &session.world;
+        match world
+            .plan
+            .offer(&world.district, tool, link, self.whole_street)
+        {
+            Ok(offer) => {
+                let refused = offer.refused;
+                self.give(Command::SetLanes { lanes: offer.lanes });
+                if refused > 0 && self.notice.is_none() {
+                    let word = if refused == 1 { "stretch" } else { "stretches" };
+                    self.say(format!(
+                        "On {refused} {word} there is no room for it: these stay as they are."
+                    ));
+                }
+            }
+            Err(why) => self.refuse(&sentence(&why)),
+        }
+    }
+
+    /// The lanes of a road, or of its whole street, as they were found.
+    pub fn unmark(&mut self, link: LinkId) {
+        let Some(session) = &self.session else { return };
+        let lanes = self.reached(link).into_iter();
+        let lanes: Vec<_> = lanes
+            .filter(|link| session.world.plan.lanes.contains_key(link))
+            .map(|link| (link, None))
+            .collect();
+        self.give(Command::SetLanes { lanes });
+    }
+
+    /// The links a change to a road goes for: both directions, of the whole street if that is
+    /// chosen.
+    #[must_use]
+    pub fn reached(&self, link: LinkId) -> Vec<LinkId> {
+        let Some(session) = &self.session else {
+            return Vec::new();
+        };
         let network = &session.world.district.network;
-        let links = if self.whole_street {
+        if self.whole_street {
             network.street(link)
         } else {
-            [Some(link), network.link(link).opposite]
-                .into_iter()
-                .flatten()
-                .collect()
-        };
+            let both = [Some(link), network.link(link).opposite];
+            both.into_iter().flatten().collect()
+        }
+    }
+
+    /// The hour as last judged, if it was played on the lanes there are now: only then do its
+    /// figures by lane and by movement belong to these.
+    #[must_use]
+    pub fn alike(&self) -> Option<&Judged> {
+        let world = &self.session.as_ref()?.world;
+        self.now
+            .as_ref()
+            .filter(|now| now.plan.lanes == world.plan.lanes)
+    }
+
+    pub fn limit(&mut self, link: LinkId, limit: u32) {
+        let links = self.reached(link);
         self.give(Command::SetLimit { links, limit });
     }
 
@@ -679,6 +746,15 @@ impl Game {
             .filter(|(_, link)| link.for_cars())
             .map(|(id, link)| (greenwave_sim::geometry::nearest(&link.path, at).0, id))
             .min_by(|a, b| a.0.total_cmp(&b.0));
+        // Of the two directions of a road, the one on whose side the pointer is.
+        let road = road.map(|(apart, id)| {
+            let link = network.link(id);
+            let along = greenwave_sim::geometry::nearest(&link.path, at).1;
+            let (middle, to) = greenwave_sim::geometry::along(&link.path, along);
+            let is_right = (at - middle).dot(greenwave_sim::geometry::side(to)) >= 0.0;
+            let back = link.opposite.filter(|back| network.link(*back).for_cars());
+            (apart, back.filter(|_| !is_right).unwrap_or(id))
+        });
         let reach = 8.0 + self.camera.distance * 0.008;
         match road {
             Some((apart, link)) if apart < reach => Chosen::Road(link),
@@ -730,6 +806,16 @@ impl Game {
         let Some(session) = &mut self.session else {
             return;
         };
+        if self.catches_up > 0 {
+            let begun = web_time::Instant::now();
+            while session.world.tick < self.catches_up && !session.world.is_over() {
+                session.world.tick();
+                if begun.elapsed().as_secs_f64() > TRIAL_LEAST.max(seconds * TRIAL_SHARE) {
+                    return;
+                }
+            }
+            self.catches_up = 0;
+        }
         self.owed += seconds * SPEEDS[self.speed] * TICKS_PER_SECOND as f64;
         let ticks = self.owed.floor();
         self.owed -= ticks;
@@ -775,6 +861,7 @@ impl Game {
             }
         };
         let judged = Judged {
+            cost: trial.plan().cost(trial.district()),
             plan: trial.plan().clone(),
             verdict,
         };
@@ -828,10 +915,9 @@ impl Game {
     #[must_use]
     pub fn standing(&self) -> Option<Standing> {
         let (imported, now) = (self.imported.as_ref()?, self.now.as_ref()?);
-        let cost = now.plan.cost(&self.session.as_ref()?.world.district);
         Some(Standing::new(
             &self.goal,
-            cost,
+            now.cost,
             &imported.verdict.report,
             &now.verdict.report,
         ))
@@ -913,16 +999,19 @@ impl Game {
         let mut marks = Marks::default();
         match self.overlay {
             Overlay::Queues => {
+                // Lane by lane: a queue to turn left does not fill the lane beside it.
                 for (id, link) in network.links().iter().enumerate() {
-                    let stand: f64 = (0..link.lanes.len())
-                        .flat_map(|lane| &world.on_lane[network.lane(id, lane)])
-                        .filter_map(|trip| world.vehicles[*trip].as_ref())
-                        .filter(|one| one.speed < 1.0 && !one.kind.is_bicycle())
-                        .map(|one| one.kind.length() + one.kind.gap())
-                        .sum();
-                    let share = stand / (link.length * link.car_lanes().count().max(1) as f64);
-                    if let Some(color) = heat(share * 1.2) {
-                        marks.links.push((id, color));
+                    for lane in link.car_lanes() {
+                        let stand: f64 = world.on_lane[network.lane(id, lane)]
+                            .iter()
+                            .filter_map(|trip| world.vehicles[*trip].as_ref())
+                            .filter(|one| one.speed < 1.0 && !one.kind.is_bicycle())
+                            .map(|one| one.kind.length() + one.kind.gap())
+                            .sum();
+                        let long = (link.length - link.begins(lane)).max(1.0);
+                        if let Some(color) = heat(stand / long * 1.2) {
+                            marks.links.push((id, Some(lane), color));
+                        }
                     }
                 }
             }
@@ -933,7 +1022,7 @@ impl Game {
                     let most = (0..stood.len()).map(sum).fold(1.0, f64::max);
                     for id in 0..stood.len() {
                         if let Some(color) = heat((sum(id) / most).sqrt()) {
-                            marks.links.push((id, color));
+                            marks.links.push((id, None, color));
                         }
                     }
                 }
@@ -942,7 +1031,7 @@ impl Game {
                 if let Some(now) = &self.now {
                     for id in 0..network.links().len() {
                         if let Some(cause) = slowed(&now.verdict.strain, id) {
-                            marks.links.push((id, color_of(cause)));
+                            marks.links.push((id, None, color_of(cause)));
                         }
                     }
                 }
@@ -966,10 +1055,10 @@ impl Game {
                 } else {
                     vec![link]
                 };
-                marks.links.retain(|(id, _)| !links.contains(id));
+                marks.links.retain(|(id, ..)| !links.contains(id));
                 marks
                     .links
-                    .extend(links.into_iter().map(|link| (link, 0xe2b04a)));
+                    .extend(links.into_iter().map(|link| (link, None, 0xe2b04a)));
             }
             Chosen::Vehicle(trip) => marks.rings.push(self.around(trip).unwrap_or_default()),
             Chosen::Nothing => {}
@@ -1022,6 +1111,15 @@ fn heat(share: f64) -> Option<u32> {
         share if share > 0.18 => Some(0xf7c948),
         _ => None,
     }
+}
+
+/// `why` with a capital and a full stop.
+fn sentence(why: &str) -> String {
+    let mut why = why.to_owned();
+    if let Some(first) = why.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    format!("{why}.")
 }
 
 /// The game's own districts, for the title page.

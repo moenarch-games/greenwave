@@ -109,6 +109,19 @@ pub struct Room {
     pub is_guess: bool,
 }
 
+/// A stretch at one end of a link where its lanes lie closer together than elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pinch {
+    pub metres: f64,
+    /// Metres from the path to the right edge there.
+    pub kerb: f64,
+    /// How wide each lane is there against elsewhere.
+    pub scale: f64,
+}
+
+/// Metres in which lanes come together before a pinch.
+const TAPER: f64 = 12.0;
+
 /// The lanes of the links the engineer has marked anew.
 pub type Markings = BTreeMap<LinkId, Vec<Lane>>;
 
@@ -126,6 +139,9 @@ pub struct Link {
     pub room: Room,
     /// Metres from the path to the right edge of the lanes.
     pub kerb: f64,
+    /// Where it is pinched at its beginning and at its end, as a short lane takes room there.
+    #[serde(default)]
+    pub pinched: [Option<Pinch>; 2],
     /// Lanes that were made so narrow that people slow down.
     pub narrowed: bool,
     /// The speed limit as imported, in metres a second.
@@ -211,12 +227,23 @@ impl Link {
         full.map(Lane::width).sum()
     }
 
-    /// How far the middle of `lane` lies to the right of the path.
+    /// How far the middle of `lane` lies to the right of the path `metres` from the beginning,
+    /// and how wide the lane is there.
     #[must_use]
-    pub fn aside(&self, lane: usize) -> f64 {
+    pub fn across(&self, lane: usize, metres: f64) -> (f64, f64) {
         let to_kerb: f64 = self.lanes[..lane].iter().map(Lane::width).sum();
-        let middle = to_kerb + self.lanes[lane].width() / 2.0;
-        self.kerb - middle
+        let wide = self.lanes[lane].width();
+        let middle = to_kerb + wide / 2.0;
+        let mut found = (self.kerb - middle, wide);
+        for (pinch, away) in self.pinched.iter().zip([metres, self.length - metres]) {
+            if let Some(pinch) = pinch {
+                let share = ((pinch.metres + TAPER - away) / TAPER).clamp(0.0, 1.0);
+                let there = (pinch.kerb - middle * pinch.scale, wide * pinch.scale);
+                found.0 += (there.0 - found.0) * share;
+                found.1 += (there.1 - found.1) * share;
+            }
+        }
+        found
     }
 
     /// Where something on `lane` is after `metres`, and where it heads.
@@ -226,7 +253,7 @@ impl Link {
             &self.path,
             metres * length(&self.path) / self.length.max(0.1),
         );
-        (at + side(to) * self.aside(lane), to)
+        (at + side(to) * self.across(lane, metres).0, to)
     }
 }
 
@@ -439,6 +466,29 @@ impl Network {
             let found = section::found_width(old, back.map(|back| &self.plain.links[back]));
             let each = narrowest(&plain.links[id]);
             plain.links[id].narrowed = each < section::EASY - 1e-6 && each < found - 0.01;
+        }
+        for id in markings.keys().copied() {
+            let Some(short) = plain.links[id].lanes.last().and_then(|lane| lane.short) else {
+                continue;
+            };
+            let back = plain.links[id].opposite;
+            let link = &plain.links[id];
+            // All lanes side by side where the short one is, between the edges there can be.
+            let full = back.map_or(0.0, |back| plain.links[back].width());
+            let wanted = link.width() + full + link.lanes.last().map_or(0.0, Lane::width);
+            let now =
+                link.kerb + back.map_or(link.width() - link.kerb, |back| plain.links[back].kerb);
+            let there = wanted.min(link.room.wide.max(now));
+            let more = (there - now).max(0.0) / 2.0;
+            let pinch = |kerb: f64| Pinch {
+                metres: short,
+                kerb: kerb + more,
+                scale: (there / wanted).min(1.0),
+            };
+            plain.links[id].pinched[1] = Some(pinch(link.kerb));
+            if let Some(back) = back {
+                plain.links[back].pinched[0] = Some(pinch(plain.links[back].kerb));
+            }
         }
         Self::new(plain)
     }

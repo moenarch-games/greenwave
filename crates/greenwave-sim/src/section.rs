@@ -1,6 +1,8 @@
 //! How a road's width is shared out among lanes: what fits, and the markings an engineer knows.
 //! A road is only so wide, so whatever one gets another gives.
 
+use serde::{Deserialize, Serialize};
+
 use crate::network::{Arrows, CYCLE_LANE, LANE, Lane, Link, LinkId, Network, Use};
 
 /// No lane for cars is narrower. Interim, as all widths here: Q25 in the decision atlas.
@@ -283,4 +285,80 @@ pub fn both_ways(
             .flatten(),
     );
     (!marks.is_empty()).then_some(marks)
+}
+
+/// The markings a road can be given, each by its name in the panels and tables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Tool {
+    /// The leftmost lane for turning left alone.
+    LeftLane,
+    /// A short lane for turning left before the junction.
+    ShortLeft,
+    /// Lanes for bicycles on both sides, beside the lanes for cars.
+    CycleLanes,
+    /// The same, each in place of a lane for cars.
+    CycleForCars,
+}
+
+impl Tool {
+    pub const ALL: [Self; 4] = [
+        Self::LeftLane,
+        Self::ShortLeft,
+        Self::CycleLanes,
+        Self::CycleForCars,
+    ];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::LeftLane => "Left lane for turning left only",
+            Self::ShortLeft => "A short lane for turning left",
+            Self::CycleLanes => "Cycle lanes",
+            Self::CycleForCars => "Cycle lanes for a car lane",
+        }
+    }
+
+    /// Whether it marks both directions of a road, so that a whole street can have it.
+    #[must_use]
+    pub fn is_for_streets(self) -> bool {
+        matches!(self, Self::CycleLanes | Self::CycleForCars)
+    }
+
+    /// The lanes a road gets by it, if there is anything for it to do.
+    #[must_use]
+    pub fn marks(self, network: &Network, link: LinkId) -> Option<Marks> {
+        match self {
+            Self::LeftLane => left_lane(network, link),
+            Self::ShortLeft => short_left(network, link),
+            Self::CycleLanes => both_ways(network, link, cycle_lane),
+            Self::CycleForCars => both_ways(network, link, cycle_lane_for_cars),
+        }
+    }
+}
+
+/// What a road's new lanes took from those who used it before, each in a few words.
+#[must_use]
+pub fn taken(found: &Link, now: &Link) -> Vec<String> {
+    let mut taken = Vec::new();
+    let count = |link: &Link, of: Use| {
+        let full = link.lanes.iter().filter(|lane| lane.short.is_none());
+        full.filter(|lane| lane.of == of).count()
+    };
+    let (cars, left) = (count(found, Use::Traffic), count(now, Use::Traffic));
+    if left < cars {
+        let lanes = if cars - left == 1 { "lane" } else { "lanes" };
+        taken.push(format!("cars lose {} {lanes} of {cars}", cars - left));
+    }
+    if now.narrowed {
+        let wide = now.full_lanes().map(|lane| now.lanes[lane].wide);
+        let wide = wide.fold(f64::MAX, f64::min);
+        taken.push(format!("lanes of {wide:.2} m: nobody drives over 40 km/h"));
+    }
+    if now.pinched[1].is_some() && found.room.parked > 0.0 {
+        taken.push("nobody parks beside the short lane".into());
+    }
+    if count(now, Use::Bicycles) < count(found, Use::Bicycles) {
+        taken.push("bicycles lose their lane".into());
+    }
+    taken
 }
