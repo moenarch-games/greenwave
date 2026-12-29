@@ -76,9 +76,8 @@ What works today is described in the [README](../../README.md).
   Münster, Eberstadt with the A 5. They were taken for their signals, their bicycles and a motorway
   with slip roads at a size a page can hold. Recommended: ask for a place the owner knows.
 - **Q10.i1** Which tool comes next? D3 names lanes, bicycle and bus lanes, one-way streets and
-  closures. Interim: lanes for turning and for bicycles came first, since they decide between the two
-  kinds of traffic there are; one-way streets and closures follow, and lanes for buses once there are
-  buses. Recommended: keep that order.
+  closures. Interim: lanes for turning and for bicycles, one-way streets and closures are in; lanes for buses
+  wait until there are buses. Recommended: buses next, by the routes the map has.
 - **Q11.i1** Does the game drive on the left too? Interim: no; a file from a country that does is
   driven on the right, and the import does not notice. Recommended: refuse such a file with a
   sentence until it can.
@@ -172,3 +171,18 @@ What works today is described in the [README](../../README.md).
   junction takes their place. Nobody in the game looks for a place to park, so it would be free, and
   many streets are full from kerb to kerb for no other reason. Recommended: offer it with a price in
   money and, once people park, in the time they take to find a place.
+- **Q31.i6** What is closed when a road is closed? Interim: the way through, to lorries, to cars as well,
+  or to all. Whoever lives there, or has no other way to where he goes, still comes, and lorries that
+  deliver do as well. Roads that lead out of the district and motorways cannot be closed, and nothing
+  can be closed or made one-way that would leave somebody without a way. Recommended: keep it. A road
+  closed to everybody at every hour would be a building site, not a tool.
+- **Q32.i6** Do people stay away when a road is closed? Interim: no. All who came before still come, by
+  other roads, so a closure moves traffic and never removes it. Real closures lose a part of it: some
+  change to a bicycle, some do not go. Recommended: keep it until people choose how they go (Q5.i1), and
+  say so in the game, as the button does.
+- **Q33.i6** Who gets the lanes that a one-way street frees? Interim: the player says: those who still
+  drive there, bicycles both ways, or nobody. Bicycles keep the direction that cars lose only where they
+  get a lane for it. Recommended: keep it.
+- **Q34.i6** What do these cost? Interim: €1,500 for the signs that make a stretch one-way or two-way, with
+  its marking beside that as in Q27.i5; €1,500 a stretch to close it to lorries, €3,000 to close it to
+  cars, both directions together. Recommended: keep them until somebody has played with them.
