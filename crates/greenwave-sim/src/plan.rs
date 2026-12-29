@@ -839,7 +839,7 @@ fn still_reaches(old: &District, new: &District) -> Result<(), String> {
     for kind in [Kind::Car, Kind::Bicycle] {
         let closes =
             |link: &LinkId| before.link(*link).takes(kind) && !after.link(*link).takes(kind);
-        if !new.lanes.keys().any(|link| closes(link)) {
+        if !new.lanes.keys().any(closes) {
             continue;
         }
         let gates = &before.plain.gates;

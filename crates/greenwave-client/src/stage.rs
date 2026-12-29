@@ -7,7 +7,9 @@ use std::time::Instant;
 use glam::{DVec2, Vec2};
 use greenwave_sim::engineer::signals;
 use greenwave_sim::lesson::{LESSONS, Lesson};
+use greenwave_sim::network::LinkId;
 use greenwave_sim::scenario::Bundled;
+use greenwave_sim::section::Tool;
 use greenwave_sim::signal::Runs;
 use greenwave_sim::vehicle::Bound;
 use greenwave_sim::wave;
@@ -96,13 +98,14 @@ impl Stage {
         }
     }
 
-    /// Presses the button `label`, the `nth` of that name, and tells where it is.
+    /// Presses the button `label`, with a price behind it or not, the `nth` of that name, and
+    /// tells where it is.
     fn press(&mut self, label: &str, nth: usize) -> Result<[f32; 2], String> {
         let drawn = self.hud(Vec2::splat(-1.0), false);
         let at = drawn
             .buttons
             .iter()
-            .filter(|(name, _)| name == label)
+            .filter(|(name, _)| name == label || name.starts_with(&format!("{label}: ")))
             .nth(nth)
             .ok_or_else(|| format!("no button {label}"))?
             .1;
@@ -164,6 +167,46 @@ impl Stage {
             .max_by(|a, b| stood(*a).total_cmp(&stood(*b)))
     }
 
+    /// Clicks a road in clear sight where `tool` fits, and tells where.
+    fn click_road(&mut self, tool: Tool) -> Result<(Vec2, LinkId), String> {
+        let session = self.game.session.as_ref().ok_or("no session")?;
+        let world = &session.world;
+        let network = &world.district.network;
+        let mut all: Vec<(LinkId, DVec2)> = (0..network.links().len())
+            .filter(|link| {
+                let offer = world.plan.offer(&world.district, tool, *link, false);
+                offer.is_ok()
+            })
+            .filter_map(|link| {
+                let road = network.link(link);
+                let lane = road.full_lanes().next()?;
+                Some((link, road.place(lane, road.length / 2.0).0))
+            })
+            .collect();
+        all.sort_by(|a, b| {
+            network
+                .link(b.0)
+                .length
+                .total_cmp(&network.link(a.0).length)
+        });
+        for (link, at) in all {
+            let at = view::placed(at, 0.0).as_dvec3();
+            let Some(seen) = self.game.camera.project(at, self.size) else {
+                continue;
+            };
+            let clear = Vec2::new(380.0, 90.0) * self.size.y / 720.0;
+            let far = Vec2::new(880.0, 640.0) * self.size.y / 720.0;
+            if seen.cmplt(clear).any() || seen.cmpgt(far).any() {
+                continue;
+            }
+            self.hud(seen, true);
+            if self.game.chosen == Chosen::Road(link) {
+                return Ok((seen, link));
+            }
+        }
+        Err(format!("no road in sight for {}", tool.name()))
+    }
+
     fn stage(&mut self, name: &str) -> Result<(), String> {
         self.game.page = Page::Play;
         match name {
@@ -220,6 +263,28 @@ impl Stage {
                     }
                     _ => {}
                 }
+            }
+            "lanes" | "cycle-lanes" => {
+                self.begin(if name == "lanes" {
+                    "kolde-ring"
+                } else {
+                    "hammer-strasse"
+                })?;
+                self.game.finish_trials();
+                self.game.camera.settle(10.0);
+                let tool = if name == "lanes" {
+                    Tool::ShortLeft
+                } else {
+                    Tool::CycleLanes
+                };
+                let (_, link) = self.click_road(tool)?;
+                self.press(tool.name(), 0)?;
+                self.game.finish_trials();
+                self.run(2_400);
+                let session = self.game.session.as_ref().ok_or("no session")?;
+                let road = session.world.district.network.link(link);
+                let at = road.place(0, road.length - 30.0).0;
+                self.look(at, 130.0, 0.3, 0.8);
             }
             "actuated" => {
                 self.stage("junction")?;
@@ -285,7 +350,7 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 17] = [
+const PICTURES: [&str; 19] = [
     "title",
     "lesson",
     "lesson-passed",
@@ -302,6 +367,8 @@ const PICTURES: [&str; 17] = [
     "close",
     "vehicle",
     "road",
+    "lanes",
+    "cycle-lanes",
     "help",
 ];
 
@@ -349,7 +416,8 @@ fn lost(stage: &Stage) -> f64 {
 
 /// Where `scripts/check-web.mjs` clicks in a frame of 1280 by 720, one after the other: play the
 /// first lesson to its end, begin the second district, choose signals, give their first phase more green, take the change back, let
-/// them answer to who comes, and take that back too. With them the figures the game shows then, which the page has to show as well.
+/// them answer to who comes, and take that back too; then mark a lane on a road and take it back.
+/// With them the figures the game shows then, which the page has to show as well.
 fn clicks() -> Result<serde_json::Value, String> {
     let mut stage = Stage::new((1280, 720))?;
     // A lesson first, from the title page to the next lesson and back.
@@ -398,8 +466,20 @@ fn clicks() -> Result<serde_json::Value, String> {
     stage.game.finish_trials();
     let (answered, answers_cost) = (lost(&stage), stage.game.cost());
     let found_again = stage.press("As found", 0)?;
+    // A road's lanes, and as they were found again.
+    let tool = Tool::ShortLeft;
+    let (road, _) = stage.click_road(tool)?;
+    let mark = stage.press(tool.name(), 0)?;
+    stage.game.finish_trials();
+    let (marked, marked_cost) = (lost(&stage), stage.game.cost());
+    let unmark = stage.press("As found", 0)?;
     let menu = stage.press("Menu", 0)?;
     Ok(serde_json::json!({
+        "road": road.to_array(),
+        "mark": mark,
+        "marked": marked,
+        "markedCost": marked_cost,
+        "unmark": unmark,
         "lesson": lesson,
         "begin": begin,
         "signals": clear.to_array(),

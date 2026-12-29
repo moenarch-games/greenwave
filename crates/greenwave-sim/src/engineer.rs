@@ -332,8 +332,8 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
     let network = &district.network;
     let strain = &verdict.strain;
     let mut all = Vec::new();
-    for junction in 0..network.junctions.len() {
-        let stood = strain.movements[junction].iter().sum::<f64>();
+    for (junction, movements) in strain.movements.iter().enumerate() {
+        let stood = movements.iter().sum::<f64>();
         if stood < 60.0 {
             continue;
         }

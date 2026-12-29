@@ -23,7 +23,7 @@ fn place(wide: f64, bicycles: u32, lefts: u32) -> (Arc<District>, Arc<Demand>) {
         "signs": [{{"at": 1, "first": ["Main"]}}],
         "streams": [
           {{"from": 0, "to": 2, "cars": 400, "bicycles": {bicycles}}},
-          {{"from": 2, "to": 0, "cars": 500}},
+          {{"from": 2, "to": 0, "cars": 900}},
           {{"from": 0, "to": 3, "cars": {lefts}}}
         ]}}"#
     );
@@ -54,7 +54,7 @@ fn cars(verdict: &Verdict) -> f64 {
 
 #[test]
 fn a_short_lane_lets_the_others_past_those_who_turn_left() {
-    let (district, demand) = place(10.0, 0, 120);
+    let (district, demand) = place(10.0, 0, 200);
     let west = from_the_west(&district);
     let before = run(&district, &demand, Plan::default());
     let plan = marked(&district, Tool::ShortLeft, west).unwrap();
@@ -115,7 +115,7 @@ fn whatever_is_marked_in_a_district_can_be_driven_and_taken_back() {
     let mut marks = 0;
     for bundled in &DISTRICTS {
         let district = bundled.open();
-        for link in (0..district.network.links().len()).step_by(7) {
+        for link in 0..district.network.links().len() {
             for tool in Tool::ALL {
                 let Ok(plan) = marked(&district, tool, link) else {
                     continue;

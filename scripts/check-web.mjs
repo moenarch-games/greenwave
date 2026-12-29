@@ -5,8 +5,8 @@
 // With target/shots/clicks.json, which the client's --screenshot writes, it plays the first lesson
 // to its end, starts a district, gives a junction's first phase more green, and compares the figures
 // the page shows with those the native client came to: the hour is the same everywhere. Then it takes
-// the change back, lets the same signals answer to who comes, takes that back too, goes to the menu,
-// and opens a file of its own.
+// the change back, lets the same signals answer to who comes, takes that back too, marks a lane on a
+// road and unmarks it, goes to the menu, and opens a file of its own.
 //
 // Fails if the page reports an error, never draws, or comes to other figures. Chromium has no
 // WebGPU here, so this looks at the WebGL 2 page, drawn on the CPU.
@@ -137,10 +137,25 @@ try {
   await click(places.foundAgain);
   await judged();
   await same("lost by each as found at last", "now", places.imported);
+  // A lane for turning left on a road: the hour begins again with it.
+  await click(places.road);
+  await picture("road");
+  await click(places.mark);
+  await judged();
+  await picture("marked");
+  await same("lost by each with the lane", "now", places.marked);
+  await same("the cost of the lane", "cost", places.markedCost);
+  if (!(places.markedCost > 0)) problems.push("the lane was not marked");
+  if (places.marked === places.imported) problems.push("the lane made no difference");
+  await click(places.unmark);
+  await judged();
+  await same("lost by each with the lanes as found", "now", places.imported);
   await click(places.menu);
   if ((await told("page")) !== "title") problems.push("the menu did not open");
   const saved = await page.evaluate(() => localStorage.getItem("greenwave/game.json"));
-  if (JSON.parse(saved ?? "{}").commands?.length !== places.presses + 3) {
+  // Marking lanes begins the hour again, and with it the list of what was done.
+  const kept = JSON.parse(saved ?? "{}");
+  if (kept.commands?.length !== 0 || Object.keys(kept.plan?.lanes ?? { none: 0 }).length !== 0) {
     problems.push(`the save does not hold what was done: ${saved?.slice(0, 200)}`);
   }
   // A file of the player's own, by the page's own input.

@@ -7,16 +7,17 @@
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
-use greenwave_sim::engineer::Engineer;
+use greenwave_sim::engineer::{Engineer, For};
 use greenwave_sim::import;
 use greenwave_sim::measure::Report;
-use greenwave_sim::network::Control;
+use greenwave_sim::network::{Control, Lane, Use};
 use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
+use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 18] = [
+const ENGINEERS: [Engineer; 25] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -35,7 +36,59 @@ const ENGINEERS: [Engineer; 18] = [
     Engineer::Looks { trials: 12 },
     Engineer::Looks { trials: 40 },
     Engineer::Both { trials: 40 },
+    Engineer::TurnLanes,
+    Engineer::CycleLanes,
+    Engineer::CycleRoad,
+    tries(For::All),
+    tries(For::Motors),
+    tries(For::Bicycles),
+    tries(For::Fair),
 ];
+
+const fn tries(whom: For) -> Engineer {
+    Engineer::Tries { trials: 60, whom }
+}
+
+/// The lanes a plan marks, a line for each direction of each road.
+fn marked(district: &District, plan: &Plan) {
+    for (link, lanes) in &plan.lanes {
+        let road = district.network.link(*link);
+        let one = |lane: &Lane| {
+            let of = match lane.of {
+                Use::Bicycles => "bicycles",
+                Use::Buses => "buses",
+                Use::Traffic => "cars",
+            };
+            let ways = lane.arrows.map_or(String::new(), |arrows| {
+                let ways = [
+                    (arrows.right, "R"),
+                    (arrows.through, "S"),
+                    (arrows.left, "L"),
+                ];
+                let ways: String = ways
+                    .into_iter()
+                    .filter_map(|(is_shown, way)| is_shown.then_some(way))
+                    .collect();
+                format!(" {ways}")
+            });
+            let short = lane
+                .short
+                .map_or(String::new(), |short| format!(" {short:.0} m"));
+            format!("{of}{ways} {:.2}{short}", lane.wide)
+        };
+        let list = |lanes: &[Lane]| lanes.iter().map(one).collect::<Vec<_>>().join(" | ");
+        if !section::is_same(&road.lanes, lanes) {
+            println!(
+                "- link {link}, {} to {}, {:.0} m: {} instead of {}",
+                road.name,
+                district.network.name(road.to),
+                road.length,
+                list(lanes),
+                list(&road.lanes)
+            );
+        }
+    }
+}
 
 /// What a plan costs and how each morning went with it.
 type Played = (Plan, Vec<Report>);
@@ -167,13 +220,24 @@ fn main() {
                 }
                 _ => "no signals".into(),
             };
-            for (junction, control) in &found[looks.expect("somebody looks")].0.controls {
-                println!(
-                    "\n{}: {} instead of {}",
-                    district.network.name(*junction),
-                    greens(control),
-                    greens(&district.controls[*junction])
-                );
+            let told = |plan: &Plan| {
+                let there = district.marked(&plan.lanes);
+                for (junction, control) in &plan.controls {
+                    println!(
+                        "- {} ({junction}): {} instead of {}",
+                        district.network.name(*junction),
+                        greens(control),
+                        greens(&there.controls[*junction])
+                    );
+                }
+                marked(&district, plan);
+            };
+            for (index, engineer) in ENGINEERS.iter().enumerate() {
+                let is_told = matches!(engineer, Engineer::Tries { .. } | Engineer::TurnLanes);
+                if Some(index) == looks || is_told {
+                    println!("\n{}:", engineer.name());
+                    told(&found[index].0);
+                }
             }
         }
     }
