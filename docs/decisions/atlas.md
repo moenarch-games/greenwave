@@ -42,13 +42,16 @@ What works today is described in the [README](../../README.md).
   same way on an empty road, everybody counting the same whether they drive, ride or wait outside
   the district. Recommended: keep it. Counting a lorry or a bus by the people in it is the question
   once there are buses.
-- **Q3.i1** What wins? Interim: one goal everywhere, a quarter less time lost than as found (a tenth
-  before signals could answer to who comes, which alone saves that nearly everywhere), for no more
-  than €40,000, with as many arriving and neither drivers nor cyclists losing more than 5 % more
-  than before. The figures are placeholders. The README tells what scripted engineers save. Actuated
-  signals for the budget meet it in most games of 12 hours of 18; at Kolde-Ring in the morning a
-  single one does. Recommended: a goal of its own for each district and hour, once somebody has
-  played them by hand.
+- **Q3.i1** What wins? Interim: so much less time lost than as found, for no more than €30,000, with as
+  many arriving and neither drivers nor cyclists losing more than 5 % more than before. How much follows
+  from the district and the hour, and is found the same way for a file of the player's own. The game
+  plays four single measures behind the map: times worked out, actuated signals where most stand for a
+  third of the money and for all of it, pressure for all of it. It asks for halfway between the best that
+  costs no more than a third and the best of all, at least 5 points more than the cheap one, at least
+  10 % and at most 60 %. Before, a quarter was asked for everywhere for €40,000: at some hours one signal
+  did that, at others nothing could, and for that money actuated signals were as good as any plan. Where no
+  single measure saves 5 % the game says that signals alone help little. Recommended: keep the rule and
+  set its figures anew once somebody has played by hand.
 - **Q4.i1** May a change pay for one kind of traveller with the time of another? Interim: it may be
   made and played, but does not meet the goal. Recommended: keep it as the condition of the goal,
   not as a forbidden move, since the game is about that choice.
@@ -186,3 +189,9 @@ What works today is described in the [README](../../README.md).
 - **Q34.i6** What do these cost? Interim: €1,500 for the signs that make a stretch one-way or two-way, with
   its marking beside that as in Q27.i5; €1,500 a stretch to close it to lorries, €3,000 to close it to
   cars, both directions together. Recommended: keep them until somebody has played with them.
+- **Q35.i6** What if a place cannot be helped? In one place it was tried on, a crossing of large roads is
+  drawn as a chain of junctions 15 to 46 m apart. A stretch that short holds a few cars, so at rush hour
+  the queues block each other, and no way of running signals frees them; with 30 % less traffic they do
+  not form. The rule for how much traffic there is (Q6.i1) looks at the busiest signals and not at the room
+  between them. Interim: the game says that signals alone help little there. Recommended: let the room
+  between signals limit the traffic as well; that changes every district, so it is a step of its own.

@@ -61,8 +61,11 @@ colour the road behind them yellow, orange and red.
    nobody. A one-way street can be turned round or opened. A road can be closed to lorries, to cars as
    well, or to all who only come through; whoever lives there still gets home. Nobody stays away because
    of it: they take another road, and the queue is there now.
-10. **Meet the goal**: a quarter less lost than as found, for no more than €40,000, with as many arriving,
-   and paid for neither by those who drive nor by those who cycle. What you take back costs nothing.
+10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
+   and paid for neither by those who drive nor by those who cycle. What you take back costs nothing. How
+   much is asked for depends on the place and the hour, for your own files as well: when you begin, the
+   game tries four things anybody would do without looking twice, and asks for something halfway between
+   what the best cheap one saves and what the best one saves for all the money.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
 `.` shift the cycle, `L` changes the layout, `V` what the map shows, `R` plays the hour again, `Space`

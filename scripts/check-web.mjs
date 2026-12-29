@@ -3,7 +3,7 @@
 //   node scripts/check-web.mjs PLAYWRIGHT_DIRECTORY OUTPUT_DIRECTORY [URL]
 //
 // With target/shots/clicks.json, which the client's --screenshot writes, it plays the first lesson
-// and that of the turning lane to their ends, starts a district, gives a junction's first phase more green, and compares the figures
+// to its end, starts a district, gives a junction's first phase more green, and compares the figures
 // the page shows with those the native client came to: the hour is the same everywhere. Then it takes
 // the change back, lets the same signals answer to who comes, takes that back too, marks a lane on a
 // road and unmarks it, goes to the menu, and opens a file of its own.
@@ -106,19 +106,6 @@ try {
   if (["", lesson.id].includes(await told("lesson"))) problems.push("there is no next lesson");
   await click(lesson.menu);
   await picture("title-passed");
-  // A lesson of the roads: a short lane for those who turn left.
-  const turning = places.turning;
-  await click(turning.learn);
-  await judged();
-  if ((await told("lesson")) !== turning.id) problems.push("the lesson of the lane did not begin");
-  if ((await told("met")) !== "false") problems.push("that lesson is passed before it is played");
-  await click(turning.road);
-  await click(turning.mark);
-  await judged();
-  await same("lost by each at that lesson's end", "now", turning.lost);
-  if ((await told("met")) !== "true") problems.push("that lesson is not passed");
-  await picture("lesson-turn");
-  await click(turning.menu);
   await click(places.begin);
   await picture("begun");
   await judged();

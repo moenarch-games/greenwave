@@ -17,7 +17,7 @@ pub struct Taught {
     pub found: &'static str,
 }
 
-pub const LESSONS: [Taught; 9] = [
+pub const LESSONS: [Taught; 7] = [
     Taught {
         id: "stop",
         name: "What a stop costs",
@@ -83,24 +83,6 @@ pub const LESSONS: [Taught; 9] = [
         after: "Max pressure gives green to whoever has most behind him and room before him, so the \
                 short road does not fill up. Where roads are long it changes too often.",
         found: "Try it in a district: in Kolde-Ring in the morning: Weseler Straße at Sperlichstraße.",
-    },
-    Taught {
-        id: "turn",
-        name: "Room to wait",
-        before: "Some turn left into Harbour Lane and wait for a gap, and all behind them wait along. \
-                 Click Long Road west of the junction: it is wide enough for a short lane beside.",
-        after: "Whoever has to wait now waits beside the others. Here the road had room for that; elsewhere \
-                it takes parked cars' places, or there is none. Where few turn left it is wasted money.",
-        found: "Try it in a district: in Hammer Straße in the morning: Hammer Straße before Jägerstraße.",
-    },
-    Taught {
-        id: "cycle",
-        name: "Who pays for a cycle lane",
-        before: "Cars crawl behind the bicycles on their way up to the school. School Road has a second \
-                 lane into town that could be theirs. Click its stretches: not everywhere is it to spare.",
-        after: "On the long stretch the second lane was only comfort, and cars and bicycles gain. Before \
-                the signals both lanes are full: taken there, the queue pays for the whole street.",
-        found: "Try it in a district: in Eberstadt in the evening: Ostendstraße, then Karlsruher Straße.",
     },
 ];
 
