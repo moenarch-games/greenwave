@@ -1,10 +1,11 @@
 //! Every marking and every closure on every road where it can be, each alone, against the hour as found:
-//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…] [--hours morning]`. For each tool the
+//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm|LESSON.json…] [--hours morning]`. For each tool the
 //! places where it helps most and where it does most harm.
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
+use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Report;
 use greenwave_sim::network::{LinkId, Use};
 use greenwave_sim::plan::{Command, District, Plan, Shut};
@@ -119,19 +120,29 @@ fn main() {
     }
     let tools = What::all();
     for place in places {
-        let district = match Bundled::find(&place) {
-            Some(bundled) => bundled.open(),
-            None => {
+        // A lesson, or a draft of one, is a place with an hour of its own.
+        let lesson = place.ends_with(".json").then(|| {
+            let text = std::fs::read_to_string(&place).expect("a file");
+            Lesson::draft(place.clone().leak(), text.leak())
+        });
+        let district = match (Bundled::find(&place), lesson) {
+            (Some(bundled), _) => bundled.open(),
+            (_, Some(lesson)) => lesson.open(),
+            _ => {
                 let bytes = std::fs::read(&place).expect("a district or a file");
                 Arc::new(District::new(
                     import::read(&place, &bytes).expect("a district"),
                 ))
             }
         };
+        let hours = lesson.map_or(hours.clone(), |lesson| vec![lesson.book().hour]);
         let network = &district.network;
         for hour in &hours {
             let demands: Vec<Arc<Demand>> = (first..=last)
-                .map(|seed| Arc::new(Demand::new(&district, *hour, seed, 1.0)))
+                .map(|seed| match lesson {
+                    Some(lesson) => lesson.demand(&district, seed),
+                    None => Arc::new(Demand::new(&district, *hour, seed, 1.0)),
+                })
                 .collect();
             let mean = |plan: &Plan| {
                 let mut sum = [0.0; 3];

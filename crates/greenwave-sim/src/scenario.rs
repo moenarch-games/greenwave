@@ -74,12 +74,38 @@ pub struct Goal {
     pub grace: f64,
 }
 
-/// The goal everywhere. Interim: Q3 in the decision atlas.
+/// The money and the fairness asked for everywhere. How much is to be saved follows from the
+/// district and the hour ([`Goal::set_by`]). Interim: Q3 in the decision atlas.
 pub const GOAL: Goal = Goal {
     budget: 40_000,
     saving: 0.25,
     grace: 0.05,
 };
+
+/// Of what the best single measure leaves lost, the part a plan has to save beside it.
+pub const BESIDE: f64 = 0.15;
+/// The least that is asked for, and the most.
+pub const ASKED: [f64; 2] = [0.1, 0.6];
+
+impl Goal {
+    /// The goal where the best single measure saves `best` of what is lost: a good part more, so
+    /// that no single one will do and a plan is needed.
+    #[must_use]
+    pub fn set_by(best: f64) -> Self {
+        let best = best.max(0.0);
+        let saving = best + BESIDE * (1.0 - best);
+        Self {
+            saving: (saving * 100.0).round() / 100.0,
+            ..GOAL
+        }
+        .within(ASKED)
+    }
+
+    fn within(self, [least, most]: [f64; 2]) -> Self {
+        let saving = self.saving.clamp(least, most);
+        Self { saving, ..self }
+    }
+}
 
 /// How a plan stands against the goal.
 #[derive(Clone, Copy, Debug, PartialEq)]

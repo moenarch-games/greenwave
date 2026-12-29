@@ -156,7 +156,8 @@ impl Engineer {
                 }
             }
             Self::Darkest => {
-                return at_the_worst(district, demand, goal.budget, |junction| {
+                let strain = run(district, demand, plan).strain;
+                return at_the_worst(district, &strain, goal.budget, |junction| {
                     dark(network, junction)
                 });
             }
@@ -186,16 +187,8 @@ impl Engineer {
                     Self::Runs(runs) => (runs, goal.budget),
                     _ => unreachable!(),
                 };
-                return at_the_worst(district, demand, budget, |junction| {
-                    let control = match &district.controls[junction] {
-                        Control::Signals(old) => {
-                            let runs = with(old, runs);
-                            Some(Control::Signals(runs))
-                        }
-                        _ => None,
-                    };
-                    Command::SetControl { junction, control }
-                });
+                let strain = run(district, demand, plan).strain;
+                return runs_by(district, &strain, budget, runs);
             }
             Self::Looks { trials } => return look(district, demand, goal, plan, trials),
             Self::Wave => return wave(district, demand, goal, &plan),
@@ -270,16 +263,40 @@ fn with(old: &Programme, runs: Runs) -> Programme {
     new
 }
 
+/// Signals run so where people stand longest, as far as the money goes.
+fn runs_by(district: &Arc<District>, strain: &Strain, budget: u32, runs: Runs) -> Plan {
+    at_the_worst(district, strain, budget, |junction| {
+        let control = match &district.controls[junction] {
+            Control::Signals(old) => Some(Control::Signals(with(old, runs))),
+            _ => None,
+        };
+        Command::SetControl { junction, control }
+    })
+}
+
+/// What anybody would do without looking twice, for the money there is: three single measures. A
+/// district's goal is set by what the best of them saves ([`Goal::set_by`]). `strain` is that of
+/// the hour as found, in which people set out for `span` seconds.
+#[must_use]
+pub fn yardsticks(district: &Arc<District>, strain: &Strain, span: u64, budget: u32) -> Vec<Plan> {
+    let mut plans = vec![
+        runs_by(district, strain, budget, Runs::Answers),
+        runs_by(district, strain, budget, Runs::Pressure),
+        timed(district, Plan::default(), strain, span),
+    ];
+    plans.retain(|plan| *plan != Plan::default() && plan.cost(district) <= budget);
+    plans
+}
+
 /// Gives a command to one junction with signals after the other, those first where people stand
 /// longest in the hour as found, as far as the money goes.
 fn at_the_worst(
     district: &Arc<District>,
-    demand: &Arc<Demand>,
+    strain: &Strain,
     budget: u32,
     command: impl Fn(JunctionId) -> Command,
 ) -> Plan {
     let mut plan = Plan::default();
-    let strain = run(district, demand, plan.clone()).strain;
     let stood = |junction: usize| strain.movements[junction].iter().sum::<f64>();
     let mut all: Vec<JunctionId> = signals(district, &plan)
         .into_iter()
@@ -333,11 +350,15 @@ fn through(network: &Network, came: &[u32], link: LinkId) -> u32 {
 }
 
 /// Every signal's times worked out from those who came in the hour as `plan` has it.
-fn worked_out(found: &Arc<District>, demand: &Arc<Demand>, mut plan: Plan) -> Plan {
-    let district = &found.marked(&plan.lanes);
-    let strain = run(district, demand, plan.clone()).strain;
+fn worked_out(found: &Arc<District>, demand: &Arc<Demand>, plan: Plan) -> Plan {
+    let strain = run(found, demand, plan.clone()).strain;
+    timed(&found.marked(&plan.lanes), plan, &strain, demand.span)
+}
+
+/// The same from an hour that was played already.
+fn timed(district: &Arc<District>, mut plan: Plan, strain: &Strain, span: u64) -> Plan {
     for (junction, old) in signals(district, &plan) {
-        let mut programme = district.worked_out(junction, &old, &strain.came, demand.span);
+        let mut programme = district.worked_out(junction, &old, &strain.came, span);
         programme.offset = old.offset % programme.cycle();
         if let Ok(next) = plan.with(district, &set(junction, programme)) {
             plan = next;
