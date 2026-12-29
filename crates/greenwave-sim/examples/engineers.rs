@@ -1,23 +1,23 @@
 //! Scripted engineers on the same districts, hours and mornings, one table for each district and
 //! hour: `engineers FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…] [--hours morning,evening]
-//! [--volume 1.0]`.
+//! [--volume 1.0] [--budget 40000]`.
 //!
 //! Each engineer makes a plan on the first seed, as a player does, and it is judged on all of
 //! them: what a plan is worth on the morning it was made for, and on mornings it has not seen.
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
-use greenwave_sim::engineer::{Engineer, For};
+use greenwave_sim::engineer::{Engineer, For, yardsticks};
 use greenwave_sim::import;
 use greenwave_sim::measure::Report;
 use greenwave_sim::network::{Control, Lane, Use};
 use greenwave_sim::plan::{District, Plan};
-use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
+use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Goal, Standing};
 use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 31] = [
+const ENGINEERS: [Engineer; 29] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -33,9 +33,7 @@ const ENGINEERS: [Engineer; 31] = [
     Engineer::RunsAll(Runs::Pressure),
     Engineer::Wave,
     Engineer::WorkedWave,
-    Engineer::Looks { trials: 12 },
     Engineer::Looks { trials: 40 },
-    Engineer::Both { trials: 40 },
     Engineer::TurnLanes,
     Engineer::CycleLanes,
     Engineer::CycleRoad,
@@ -121,6 +119,7 @@ fn main() {
     };
     let (first, last, threads) = (number(), number(), number());
     let (mut hours, mut volume, mut places) = (Hour::ALL.to_vec(), 1.0, Vec::new());
+    let mut money = GOAL;
     while let Some(word) = args.next() {
         match word.as_str() {
             "--hours" => {
@@ -132,6 +131,10 @@ fn main() {
                     .next()
                     .and_then(|text| text.parse().ok())
                     .expect("a volume")
+            }
+            "--budget" => {
+                let budget = args.next().and_then(|text| text.parse().ok());
+                money.budget = budget.expect("a budget");
             }
             _ => places.push(word),
         }
@@ -167,7 +170,7 @@ fn main() {
                             let Some(index) = work.lock().unwrap().pop() else {
                                 return;
                             };
-                            let plan = ENGINEERS[index].plan(&district, &demands[0], &GOAL);
+                            let plan = ENGINEERS[index].plan(&district, &demands[0], &money);
                             let reports = demands
                                 .iter()
                                 .map(|demand| run(&district, demand, plan.clone()).report)
@@ -180,10 +183,40 @@ fn main() {
             });
             let found: Vec<Played> = found.into_inner().unwrap().into_iter().flatten().collect();
             let idle = &found[0].1;
+            // What the game would ask for on each of these days, and with little money.
+            let goals: Vec<[Goal; 2]> = demands
+                .iter()
+                .zip(idle)
+                .map(|(demand, before)| {
+                    let strain = run(&district, demand, Plan::default()).strain;
+                    [money.budget, money.budget / 4].map(|budget| {
+                        let plans = yardsticks(&district, &strain, demand.span, budget);
+                        let saved = plans.into_iter().map(|plan| {
+                            let after = run(&district, demand, plan).report;
+                            Standing::new(&money, 0, before, &after).saved
+                        });
+                        let goal = Goal::set_by(saved.fold(0.0, f64::max));
+                        Goal {
+                            budget: money.budget,
+                            ..goal
+                        }
+                    })
+                })
+                .collect();
+            let asked = |which: usize| -> Vec<String> {
+                let all = goals.iter();
+                all.map(|goal| format!("{:.0} %", goal[which].saving * 100.0))
+                    .collect()
+            };
             println!(
                 "\n## {place}, {}, {} trips, seeds {first} to {last}\n",
                 hour.name(),
                 demands[0].trips.len()
+            );
+            println!(
+                "Asked for: {}; by what a quarter of the money does: {}\n",
+                asked(0).join(", "),
+                asked(1).join(", ")
             );
             println!(
                 "| Engineer | cost | lost each | cars | bicycles | arrived | saved, own seed | saved, other seeds | better on | goal |"
@@ -207,7 +240,10 @@ fn main() {
                 let met = reports
                     .iter()
                     .zip(idle)
-                    .filter(|(after, before)| Standing::new(&GOAL, cost, before, after).is_met())
+                    .zip(&goals)
+                    .filter(|((after, before), [goal, _])| {
+                        Standing::new(goal, cost, before, after).is_met()
+                    })
                     .count();
                 println!(
                     "| {} | € {} | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
@@ -225,10 +261,7 @@ fn main() {
                     reports.len(),
                 );
             }
-            // What the one who looks a little did, to try it by hand.
-            let looks = ENGINEERS
-                .iter()
-                .position(|one| *one == Engineer::Looks { trials: 12 });
+            // What those did who tried everything, to do it by hand.
             let greens = |control: &Control| match control {
                 Control::Signals(programme) => {
                     let greens: Vec<u32> = programme.phases.iter().map(|one| one.seconds).collect();
@@ -252,8 +285,7 @@ fn main() {
                 marked(&district, plan);
             };
             for (index, engineer) in ENGINEERS.iter().enumerate() {
-                let is_told = matches!(engineer, Engineer::Tries { .. } | Engineer::TurnLanes);
-                if Some(index) == looks || is_told {
+                if matches!(engineer, Engineer::Tries { .. } | Engineer::Whole { .. }) {
                     println!("\n{}:", engineer.name());
                     told(&found[index].0);
                 }
