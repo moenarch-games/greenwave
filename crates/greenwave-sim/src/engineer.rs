@@ -59,6 +59,8 @@ pub enum Engineer {
     /// Whatever answers what people wait for, one thing after the other, kept if it helps those
     /// it is done for.
     Tries { trials: u32, whom: For },
+    /// Signals that see who comes for half of the money first, then the same with what is left.
+    Whole { trials: u32, whom: For },
 }
 
 /// Whom an engineer works for.
@@ -70,6 +72,17 @@ pub enum For {
     Bicycles,
     /// All together, but neither those who drive nor those who ride may pay for the others.
     Fair,
+}
+
+impl For {
+    fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Motors => "cars",
+            Self::Bicycles => "bicycles",
+            Self::Fair => "both alike",
+        }
+    }
 }
 
 impl Engineer {
@@ -98,13 +111,10 @@ impl Engineer {
             Self::Shuts { times: false } => "closes the ways through small streets".into(),
             Self::Shuts { times: true } => "closes them, then times worked out".into(),
             Self::Tries { trials, whom } => {
-                let whom = match whom {
-                    For::All => "all",
-                    For::Motors => "cars",
-                    For::Bicycles => "bicycles",
-                    For::Fair => "both alike",
-                };
-                format!("tries everything for {whom} ({trials})")
+                format!("tries everything for {} ({trials})", whom.name())
+            }
+            Self::Whole { trials, whom } => {
+                format!("actuated, then tries for {} ({trials})", whom.name())
             }
         }
     }
@@ -225,6 +235,14 @@ impl Engineer {
                 }
             }
             Self::Tries { trials, whom } => {
+                return tries(district, demand, goal, plan, trials, whom);
+            }
+            Self::Whole { trials, whom } => {
+                let half = Goal {
+                    budget: goal.budget / 2,
+                    ..*goal
+                };
+                let plan = Self::Runs(Runs::Answers).plan(district, demand, &half);
                 return tries(district, demand, goal, plan, trials, whom);
             }
             Self::Both { trials } => {
@@ -520,8 +538,8 @@ fn tries(
     whom: For,
 ) -> Plan {
     let mut plan = start;
+    let first = run(found, demand, Plan::default()).report;
     let mut verdict = run(found, demand, plan.clone());
-    let first = verdict.report;
     let score = |report: &Report| match whom {
         For::All | For::Fair => report.all().lost(),
         For::Motors => report.motors().lost(),

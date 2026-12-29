@@ -17,7 +17,7 @@ use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 27] = [
+const ENGINEERS: [Engineer; 31] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -45,10 +45,18 @@ const ENGINEERS: [Engineer; 27] = [
     tries(For::Motors),
     tries(For::Bicycles),
     tries(For::Fair),
+    whole(For::All),
+    whole(For::Motors),
+    whole(For::Bicycles),
+    whole(For::Fair),
 ];
 
 const fn tries(whom: For) -> Engineer {
     Engineer::Tries { trials: 60, whom }
+}
+
+const fn whole(whom: For) -> Engineer {
+    Engineer::Whole { trials: 60, whom }
 }
 
 /// The lanes a plan marks and the roads it closes, a line for each direction of each.
