@@ -167,29 +167,32 @@ impl Stage {
             .max_by(|a, b| stood(*a).total_cmp(&stood(*b)))
     }
 
-    /// Clicks a road in clear sight where `tool` fits, and tells where.
-    fn click_road(&mut self, tool: Tool) -> Result<(Vec2, LinkId), String> {
-        let session = self.game.session.as_ref().ok_or("no session")?;
+    /// The roads where `tool` fits, the longest first, each with its middle.
+    fn roads(&self, tool: Tool) -> Vec<(LinkId, DVec2)> {
+        let Some(session) = &self.game.session else {
+            return Vec::new();
+        };
         let world = &session.world;
         let network = &world.district.network;
-        let mut all: Vec<(LinkId, DVec2)> = (0..network.links().len())
+        let mut all: Vec<LinkId> = (0..network.links().len())
             .filter(|link| {
                 let offer = world.plan.offer(&world.district, tool, *link, false);
                 offer.is_ok()
             })
-            .filter_map(|link| {
-                let road = network.link(link);
-                let lane = road.full_lanes().next()?;
-                Some((link, road.place(lane, road.length / 2.0).0))
-            })
             .collect();
-        all.sort_by(|a, b| {
-            network
-                .link(b.0)
-                .length
-                .total_cmp(&network.link(a.0).length)
-        });
-        for (link, at) in all {
+        let long = |link: &LinkId| network.link(*link).length;
+        all.sort_by(|a, b| long(b).total_cmp(&long(a)));
+        let middle = |link: LinkId| {
+            let road = network.link(link);
+            let lane = road.full_lanes().next()?;
+            Some((link, road.place(lane, road.length / 2.0).0))
+        };
+        all.into_iter().filter_map(middle).collect()
+    }
+
+    /// Clicks a road in clear sight where `tool` fits, and tells where.
+    fn click_road(&mut self, tool: Tool) -> Result<(Vec2, LinkId), String> {
+        for (link, at) in self.roads(tool) {
             let at = view::placed(at, 0.0).as_dvec3();
             let Some(seen) = self.game.camera.project(at, self.size) else {
                 continue;
@@ -265,18 +268,15 @@ impl Stage {
                 }
             }
             "lanes" | "cycle-lanes" => {
-                self.begin(if name == "lanes" {
-                    "kolde-ring"
+                let (district, tool) = if name == "lanes" {
+                    ("hammer-strasse", Tool::ShortLeft)
                 } else {
-                    "hammer-strasse"
-                })?;
-                self.game.finish_trials();
-                self.game.camera.settle(10.0);
-                let tool = if name == "lanes" {
-                    Tool::ShortLeft
-                } else {
-                    Tool::CycleLanes
+                    ("eberstadt", Tool::CycleForCars)
                 };
+                self.begin(district)?;
+                self.game.finish_trials();
+                let (_, at) = *self.roads(tool).first().ok_or("no road for it")?;
+                self.look(at, 400.0, 0.0, 1.2);
                 let (_, link) = self.click_road(tool)?;
                 self.press(tool.name(), 0)?;
                 self.game.finish_trials();
@@ -415,7 +415,7 @@ fn lost(stage: &Stage) -> f64 {
 }
 
 /// Where `scripts/check-web.mjs` clicks in a frame of 1280 by 720, one after the other: play the
-/// first lesson to its end, begin the second district, choose signals, give their first phase more green, take the change back, let
+/// first lesson to its end, begin the first district, choose signals, give their first phase more green, take the change back, let
 /// them answer to who comes, and take that back too; then mark a lane on a road and take it back.
 /// With them the figures the game shows then, which the page has to show as well.
 fn clicks() -> Result<serde_json::Value, String> {
@@ -427,7 +427,7 @@ fn clicks() -> Result<serde_json::Value, String> {
     lesson["learn"] = serde_json::json!(learn);
     lesson["next"] = serde_json::json!(stage.press("Next lesson", 0)?);
     lesson["menu"] = serde_json::json!(stage.press("Menu", 0)?);
-    let begin = stage.press("Begin", 1)?;
+    let begin = stage.press("Begin", 0)?;
     stage.game.finish_trials();
     let imported = lost(&stage);
     stage.game.camera.settle(10.0);

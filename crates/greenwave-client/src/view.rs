@@ -466,8 +466,7 @@ impl View {
         let network = &sim.district.network;
         let mut wanted = Vec::new();
         for (id, link) in network.links().iter().enumerate() {
-            for lane in 0..link.lanes.len() {
-                let turns = &network.onward[id][lane];
+            for (lane, turns) in network.onward[id].iter().enumerate() {
                 // A lane that leads two ways shows the better light: each half of the line one.
                 let mut lights: Vec<Light> =
                     turns.iter().filter_map(|turn| sim.light(*turn)).collect();

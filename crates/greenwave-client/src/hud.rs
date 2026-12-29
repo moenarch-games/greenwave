@@ -994,9 +994,8 @@ fn section(ui: &mut Ui, area: Area, network: &Network, id: LinkId, stood: Option
     let mut parts: Vec<(Option<(LinkId, usize)>, f64)> = Vec::new();
     if let Some(back) = link.opposite {
         let other = network.link(back);
-        for lane in 0..other.lanes.len() {
-            parts.push((Some((back, lane)), other.lanes[lane].wide));
-        }
+        let lanes = other.lanes.iter().enumerate();
+        parts.extend(lanes.map(|(lane, one)| (Some((back, lane)), one.wide)));
     }
     for lane in (0..link.lanes.len()).rev() {
         parts.push((Some((id, lane)), link.lanes[lane].wide));
