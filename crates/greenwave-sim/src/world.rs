@@ -12,21 +12,24 @@ use std::sync::Arc;
 
 use glam::DVec2;
 
+use crate::controller::{Call, Shown};
 use crate::demand::{Demand, END};
 use crate::geometry::along;
 use crate::hash::{Hasher, Scatter};
 use crate::measure::{Report, Strain};
-use crate::network::{Conflict, Control, JunctionId, LinkId, TurnId, Use};
+use crate::network::{Conflict, Control, JunctionId, LinkId, Turn, TurnId, Use, Way};
 use crate::plan::{Command, District, Plan, yields};
 use crate::route::{empty, unease};
-use crate::signal::{CLEAR, Light};
-use crate::vehicle::{DT, Kind, Place, TICKS_PER_SECOND, Vehicle, arrives, safe};
+use crate::signal::{Light, Programme, Runs};
+use crate::vehicle::{Bound, DT, Kind, Place, TICKS_PER_SECOND, Vehicle, turns};
 
 /// Ticks between two looks at how long each road takes.
 const LOOK: u64 = 120;
 /// How far ahead somebody plans his lane.
 const FORESIGHT: f64 = 350.0;
-/// Slower than this, one stands.
+/// Slower than this nobody goes: he stands.
+const CREEPS: f64 = 0.1;
+/// Slower than this, one counts as standing.
 const STANDS: f64 = 0.5;
 /// Ticks after which whoever stands at the front and may not go is no longer waited for.
 const PATIENCE: u32 = 4;
@@ -44,6 +47,10 @@ const DETOUR: f64 = 60.0;
 const TURNS_OFF: u32 = 90;
 /// Ticks after which whoever stands gives back the way he was given and could not take.
 const GIVES_BACK: u32 = 6;
+/// Metres before the others' way at which one who turns left waits on the junction, and how far
+/// his rear has to be on it for others to go past.
+const BEFORE: f64 = 2.2;
+const PAST: f64 = 2.0;
 /// Ticks after which one who is stuck in the middle of a junction is driven round.
 const STEERS: u32 = 60;
 /// Seconds kept between oneself and whoever has the right of way.
@@ -52,6 +59,11 @@ const MARGIN: f64 = 1.0;
 const WARY: f64 = 2.5;
 /// Metres of the other lane that must be free to overtake a bicycle.
 const FREE_AHEAD: f64 = 110.0;
+/// Metres before the line within which vehicles are counted, and within which loops see them.
+const COUNTED: f64 = 150.0;
+const LOOPS: f64 = 45.0;
+/// Seconds a green waits for whoever comes next.
+const STAYS: f64 = 2.5;
 /// The ticks between two counts of who stands where.
 const COUNT: u64 = 4;
 
@@ -76,8 +88,9 @@ pub struct World {
     pub on_turn: Vec<Vec<usize>>,
     /// Those who have the way for a turn and are not on it yet.
     claims: Vec<Vec<usize>>,
-    /// Metres of vehicles that have the way into a lane and are not in it yet.
-    inbound: Vec<f64>,
+    /// Metres of vehicles that have the way into a lane and are not in it yet, those of cars and
+    /// lorries and those of bicycles, which keep to the kerb.
+    inbound: [Vec<f64>; 2],
     /// Those who want to set out and find no room, by link and whether they ride.
     waiting: BTreeMap<(LinkId, bool), VecDeque<usize>>,
     next_trip: usize,
@@ -90,6 +103,8 @@ pub struct World {
     cost: [Vec<f64>; 2],
     /// When each vehicle entered the link it is on.
     entered: Vec<u64>,
+    /// What the signals of each junction show, where there are any.
+    shown: Vec<Shown>,
     /// The speed somebody is asked to keep to let another in, this tick.
     asked: Vec<(usize, f64)>,
     pub strain: Strain,
@@ -109,6 +124,27 @@ pub enum Hold {
     Crossing(usize),
     /// The road behind the junction is full.
     Room(LinkId),
+}
+
+/// How somebody goes on in a tick.
+struct Pace {
+    speed: f64,
+    bound: Bound,
+    passing: bool,
+}
+
+/// The most somebody may go at, and what says so.
+struct Most {
+    speed: f64,
+    bound: Bound,
+}
+
+impl Most {
+    fn bind(&mut self, speed: f64, bound: Bound) {
+        if speed < self.speed {
+            *self = Self { speed, bound };
+        }
+    }
 }
 
 /// Somebody who comes to a junction and wants the way.
@@ -139,7 +175,7 @@ impl World {
             on_lane: vec![Vec::new(); network.lanes],
             on_turn: vec![Vec::new(); turns],
             claims: vec![Vec::new(); turns],
-            inbound: vec![0.0; network.lanes],
+            inbound: [vec![0.0; network.lanes], vec![0.0; network.lanes]],
             waiting: BTreeMap::new(),
             next_trip: 0,
             limits: vec![0.0; links],
@@ -147,6 +183,7 @@ impl World {
             taken: vec![0.0; links],
             cost: [vec![0.0; links], vec![0.0; links]],
             entered: vec![0; trips],
+            shown: vec![Shown::default(); network.junctions.len()],
             asked: Vec::new(),
             strain: Strain::new(network),
             district,
@@ -161,6 +198,7 @@ impl World {
             world.set_right_of_way(junction);
         }
         world.learn();
+        world.run_signals();
         world
     }
 
@@ -189,7 +227,11 @@ impl World {
     pub fn apply(&mut self, command: &Command) -> Result<(), String> {
         self.plan = self.plan.with(&self.district, command)?;
         match command {
-            Command::SetControl { junction, .. } => self.set_right_of_way(*junction),
+            Command::SetControl { junction, .. } => {
+                self.set_right_of_way(*junction);
+                self.shown[*junction] = Shown::default();
+                self.show_by_clock(*junction);
+            }
             Command::SetLimit { .. } => {
                 self.set_limits();
                 self.learn();
@@ -241,6 +283,7 @@ impl World {
         if self.tick.is_multiple_of(LOOK) {
             self.learn();
         }
+        self.run_signals();
         self.set_out();
         self.change_lanes();
         self.give_way();
@@ -261,6 +304,94 @@ impl World {
         self.vehicles[trip]
             .as_mut()
             .expect("whoever is in a list is on the road")
+    }
+
+    // Signals.
+
+    fn show_by_clock(&mut self, junction: JunctionId) {
+        if let Control::Signals(programme) = self.plan.control(&self.district, junction)
+            && programme.runs == Runs::Fixed
+        {
+            self.shown[junction] = Shown::by_clock(programme, self.clock());
+        }
+    }
+
+    fn run_signals(&mut self) {
+        let district = Arc::clone(&self.district);
+        for junction in 0..district.network.junctions.len() {
+            let Control::Signals(programme) = self.plan.control(&district, junction) else {
+                continue;
+            };
+            if programme.runs == Runs::Fixed {
+                self.shown[junction] = Shown::by_clock(programme, self.clock());
+            } else {
+                let calls = self.calls(junction);
+                self.shown[junction].tick(programme, &calls);
+            }
+        }
+    }
+
+    /// Who is there for each movement of a junction, as loops in the road would tell.
+    fn calls(&self, junction: JunctionId) -> Vec<Call> {
+        let network = &self.district.network;
+        let place = &network.junctions[junction];
+        let mut calls = vec![Call::default(); place.movements.len()];
+        for from in &place.arriving {
+            let link = network.link(*from);
+            for lane in 0..link.lanes.len() {
+                for trip in &self.on_lane[network.lane(*from, lane)] {
+                    let me = self.vehicle(*trip);
+                    let left = link.length - me.at;
+                    if left > COUNTED {
+                        break;
+                    }
+                    let Some(turn) = self.first_turn(*from, me) else {
+                        continue;
+                    };
+                    let call = &mut calls[network.turns[turn].movement];
+                    call.pressure += 1.0;
+                    let near = left < LOOPS;
+                    call.is_wanted |= near;
+                    call.is_coming |= near && left < 8.0 + STAYS * me.speed;
+                }
+            }
+        }
+        // Whoever stands on a road already keeps others from going there.
+        for (movement, call) in place.movements.iter().zip(&mut calls) {
+            let mut to: Vec<LinkId> = movement
+                .turns
+                .iter()
+                .map(|turn| network.turns[*turn].to)
+                .collect();
+            to.sort_unstable();
+            to.dedup();
+            let count = to.len().max(1) as f64;
+            let behind: usize = to
+                .iter()
+                .flat_map(|link| (0..network.link(*link).lanes.len()).map(|lane| (*link, lane)))
+                .map(|(link, lane)| {
+                    let list = &self.on_lane[network.lane(link, lane)];
+                    let slow = list.iter().filter(|trip| self.vehicle(**trip).speed < SLOW);
+                    slow.count()
+                })
+                .sum();
+            call.pressure = (call.pressure - behind as f64 / count).max(0.0);
+        }
+        calls
+    }
+
+    /// The first turn by which `me` could go on from `link`.
+    fn first_turn(&self, link: LinkId, me: &Vehicle) -> Option<TurnId> {
+        let network = &self.district.network;
+        let next = me.route.get(me.leg + 1)?;
+        network.onward[link].iter().flatten().copied().find(|turn| {
+            let turn = &network.turns[*turn];
+            turn.to == *next && turn.cycles == me.kind.is_bicycle()
+        })
+    }
+
+    fn lit(&self, junction: JunctionId, programme: &Programme, movement: usize) -> Light {
+        self.shown[junction].light(programme, movement)
     }
 
     // Setting out.
@@ -326,11 +457,11 @@ impl World {
             };
             if let Some(other) = place.checked_sub(1).map(|index| self.vehicle(list[index])) {
                 room = other.rear() - at - kind.gap();
-                speed = speed.min(safe(kind, room, other.speed));
+                speed = speed.min(kind.safe(room, other.kind, other.speed));
             }
             if let Some(other) = list.get(place).map(|other| self.vehicle(*other)) {
                 let gap = at - kind.length() - other.at;
-                if gap < 1.0 || safe(other.kind, gap, speed) < other.speed - 1.0 {
+                if gap < 1.0 || other.kind.safe(gap, kind, speed) < other.speed - 1.0 {
                     continue;
                 }
             }
@@ -361,8 +492,13 @@ impl World {
             place: Place::Link(trip.from, lane),
             at,
             speed,
+            brakes: false,
             granted: Vec::new(),
             stood: 0,
+            woken: kind.wakes(),
+            came_by: None,
+            bound: Bound::Free,
+            waits_at: None,
             lanes,
             settled: 0,
             has_let: false,
@@ -374,7 +510,18 @@ impl World {
         let list = self.district.network.lane(trip.from, lane);
         self.on_lane[list].push(number);
         self.sort_lane(list);
+        self.comes(trip.from, number);
         true
+    }
+
+    /// Notes who has come onto a link and where he wants to go from there.
+    fn comes(&mut self, link: LinkId, trip: usize) {
+        let me = self.vehicle(trip);
+        if !me.kind.is_bicycle()
+            && let Some(turn) = self.first_turn(link, me)
+        {
+            self.strain.came[turn] += 1;
+        }
     }
 
     fn sort_lane(&mut self, lane: usize) {
@@ -515,7 +662,8 @@ impl World {
             let front_fits = front.is_none_or(|other| {
                 let gap = other.rear() - me.at;
                 gap > if presses { 0.5 } else { me.kind.gap() }
-                    && safe(me.kind, gap, other.speed) > me.speed - if presses { 4.0 } else { 1.0 }
+                    && me.kind.safe(gap, other.kind, other.speed)
+                        > me.speed - if presses { 4.0 } else { 1.0 }
             });
             let comes = match behind {
                 Some(_) => None,
@@ -532,7 +680,7 @@ impl World {
                 }
                 let gap = me.rear() - at;
                 gap > if presses { 0.5 } else { other.kind.gap() }
-                    && safe(other.kind, gap, me.speed)
+                    && other.kind.safe(gap, me.kind, me.speed)
                         > other.speed - if presses { 3.0 } else { 1.0 }
             });
             if front_fits && behind_fits {
@@ -559,7 +707,8 @@ impl World {
                 let gap = me.rear() - at - 1.0;
                 // One who is level with him goes on, or neither would.
                 if other.granted.is_empty() && gap > 0.0 && !other.has_let {
-                    let speed = safe(other.kind, gap, me.speed).max(other.speed - 1.5);
+                    let speed = other.kind.safe(gap, me.kind, me.speed);
+                    let speed = speed.max(other.speed - other.kind.ease() * DT);
                     asked = Some((other.trip, speed));
                 }
             }
@@ -640,32 +789,62 @@ impl World {
         (ahead, leg, lane)
     }
 
-    /// Takes the way back from those who stand and cannot use it: others may wait for them.
+    /// Takes the way back from those who stand and cannot use it, for others may wait for them, and
+    /// from those who can still stop at a light that has turned amber.
     fn take_back(&mut self) {
         let district = Arc::clone(&self.district);
         let network = &district.network;
         for trip in 0..self.next_trip {
-            let Some(me) = &mut self.vehicles[trip] else {
+            let Some(me) = &self.vehicles[trip] else {
                 continue;
             };
-            if me.granted.is_empty() || me.speed >= STANDS || me.stood < GIVES_BACK {
+            if me.granted.is_empty() {
                 continue;
             }
+            let keeps = if me.speed < STANDS && me.stood >= GIVES_BACK {
+                0
+            } else {
+                self.keeps(me)
+            };
+            let me = self.vehicle_mut(trip);
             let room = me.kind.length() + me.kind.gap();
-            for turn in std::mem::take(&mut me.granted) {
+            let rides = usize::from(me.kind.is_bicycle());
+            if keeps < me.granted.len() {
+                me.waits_at = None;
+            }
+            for turn in me.granted.split_off(keeps) {
                 self.claims[turn].retain(|other| *other != trip);
                 let turn = &network.turns[turn];
                 let lane = network.lane(turn.to, turn.to_lane);
-                self.inbound[lane] = (self.inbound[lane] - room).max(0.0);
+                let inbound = &mut self.inbound[rides][lane];
+                *inbound = (*inbound - room).max(0.0);
             }
         }
     }
 
+    /// How many of the turns `me` has the way for he still takes, by the lights before them.
+    fn keeps(&self, me: &Vehicle) -> usize {
+        let network = &self.district.network;
+        let stops = me.speed * me.speed / (2.0 * me.kind.firm()) + 1.0;
+        let stopped = me.granted.iter().position(|id| {
+            let turn = &network.turns[*id];
+            let is_green = match self.plan.control(&self.district, turn.junction) {
+                Control::Signals(programme) => {
+                    self.lit(turn.junction, programme, turn.movement) == Light::Green
+                }
+                _ => true,
+            };
+            // Whoever is at the line already clears the junction.
+            !is_green && self.distance(me, *id) > stops.max(4.0)
+        });
+        stopped.unwrap_or(me.granted.len())
+    }
+
     fn give_way(&mut self) {
         self.take_back();
+        self.go_from_waiting();
         let mut asks: Vec<Ask> = Vec::new();
         let network = &self.district.network;
-        let clock = self.clock();
         // For each lane whether somebody on it, looked at from the front, has no way yet.
         let lists = self.on_lane.iter().chain(&self.on_turn);
         for list in lists {
@@ -674,23 +853,25 @@ impl World {
             for trip in list {
                 let me = self.vehicle(*trip);
                 let rides = me.kind.is_bicycle();
-                if bicycles_blocked || (cars_blocked && !rides) {
+                if me.waits_at.is_some() {
+                    continue;
+                }
+                if (bicycles_blocked && rides) || (cars_blocked && !rides) {
                     continue;
                 }
                 let (ahead, leg, lane) = self.frontier(me);
                 if leg + 1 >= me.route.len() {
                     continue;
                 }
-                let reach = me.speed * me.speed / (2.0 * me.kind.brake()) + 2.0 * me.speed + 3.0;
+                let reach = me.speed * me.speed / (2.0 * me.kind.ease()) + 2.0 * me.speed + 3.0;
                 if ahead > reach || me.granted.len() > 3 {
                     // Those behind are no nearer.
                     break;
                 }
-                if rides {
-                    bicycles_blocked = true
-                } else {
-                    cars_blocked = true
-                }
+                bicycles_blocked |= rides;
+                // Cars go past a bicycle that waits at the line for its gap, and behind one that
+                // rides on.
+                cars_blocked |= !rides || !self.steps_aside(me);
                 // On a link further on, those who are there already go first.
                 let is_later = leg > me.leg;
                 if is_later {
@@ -725,15 +906,21 @@ impl World {
             )
         });
         for ask in asks {
-            let held = self.held(&ask, clock);
-            if held.is_none() {
+            let held = self.held(&ask);
+            let waits_at = match held {
+                Some(Hold::Crossing(_)) => self.waiting_place(&ask),
+                _ => None,
+            };
+            if held.is_none() || waits_at.is_some() {
                 let network = &self.district.network;
                 let turn = &network.turns[ask.turn];
                 let lane = network.lane(turn.to, turn.to_lane);
                 let me = self.vehicles[ask.trip].as_mut().expect("it asked");
-                self.inbound[lane] += me.kind.length() + me.kind.gap();
+                self.inbound[usize::from(me.kind.is_bicycle())][lane] +=
+                    me.kind.length() + me.kind.gap();
                 me.granted.push(ask.turn);
                 me.passing = false;
+                me.waits_at = waits_at;
                 self.claims[ask.turn].push(ask.trip);
             } else if matches!(held, Some(Hold::Room(_))) && ask.stood > TURNS_OFF {
                 self.resign(ask.trip);
@@ -834,7 +1021,7 @@ impl World {
             stood: me.stood,
             is_let: self.is_let(me, turn),
         };
-        self.held(&ask, self.clock())
+        self.held(&ask)
     }
 
     /// Who stands on the turn's first metres, where whoever takes it would stand too.
@@ -846,41 +1033,50 @@ impl World {
             self.on_turn[*one].iter().copied().find(|other| {
                 let other = self.vehicle(*other);
                 let beside = me.kind.is_bicycle() != other.kind.is_bicycle();
-                other.speed < STANDS && (*one == id || (other.rear() < 3.0 && !beside))
+                other.speed < STANDS && (*one == id || (other.rear() < PAST && !beside))
             })
         })
     }
 
     /// What keeps somebody from taking the turn he asks for.
-    fn held(&self, ask: &Ask, clock: u64) -> Option<Hold> {
+    fn held(&self, ask: &Ask) -> Option<Hold> {
         let network = &self.district.network;
         let me = self.vehicle(ask.trip);
         let turn = &network.turns[ask.turn];
         let control = self.plan.control(&self.district, turn.junction);
-        let signals = match control {
-            Control::Signals(programme) => Some(programme),
-            _ => None,
-        };
+        if let Some(hold) = self.barred(ask, me, turn, control) {
+            return Some(hold);
+        }
+        if let Some(other) = self.crossed(ask, ask.ahead) {
+            return Some(Hold::Crossing(other));
+        }
+        self.is_full(me, turn).then_some(Hold::Room(turn.to))
+    }
+
+    /// Whether the light, a sign or somebody who stands in the way keeps one at the line.
+    fn barred(&self, ask: &Ask, me: &Vehicle, turn: &Turn, control: &Control) -> Option<Hold> {
         let mut halts = false;
         // One who has waited for a gap all the while clears the junction when the others stop.
         let clears = ask.waits && me.stood > PATIENCE && ask.ahead < 4.0;
         match control {
-            Control::Signals(programme) => match programme.light(turn.movement, clock) {
-                Light::Green => {}
-                Light::Amber => {
-                    let cannot_stop = me.speed * me.speed / (2.0 * me.kind.brake()) > ask.ahead;
-                    if !cannot_stop && !clears {
-                        return Some(Hold::Light);
+            Control::Signals(programme) => {
+                match self.lit(turn.junction, programme, turn.movement) {
+                    Light::Green => {}
+                    Light::Amber => {
+                        let cannot_stop = me.speed * me.speed / (2.0 * me.kind.firm()) > ask.ahead;
+                        if !cannot_stop && !clears {
+                            return Some(Hold::Light);
+                        }
+                    }
+                    // Until those who cross get green, the junction is still his to clear.
+                    Light::Red => {
+                        let shown = &self.shown[turn.junction];
+                        if !clears || !shown.is_clearing(programme, turn.movement) {
+                            return Some(Hold::Light);
+                        }
                     }
                 }
-                // Until those who cross get green, the junction is still his to clear.
-                Light::Red => {
-                    let was = clock.saturating_sub(u64::from(CLEAR) * TICKS_PER_SECOND);
-                    if !clears || programme.light(turn.movement, was) != Light::Amber {
-                        return Some(Hold::Light);
-                    }
-                }
-            },
+            }
             Control::Priority { major, halt } => {
                 halts = *halt && !major.contains(&turn.from) && ask.waits
             }
@@ -889,30 +1085,48 @@ impl World {
         if halts && me.stood < 2 {
             return Some(Hold::Halt);
         }
-        if let Some(other) = self.blocker(ask.turn, me) {
-            return Some(Hold::Crossing(other));
-        }
+        self.blocker(ask.turn, me).map(Hold::Crossing)
+    }
+
+    /// Who keeps one from going over the junction whose turn begins `ahead` metres off, or began
+    /// so many behind.
+    fn crossed(&self, ask: &Ask, ahead: f64) -> Option<usize> {
+        let network = &self.district.network;
+        let me = self.vehicle(ask.trip);
+        let turn = &network.turns[ask.turn];
+        let signals = match self.plan.control(&self.district, turn.junction) {
+            Control::Signals(programme) => Some(programme),
+            _ => None,
+        };
         if !turn.conflicts.is_empty() {
-            let most = turn.speed.min(self.limits[turn.to]).min(me.kind.fastest());
-            let reach = |metres: f64| arrives(metres, me.speed, me.kind.pull(), most.max(me.speed));
+            let most = me.kind.round(turn.radius).min(self.limits[turn.to]);
+            let most = most.min(me.kind.fastest());
+            let gone = (-ahead).max(0.0);
+            let reach = |metres: f64| turns(me.kind, ahead.max(0.0), metres - gone, me.speed, most);
             for (conflict, yields) in turn.conflicts.iter().zip(&self.yielding[ask.turn]) {
-                let begins = reach(ask.ahead + conflict.at);
-                let ends = reach(ask.ahead + conflict.at + me.kind.length() + 1.0);
+                let begins = reach(conflict.at);
+                let ends = reach(conflict.at + me.kind.length() + 1.0);
                 if let Some(other) = self.taken_by(
                     conflict,
                     *yields,
                     signals.map(|programme| {
-                        programme.light(network.turns[conflict.with].movement, clock)
-                            != Light::Green
+                        let movement = network.turns[conflict.with].movement;
+                        self.lit(turn.junction, programme, movement) != Light::Green
                     }) == Some(true),
                     ask.is_let,
                     begins,
                     ends,
                 ) {
-                    return Some(Hold::Crossing(other));
+                    return Some(other);
                 }
             }
         }
+        None
+    }
+
+    /// Whether there is no room behind the junction.
+    fn is_full(&self, me: &Vehicle, turn: &Turn) -> bool {
+        let network = &self.district.network;
         // Nobody stops on a junction: there has to be room behind it.
         let lane = network.lane(turn.to, turn.to_lane);
         let target = network.link(turn.to);
@@ -921,14 +1135,73 @@ impl World {
             let need = (me.kind.length() + 1.0).min(target.length * 0.8);
             let room = match self.on_lane[lane].last().map(|last| self.vehicle(*last)) {
                 Some(last) if me.kind.is_bicycle() && !last.kind.is_bicycle() => target.length,
+                // One goes on behind bicycles that ride on, however close.
+                Some(last) if last.kind.is_bicycle() && last.speed > STANDS => target.length,
                 Some(last) => last.rear() + last.speed * 1.5,
                 None => target.length,
             };
-            if room - self.inbound[lane] < need {
-                return Some(Hold::Room(turn.to));
+            if room - self.inbound[usize::from(me.kind.is_bicycle())][lane] < need {
+                return true;
             }
         }
-        None
+        false
+    }
+
+    /// Where on the junction one who turns left waits for a gap: before all whose way he crosses,
+    /// and so far on that those behind him who do not turn left can go past. Only one at a time.
+    fn waiting_place(&self, ask: &Ask) -> Option<f64> {
+        let network = &self.district.network;
+        let me = self.vehicle(ask.trip);
+        let turn = &network.turns[ask.turn];
+        if turn.way != Way::Left || me.kind.is_bicycle() || !self.on_turn[ask.turn].is_empty() {
+            return None;
+        }
+        let control = self.plan.control(&self.district, turn.junction);
+        let goes_first = match control {
+            Control::Signals(programme) => {
+                self.lit(turn.junction, programme, turn.movement) == Light::Green
+            }
+            Control::Priority { major, .. } => major.contains(&turn.from),
+            Control::RightFirst => false,
+        };
+        // Those who stand at red now find him gone when their turn comes.
+        let first = turn
+            .conflicts
+            .iter()
+            .zip(&self.yielding[ask.turn])
+            .filter(|(_, yields)| **yields)
+            .map(|(conflict, _)| conflict.at)
+            .fold(turn.length, f64::min);
+        let place = first - BEFORE;
+        let is_open = goes_first
+            && place - me.kind.length() > PAST
+            && self.claims[ask.turn].is_empty()
+            && self.barred(ask, me, turn, control).is_none()
+            && !self.is_full(me, turn);
+        is_open.then_some(place)
+    }
+
+    /// Lets those who wait on a junction go once nobody comes any more.
+    fn go_from_waiting(&mut self) {
+        for id in 0..self.on_turn.len() {
+            for trip in self.on_turn[id].clone() {
+                let me = self.vehicle(trip);
+                if me.waits_at.is_none() || !me.granted.is_empty() {
+                    continue;
+                }
+                let ask = Ask {
+                    trip,
+                    turn: id,
+                    ahead: 0.0,
+                    waits: true,
+                    stood: me.stood,
+                    is_let: self.is_let(me, id),
+                };
+                if self.crossed(&ask, -me.at).is_none() {
+                    self.vehicle_mut(trip).waits_at = None;
+                }
+            }
+        }
     }
 
     /// Who is where the paths meet while one is there oneself.
@@ -947,18 +1220,22 @@ impl World {
             let them = self.vehicle(*trip);
             // One who is stuck before the place leaves it free, and one who stays stuck on it is
             // driven round in the end.
+            if self.waits_before(them, conflict) {
+                continue;
+            }
             let is_stuck = them.speed < STANDS && them.stood > PATIENCE;
             let is_clear = is_stuck && (them.at < conflict.there - 2.0 || them.stood > STEERS);
             if them.rear() < conflict.there + 0.5 && !is_clear {
                 return Some(*trip);
             }
         }
-        let most = other.speed.min(self.limits[other.to]);
+        let limit = self.limits[other.to];
         let meets = |them: &Vehicle, ahead: f64| {
-            let most = most.min(them.kind.fastest()).max(them.speed);
-            let reach = |metres: f64| arrives(metres, them.speed, them.kind.pull(), most);
-            let first = reach(ahead + conflict.there);
-            let last = reach(ahead + conflict.there + them.kind.length());
+            let most = them.kind.round(other.radius).min(limit);
+            let most = most.min(them.kind.fastest());
+            let reach = |metres: f64| turns(them.kind, ahead, metres, them.speed, most);
+            let first = reach(conflict.there);
+            let last = reach(conflict.there + them.kind.length());
             let margin = if yields {
                 WARY
             } else if conflict.merges {
@@ -970,7 +1247,8 @@ impl World {
         };
         for trip in &self.claims[conflict.with] {
             let them = self.vehicle(*trip);
-            if meets(them, self.distance(them, conflict.with)) {
+            if !self.waits_before(them, conflict) && meets(them, self.distance(them, conflict.with))
+            {
                 return Some(*trip);
             }
         }
@@ -1003,6 +1281,15 @@ impl World {
         None
     }
 
+    /// Whether somebody waits on the junction before the place where the two ways meet.
+    fn waits_before(&self, them: &Vehicle, conflict: &Conflict) -> bool {
+        let turn = them.granted.last().copied().or(match them.place {
+            Place::Turn(turn) => Some(turn),
+            Place::Link(..) => None,
+        });
+        turn == Some(conflict.with) && them.waits_at.is_some_and(|at| at < conflict.there)
+    }
+
     /// Metres from a vehicle to the beginning of a turn it has the way for.
     fn distance(&self, me: &Vehicle, turn: TurnId) -> f64 {
         let network = &self.district.network;
@@ -1026,38 +1313,50 @@ impl World {
     // Driving.
 
     fn drive(&mut self) {
-        let mut speeds: Vec<(usize, f64, bool)> = Vec::new();
+        let mut speeds: Vec<(usize, Pace)> = Vec::new();
         let before = Cell::new(None);
         for lane in 0..self.on_lane.len() {
             for place in 0..self.on_lane[lane].len() {
                 let trip = self.on_lane[lane][place];
-                let (speed, passing) = self.speed(trip, Some((lane, place)), &before);
-                speeds.push((trip, speed, passing));
+                speeds.push((trip, self.pace(trip, Some((lane, place)), &before)));
             }
         }
         for turn in 0..self.on_turn.len() {
             for trip in &self.on_turn[turn] {
-                let (speed, passing) = self.speed(*trip, None, &before);
-                speeds.push((*trip, speed, passing));
+                speeds.push((*trip, self.pace(*trip, None, &before)));
             }
         }
         for (trip, most) in std::mem::take(&mut self.asked) {
-            if let Some(entry) = speeds.iter_mut().find(|entry| entry.0 == trip) {
-                entry.1 = entry.1.min(most.max(0.0));
+            if let Some((_, pace)) = speeds.iter_mut().find(|entry| entry.0 == trip)
+                && most < pace.speed
+            {
+                pace.speed = most.max(0.0);
+                pace.bound = Bound::Behind;
             }
         }
-        for (trip, speed, passing) in &speeds {
+        for (trip, pace) in &speeds {
             let me = self.vehicle_mut(*trip);
-            me.speed = *speed;
+            let mut speed = if pace.speed < CREEPS { 0.0 } else { pace.speed };
+            // Whoever stands takes a moment to see that he may go.
+            if me.speed == 0.0 && speed > 0.0 && me.woken < me.kind.wakes() {
+                me.woken += 1;
+                speed = 0.0;
+            } else if speed == 0.0 {
+                me.woken = 0;
+            }
+            // Rolling out costs a little speed as well.
+            me.brakes = speed < me.speed - 0.3 * DT || (speed == 0.0 && me.brakes);
+            me.speed = speed;
             me.at += speed * DT;
-            me.passing = *passing;
-            if *speed < STANDS {
+            me.passing = pace.passing;
+            me.bound = pace.bound;
+            if speed < STANDS {
                 me.stood += 1;
-            } else if *speed > 1.5 {
+            } else if speed > 1.5 {
                 me.stood = 0;
             }
         }
-        for (trip, ..) in speeds {
+        for (trip, _) in speeds {
             self.go_on(trip);
         }
         for lane in 0..self.on_lane.len() {
@@ -1079,30 +1378,55 @@ impl World {
             Place::Turn(_) => None,
         };
         let before = Cell::new(None);
-        self.speed(trip, place, &before);
+        self.pace(trip, place, &before);
         before.get()
     }
 
     /// How fast somebody goes next, and whether he overtakes a bicycle. `before` is told whom he
     /// keeps behind.
-    fn speed(
+    fn pace(
         &self,
         trip: usize,
         place: Option<(usize, usize)>,
         before: &Cell<Option<usize>>,
-    ) -> (f64, bool) {
+    ) -> Pace {
         let network = &self.district.network;
         let me = self.vehicle(trip);
         let kind = me.kind;
-        let mut most = me.speed + kind.pull() * DT;
+        let mut most = Most {
+            speed: me.speed + kind.pull(me.speed) * DT,
+            bound: Bound::Gaining,
+        };
         let mut passing = me.passing;
         // As far as anything ahead matters.
-        let sight = me.speed * me.speed / (2.0 * kind.brake()) + 2.5 * me.speed + 12.0;
+        let sight = me.speed * me.speed / (2.0 * kind.ease()) + 2.5 * me.speed + 12.0;
         let allowed = |link: LinkId| (self.limits[link].min(kind.fastest())) * me.haste;
-        let follow = |most: &mut f64, gap: f64, other: &Vehicle| {
-            let speed = safe(kind, gap - kind.gap(), other.speed);
-            if speed < *most {
-                *most = speed;
+        // Where something that slows begins, it has to be slow already; behind the beginning of it
+        // only the rear is left to come round.
+        let slow = |most: &mut Most, ahead: f64, speed: f64, bound: Bound| {
+            let speed = if ahead > 0.0 {
+                kind.slows(me.speed, ahead, speed)
+            } else {
+                speed.max(me.speed - kind.ease() * DT)
+            };
+            most.bind(speed, bound);
+        };
+        let bends = |most: &mut Most, link: LinkId, ahead: f64| {
+            for bend in &network.bends[link] {
+                if ahead + bend.begin > sight {
+                    break;
+                }
+                if ahead + bend.end + kind.length() > 0.0 {
+                    let speed = kind.round(bend.radius) * me.haste;
+                    slow(most, ahead + bend.begin, speed, Bound::Bend);
+                }
+            }
+        };
+        let rounds = |id: TurnId| kind.round(network.turns[id].radius) * me.haste;
+        let follow = |most: &mut Most, gap: f64, other: &Vehicle| {
+            let speed = kind.follows(me.speed, gap - kind.gap(), other.kind, other.speed);
+            if speed < most.speed {
+                most.bind(speed, Bound::Behind);
                 before.set(Some(other.trip));
             }
         };
@@ -1111,7 +1435,11 @@ impl World {
         let mut found = false;
         match me.place {
             Place::Link(link, lane) => {
-                most = most.min(allowed(link));
+                slow(&mut most, 0.0, allowed(link), Bound::Free);
+                bends(&mut most, link, -me.at);
+                if let Some(turn) = me.came_by.filter(|_| me.at < kind.length()) {
+                    slow(&mut most, 0.0, rounds(turn), Bound::Turn);
+                }
                 let (list, place) = place.expect("a place in the lane");
                 let list = &self.on_lane[list];
                 ahead = network.link(link).length - me.at;
@@ -1128,7 +1456,7 @@ impl World {
                     match (kind.is_bicycle(), other.kind.is_bicycle()) {
                         // Past slow cars along the kerb.
                         (true, false) if shared && (other.speed < 4.0 || gap < 0.0) => continue,
-                        (false, true) if passing => continue,
+                        (false, true) if passing || self.steps_aside(other) => continue,
                         (false, true)
                             if gap < 25.0 && self.may_pass(me, link, lane, list, place) =>
                         {
@@ -1137,7 +1465,7 @@ impl World {
                         }
                         (false, true) if gap < 0.0 => {
                             // Level with it: it goes first.
-                            most = most.min(other.speed * 0.7);
+                            most.bind(other.speed * 0.7, Bound::Behind);
                             before.set(Some(other.trip));
                             continue;
                         }
@@ -1149,13 +1477,19 @@ impl World {
             }
             Place::Turn(id) => {
                 let turn = &network.turns[id];
-                most = most.min(turn.speed).min(allowed(turn.to));
+                slow(&mut most, 0.0, allowed(turn.to), Bound::Free);
+                slow(&mut most, 0.0, rounds(id), Bound::Turn);
                 leg += 1;
                 ahead = turn.length - me.at;
                 found |= self.follow_on_turn(id, me, -me.at, &follow, &mut most);
                 if !found {
                     found |= self.follow_into(turn.to, turn.to_lane, me, ahead, &follow, &mut most);
                 }
+                if let Some(place) = me.waits_at.filter(|_| me.granted.is_empty()) {
+                    most.bind(kind.slows(me.speed, place - me.at, 0.0), Bound::Line);
+                    found = true;
+                }
+                bends(&mut most, turn.to, ahead);
                 ahead += network.link(turn.to).length;
             }
         }
@@ -1165,21 +1499,59 @@ impl World {
                 break;
             }
             let turn = &network.turns[*id];
-            // Slow enough for the bend by the time it begins.
-            let bend = turn.speed.min(allowed(turn.to).max(turn.speed.min(3.0)));
-            most = most.min((bend * bend + 1.4 * kind.brake() * ahead.max(0.0)).sqrt());
+            slow(&mut most, ahead, allowed(turn.to), Bound::Free);
+            slow(&mut most, ahead, rounds(*id), Bound::Turn);
             found |= self.follow_on_turn(*id, me, ahead, &follow, &mut most);
             ahead += turn.length;
             if !found {
                 found |= self.follow_into(turn.to, turn.to_lane, me, ahead, &follow, &mut most);
             }
+            if let Some(place) = me.waits_at.filter(|_| Some(id) == me.granted.last()) {
+                let line = ahead - turn.length + place;
+                most.bind(kind.slows(me.speed, line, 0.0), Bound::Line);
+                found = true;
+            }
+            bends(&mut most, turn.to, ahead);
             ahead += network.link(turn.to).length;
             leg += 1;
         }
         if !found && leg + 1 < me.route.len() && ahead < sight {
-            most = most.min(safe(kind, ahead - 0.3, 0.0));
+            most.bind(kind.slows(me.speed, ahead - 0.3, 0.0), Bound::Line);
         }
-        (most.max(0.0), passing)
+        Pace {
+            speed: most.speed.max(0.0),
+            bound: most.bound,
+            passing,
+        }
+    }
+
+    /// Whether a bicycle has long waited at the line and leaves room beside it.
+    fn steps_aside(&self, me: &Vehicle) -> bool {
+        me.kind.is_bicycle()
+            && me.speed < STANDS
+            && me.stood > PATIENCE
+            && matches!(me.place, Place::Link(link, _)
+                if self.district.network.link(link).length - me.at < 4.0)
+            && self.waits_for_a_gap(me)
+    }
+
+    /// Whether the light would let `me` go, if it were alone.
+    fn waits_for_a_gap(&self, me: &Vehicle) -> bool {
+        let network = &self.district.network;
+        let Some(turn) = self.first_turn(me.route[me.leg], me) else {
+            return false;
+        };
+        match self
+            .plan
+            .control(&self.district, network.turns[turn].junction)
+        {
+            Control::Signals(programme) => {
+                let movement = network.turns[turn].movement;
+                let junction = network.turns[turn].junction;
+                self.lit(junction, programme, movement) == Light::Green
+            }
+            _ => true,
+        }
     }
 
     /// Follows whoever is on the turn or has just left the same lane by another one. `ahead` is how
@@ -1189,8 +1561,8 @@ impl World {
         id: TurnId,
         me: &Vehicle,
         ahead: f64,
-        follow: &impl Fn(&mut f64, f64, &Vehicle),
-        most: &mut f64,
+        follow: &impl Fn(&mut Most, f64, &Vehicle),
+        most: &mut Most,
     ) -> bool {
         let network = &self.district.network;
         let turn = &network.turns[id];
@@ -1214,7 +1586,7 @@ impl World {
                     let other = self.vehicle(*other);
                     let beside = me.kind.is_bicycle() != other.kind.is_bicycle();
                     if other.trip != me.trip
-                        && other.rear() < 3.0
+                        && other.rear() < PAST
                         && !beside
                         && other.at + ahead > 0.0
                     {
@@ -1246,8 +1618,8 @@ impl World {
         lane: usize,
         me: &Vehicle,
         ahead: f64,
-        follow: &impl Fn(&mut f64, f64, &Vehicle),
-        most: &mut f64,
+        follow: &impl Fn(&mut Most, f64, &Vehicle),
+        most: &mut Most,
     ) -> bool {
         let list = &self.on_lane[self.district.network.lane(link, lane)];
         for other in list.iter().rev() {
@@ -1354,6 +1726,7 @@ impl World {
                     self.claims[turn].retain(|other| *other != trip);
                     self.on_turn[turn].push(trip);
                     let me = self.vehicle_mut(trip);
+                    me.came_by = Some(turn);
                     me.at -= long;
                     me.done += long;
                     me.granted.remove(0);
@@ -1376,10 +1749,12 @@ impl World {
                     me.has_let = false;
                     me.place = Place::Link(to, to_lane);
                     let room = me.kind.length() + me.kind.gap();
-                    self.inbound[list] = (self.inbound[list] - room).max(0.0);
+                    let inbound = &mut self.inbound[usize::from(me.kind.is_bicycle())][list];
+                    *inbound = (*inbound - room).max(0.0);
                     self.entered[trip] = self.tick;
                     self.on_turn[id].retain(|other| *other != trip);
                     self.on_lane[list].push(trip);
+                    self.comes(to, trip);
                 }
             }
         }
@@ -1395,22 +1770,39 @@ impl World {
             for lane in 0..link.lanes.len() {
                 for trip in &self.on_lane[network.lane(id, lane)] {
                     let me = self.vehicles[*trip].as_ref().expect("on the road");
+                    if !me.kind.is_bicycle() {
+                        let allowed = self.limits[id].min(me.kind.fastest()) * me.haste;
+                        let driven = &mut self.strain.driven[id];
+                        driven[0] += me.speed * seconds;
+                        driven[1] += seconds;
+                        self.strain.drives(id, me.speed, allowed, me.bound, seconds);
+                    }
                     if me.speed > 1.5 {
                         continue;
                     }
                     longest = longest.max(link.length - me.rear());
-                    let next = me.route.get(me.leg + 1);
-                    let turn = next.and_then(|next| {
-                        network.onward[id].iter().flatten().find(|turn| {
-                            let turn = &network.turns[**turn];
-                            turn.to == *next && turn.cycles == me.kind.is_bicycle()
-                        })
-                    });
-                    let movement = turn.map(|turn| (link.to, network.turns[*turn].movement));
+                    let turn = self.first_turn(id, me);
+                    let movement = turn.map(|turn| (link.to, network.turns[turn].movement));
                     self.strain.stands(id, movement, me.kind, seconds);
                 }
             }
             self.strain.reaches(id, longest / link.length, seconds);
+        }
+        for (id, trips) in self.on_turn.iter().enumerate() {
+            let (from, to) = (network.turns[id].from, network.turns[id].to);
+            for trip in trips {
+                let me = self.vehicles[*trip].as_ref().expect("on the road");
+                if !me.kind.is_bicycle() {
+                    let allowed = self.limits[to].min(me.kind.fastest()) * me.haste;
+                    self.strain
+                        .drives(from, me.speed, allowed, me.bound, seconds);
+                    if me.speed <= 1.5 {
+                        let turn = &network.turns[id];
+                        let movement = Some((turn.junction, turn.movement));
+                        self.strain.stands(from, movement, me.kind, seconds);
+                    }
+                }
+            }
         }
     }
 
@@ -1429,7 +1821,7 @@ impl World {
     pub fn light(&self, turn: TurnId) -> Option<Light> {
         let turn = &self.district.network.turns[turn];
         match self.plan.control(&self.district, turn.junction) {
-            Control::Signals(programme) => Some(programme.light(turn.movement, self.clock())),
+            Control::Signals(programme) => Some(self.lit(turn.junction, programme, turn.movement)),
             _ => None,
         }
     }
@@ -1444,6 +1836,9 @@ impl World {
             hasher.real(me.at);
             hasher.real(me.speed);
             hasher.word(me.leg as u64);
+        }
+        for shown in &self.shown {
+            hasher.word(shown.phase as u64);
         }
         for taken in &self.taken {
             hasher.real(*taken);

@@ -13,20 +13,25 @@ use greenwave_sim::measure::Report;
 use greenwave_sim::network::Control;
 use greenwave_sim::plan::{District, Plan};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
-use greenwave_sim::signal::Layout;
+use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 13] = [
+const ENGINEERS: [Engineer; 18] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
     Engineer::Layout(Layout::Facing),
     Engineer::Layout(Layout::LeftApart),
-    Engineer::Layout(Layout::OneByOne),
     Engineer::Slow(30),
     Engineer::Dark,
     Engineer::Darkest,
+    Engineer::WorkedOut,
+    Engineer::Runs(Runs::Answers),
+    Engineer::RunsAll(Runs::Answers),
+    Engineer::Runs(Runs::Pressure),
+    Engineer::RunsAll(Runs::Pressure),
     Engineer::Wave,
+    Engineer::WorkedWave,
     Engineer::Looks { trials: 12 },
     Engineer::Looks { trials: 40 },
     Engineer::Both { trials: 40 },
@@ -155,7 +160,10 @@ fn main() {
             let greens = |control: &Control| match control {
                 Control::Signals(programme) => {
                     let greens: Vec<u32> = programme.phases.iter().map(|one| one.seconds).collect();
-                    format!("greens {greens:?} from {} s", programme.offset)
+                    format!(
+                        "greens {greens:?} from {} s, {:?}",
+                        programme.offset, programme.runs
+                    )
                 }
                 _ => "no signals".into(),
             };

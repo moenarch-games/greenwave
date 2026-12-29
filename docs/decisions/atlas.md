@@ -24,6 +24,12 @@ What works today is described in the [README](../../README.md).
 - **D4** (owner, 2026-12-28): The game is called Green Wave; its repository and page are `greenwave`.
 - **D5** (owner, 2026-12-28, for all the new games): "Focus on coherent and nice game mechanics, not
   so much on graphics here".
+- **D6.i2** (owner, 2026-12-28): "For Green Wave, we should make some kind of tutorial where you can
+  learn different kinds of traffic algorithms." The game has a tutorial in which one learns different
+  kinds of traffic algorithms. Which these are and how it is built is left open by "some kind of".
+- **D7.i2** (owner, 2026-12-28, in the same message): "It should also have some way of dealing with
+  curves and speed of cars, taking into account acceleration and so on". How fast vehicles are takes
+  curves and acceleration into account. By which model is left open by "some way" and "and so on".
 
 ## Questions
 
@@ -71,8 +77,9 @@ What works today is described in the [README](../../README.md).
   driven on the right, and the import does not notice. Recommended: refuse such a file with a
   sentence until it can.
 - **Q13.i1** How much traffic is there? The file does not say. Interim: as much as the size of the
-  roads suggests, made more or less so that the busiest signals of the district get six tenths of
-  what they can let through on the average day; the middle of a morning or evening is half as much
+  roads suggests, made more or less so that the busiest signals of the district get just under half
+  of what they can let through on the average day (six tenths before vehicles took time to get
+  going and slowed for bends, D7.i2); the middle of a morning or evening is half as much
   again. Every imported place is then full at one or two junctions and neither stands still nor runs
   empty. Recommended: keep it, and later let the player choose a busier or quieter day.
 - **Q14.i1** How patient are people? Interim: everybody lets one other into his lane, and slow
@@ -82,3 +89,24 @@ What works today is described in the [README](../../README.md).
   signals may be switched off only where nobody on foot has to cross more than one lane in a
   direction; without that rule switching everything off was the best plan everywhere. Recommended:
   give signals a shortest green for crossing before there are people to see.
+- **Q15.i2** How do vehicles gain and lose speed (D7.i2)? Interim: each kind has a pull from standing
+  that fades with speed, a way of braking at ease and one at need, a distance it keeps, and a pull
+  to the side it accepts in a bend; the speed of a bend is the square root of that pull times the
+  radius. A car takes 9 s to 50 km/h, a lorry 22, a bicycle is at its 18 km/h after 7. Everybody
+  begins to brake before the bend and gains speed only once his rear is round, and in a queue each
+  begins to move after the one before. One value for all cars, one for all lorries. Recommended:
+  keep it; powerful and weak cars side by side would be seen but change no decision.
+- **Q16.i2** How is a bend found in a map drawn by hand? Interim: the drawn line is smoothed by a
+  metre, each corner is rounded as widely as its sides allow and as someone cutting the lane by three
+  metres would, and corners less than ten metres apart count as one bend. So the many small corners
+  of a curve drawn with care give its real radius, and a curve drawn with three points gives a
+  guess. What cannot be told: a wide junction mouth from a narrow one, a banked bend, how far one
+  sees. A turn over a junction gets its bend by the same rule from the lanes it joins. Recommended:
+  keep it, and mark nothing in the map as measured.
+- **Q17.i2** Where does someone wait who turns left? Interim: where the junction is large enough he
+  pulls into it and waits before those who come towards him, one at a time, so that those who go
+  straight on get past, and clears it when the others have to stop. At a small junction he holds up
+  his lane. Recommended: keep it.
+- **Q18.i2** Do hills count? Interim: no. An OpenStreetMap file has no heights, and a lorry on a
+  slope is therefore too quick. Recommended: leave it out until the owner asks for heights from
+  another source.

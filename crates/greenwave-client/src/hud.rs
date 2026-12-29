@@ -10,11 +10,11 @@ use greenwave_sim::network::{Class, Control, JunctionId, LinkId, Network};
 use greenwave_sim::plan::{keeps_signals, main_road, price};
 use greenwave_sim::scenario::GOAL;
 use greenwave_sim::signal::{Layout, Light, Programme};
-use greenwave_sim::vehicle::{Kind, TICKS_PER_SECOND};
+use greenwave_sim::vehicle::{Bound, Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave;
 
 use crate::controls::Controls;
-use crate::game::{Chosen, Game, Judged, Page, districts};
+use crate::game::{Chosen, Game, Judged, Overlay, Page, color_of, districts, slowed};
 use crate::store::Options;
 use crate::ui::{Align, Area, BRASS, FADED, GREEN, INK, PAPER, RED, Ui};
 use crate::view::placed;
@@ -43,12 +43,17 @@ pub fn draw(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Opt
             match game.chosen {
                 Chosen::Junction(junction) => junction_panel(ui, game, junction),
                 Chosen::Road(link) => road_panel(ui, game, link),
+                Chosen::Vehicle(trip) => vehicle_panel(ui, game, trip),
                 Chosen::Nothing => {}
             }
             over(ui, game);
             // The names lie under the panels, but the panels take the pointer first.
             let panels = ui.items.split_off(first);
             names(ui, game);
+            if game.overlay == Overlay::Slow {
+                slow_places(ui, game);
+                causes(ui);
+            }
             ui.items.extend(panels);
         }
     }
@@ -706,7 +711,13 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         let strain = &now.verdict.strain;
         (strain.stood[id], strain.longest[id], strain.full[id])
     });
-    let (mut area, closed) = side_panel(ui, 268.0, &road_name(&district.network, id), &about);
+    let bend = district.network.bends[id]
+        .iter()
+        .map(|bend| bend.radius)
+        .min_by(f64::total_cmp)
+        .filter(|radius| Kind::Lorry.round(*radius) * 3.6 < f64::from(limit));
+    let height = 316.0 + if bend.is_some() { LINE } else { 0.0 };
+    let (mut area, closed) = side_panel(ui, height, &road_name(&district.network, id), &about);
     if closed {
         game.choose(Chosen::Nothing);
         return;
@@ -728,6 +739,27 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         };
         let color = if full > 0.0 { RED } else { FADED };
         ui.text(area.row(LINE), &text, 14.0, color, Align::Left);
+    }
+    let driven = game.now.as_ref().and_then(|now| {
+        let strain = &now.verdict.strain;
+        Some((strain.speed(id)? * 3.6, strain.worst(id)))
+    });
+    if let Some((speed, worst)) = driven {
+        let text = format!("Driven at {speed:.0} km/h on the average, {limit} allowed");
+        ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+        let text = worst.map_or("Nothing slows them much.".into(), |(cause, part)| {
+            format!("Slowed most by {} ({:.0}%)", cause.name(), part * 100.0)
+        });
+        ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+    }
+    if let Some(radius) = bend {
+        let speed = |kind: Kind| (kind.round(radius) * 3.6).min(f64::from(limit));
+        let text = format!(
+            "Its tightest bend: cars {:.0} km/h, lorries {:.0}",
+            speed(Kind::Car),
+            speed(Kind::Lorry)
+        );
+        ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
     }
     area.row(8.0);
     ui.text(area.row(LINE), "Limit in km/h", 15.0, BRASS, Align::Left);
@@ -756,6 +788,73 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
     ui.text(area.row(LINE), &first, 14.0, FADED, Align::Left);
     if let Some(wanted) = wanted {
         game.limit(id, wanted);
+    }
+}
+
+/// Somebody on the way: how fast, how fast is allowed, and what is between the two.
+fn vehicle_panel(ui: &mut Ui, game: &mut Game, trip: usize) {
+    let Some(session) = &game.session else { return };
+    let world = &session.world;
+    let Some(me) = &world.vehicles[trip] else {
+        game.choose(Chosen::Nothing);
+        return;
+    };
+    let network = &world.district.network;
+    let link = me.route[me.leg];
+    let name = ["A car", "A lorry", "Somebody on a bicycle"][me.kind as usize];
+    let about = format!("on {}", road_name(network, link));
+    let (speed, limit) = (me.speed * 3.6, world.plan.limit(&world.district, link));
+    let most = f64::from(limit).min(me.kind.fastest() * 3.6);
+    let why = if me.speed < 0.5 {
+        match me.bound {
+            Bound::Line => "It stands at the line.".into(),
+            Bound::Behind => "It stands behind others.".into(),
+            _ => "It is about to go.".into(),
+        }
+    } else {
+        match me.bound {
+            Bound::Free => "Nothing slows it.".into(),
+            Bound::Gaining => "It is getting up to speed.".into(),
+            cause => format!("It is slowed by {}.", cause.name()),
+        }
+    };
+    let begun = world.courses[trip].begun.unwrap_or(world.tick);
+    let under_way = (world.tick - begun) as f64 / TICKS_PER_SECOND as f64;
+    let (area, closed) = side_panel(ui, 156.0, name, &about);
+    let mut area = area;
+    if closed {
+        game.choose(Chosen::Nothing);
+        return;
+    }
+    let text = format!("{speed:.0} km/h; the road allows it {most:.0}");
+    ui.text(area.row(LINE), &text, 15.0, PAPER, Align::Left);
+    let mut bar = area.row(14.0);
+    bar.size.y = 7.0;
+    ui.bar(bar, (speed / most) as f32, BRASS);
+    ui.text(area.row(LINE), &why, 14.0, PAPER, Align::Left);
+    let text = format!("On the way for {}", time(under_way));
+    ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
+}
+
+/// What the colours of the map mean where it shows what slows people.
+fn causes(ui: &mut Ui) {
+    let all = [
+        (Bound::Bend, "a bend"),
+        (Bound::Turn, "turning"),
+        (Bound::Gaining, "getting going"),
+        (Bound::Behind, "the queue"),
+        (Bound::Line, "a red light"),
+    ];
+    let area = Area::new(LEFT + 24.0, 66.0, 540.0, 30.0);
+    ui.panel(area);
+    let mut row = area.inset(6.0);
+    for (cause, name) in all {
+        let mut part = row.column(105.0);
+        let mut dot = part.column(16.0);
+        dot.at += Vec2::new(1.0, 5.0);
+        dot.size = Vec2::splat(9.0);
+        ui.fill(dot, 2.0, color_of(cause), 1.0);
+        ui.text(part, name, 13.0, PAPER, Align::Left);
     }
 }
 
@@ -878,6 +977,49 @@ fn names(ui: &mut Ui, game: &Game) {
         ui.fill(area, 4.0, INK, 0.72);
         ui.text(area, name, 13.0, PAPER, Align::Center);
         taken.push(area);
+    }
+}
+
+/// A word at each of the places where a bend or a turn costs people most.
+fn slow_places(ui: &mut Ui, game: &Game) {
+    let (Some(session), Some(now)) = (&game.session, &game.now) else {
+        return;
+    };
+    let network = &session.world.district.network;
+    let strain = &now.verdict.strain;
+    let mut places: Vec<(LinkId, Bound, f64)> = (0..network.links().len())
+        .filter_map(|link| Some((link, slowed(strain, link)?)))
+        .filter(|(_, cause)| matches!(cause, Bound::Bend | Bound::Turn))
+        .map(|(link, cause)| (link, cause, strain.held[link][cause as usize]))
+        .collect();
+    places.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let size = ui.size * ui.scale;
+    for (id, cause, _) in places.into_iter().take(12) {
+        let link = network.link(id);
+        let bends = &network.bends[id];
+        let tightest = bends.iter().min_by(|a, b| a.radius.total_cmp(&b.radius));
+        let (at, text) = match (cause, tightest) {
+            (Bound::Bend, Some(bend)) => {
+                let speed = Kind::Car.round(bend.radius) * 3.6;
+                (
+                    (bend.begin + bend.end) / 2.0,
+                    format!("bend: {speed:.0} km/h"),
+                )
+            }
+            _ => (link.length - 6.0, "turn".into()),
+        };
+        let at = link.place(0, at.clamp(0.0, link.length)).0;
+        let Some(seen) = game.camera.project(placed(at, 0.0).as_dvec3(), size) else {
+            continue;
+        };
+        if seen.cmplt(Vec2::ZERO).any() || seen.cmpgt(size).any() {
+            continue;
+        }
+        let width = ui.width(&text, 13.0) + 12.0;
+        let place = seen / ui.scale - Vec2::new(width / 2.0, 26.0);
+        let area = Area::new(place.x, place.y, width, 18.0);
+        ui.fill(area, 4.0, color_of(cause), 0.95);
+        ui.text(area, &text, 13.0, INK, Align::Center);
     }
 }
 
@@ -1039,6 +1181,8 @@ fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options
         "A queue that reaches back to the last junction blocks it. Less green there can then be better.".into(),
         "Signals close together work as one: with the same cycle, begun the right time apart, those the one".into(),
         "lets go find the next one green. That suits one direction, and cars and bicycles differ in speed.".into(),
+        "Every stop costs time beyond the waiting: a car needs nine seconds to be at 50 km/h, a lorry over".into(),
+        "twenty. Bends and turns are driven slowly, and all behind wait along. Ask the map what slows people.".into(),
         "A lower limit costs time on an empty road, but shortens the gaps that others need to get in.".into(),
         "Bicycles without a lane of their own ride among the cars, and cars wait for room to pass them.".into(),
         "A map does not know how signals are timed: what you find is a guess, and so is where people go.".into(),

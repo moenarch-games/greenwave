@@ -5,16 +5,21 @@
 
 use std::collections::BTreeMap;
 
-use crate::demand::{Hour, ends, suits};
+use crate::demand::{Hour, SPAN, ends, suits};
 use crate::network::{JunctionId, LinkId, Network, Way};
 use crate::route::{Chart, empty};
 use crate::signal::{CHANGE, lanes};
 use crate::vehicle::Kind;
 
 /// Cars an hour that one lane lets over a junction while it has green.
-const DISCHARGE: f64 = 1_700.0;
-/// The part of that the busiest signals get on the average day; at the peak it is half as much again.
-const USED: f64 = 0.6;
+pub const DISCHARGE: f64 = 1_700.0;
+/// Seconds of each green in which nobody goes yet, as the first have to see it and get going.
+pub const BEGINS: f64 = 3.0;
+/// The part of that the busiest signals get on the average day; at the peak it is half as much
+/// again. Who has to get going first and who waits for a gap take the rest.
+const USED: f64 = 0.45;
+/// The busiest minutes of an hour against the whole of it.
+const PEAK: f64 = 1.2;
 /// Traffic against what the size of the roads suggests, at the least and at the most.
 const TRAFFIC: std::ops::RangeInclusive<f64> = 0.2..=1.6;
 /// Whence trips are followed at the most; of more, every second or third stands for its neighbours.
@@ -77,6 +82,23 @@ impl Counts {
                 }
             }
         }
+        Self::between(network, &pairs)
+    }
+
+    /// The counts of an hour that was played: who came to each junction, and which way they wanted
+    /// to go. `came` is by turn, as [`crate::measure::Strain::came`].
+    #[must_use]
+    pub fn seen(network: &Network, came: &[u32]) -> Self {
+        let mut pairs: BTreeMap<(LinkId, LinkId), f64> = BTreeMap::new();
+        for (turn, came) in network.turns.iter().zip(came) {
+            let hourly = f64::from(*came) * 3600.0 / SPAN as f64 * PEAK;
+            *pairs.entry((turn.from, turn.to)).or_default() += hourly;
+        }
+        Self::between(network, &pairs)
+    }
+
+    /// The counts by movement of those who go from one link to another.
+    fn between(network: &Network, pairs: &BTreeMap<(LinkId, LinkId), f64>) -> Self {
         let movements = (0..network.junctions.len())
             .map(|junction| {
                 let place = &network.junctions[junction];

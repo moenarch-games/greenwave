@@ -7,12 +7,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
 use crate::measure::Report;
-use crate::network::{Class, Control, JunctionId, LinkId, Network, Way};
+use crate::network::{Class, Control, JunctionId, Network};
 use crate::plan::{Command, District, Plan, main_road};
 use crate::scenario::Goal;
-use crate::signal::{GREEN, Layout, Programme};
+use crate::signal::{GREEN, Layout, Programme, Runs};
 use crate::trial::{Verdict, run};
-use crate::wave::approaches;
+use crate::wave::{Approach, along, approaches, road};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Engineer {
@@ -30,8 +30,16 @@ pub enum Engineer {
     Darkest,
     /// Looks where people stand, changes one thing there, runs the hour again and keeps what helps.
     Looks { trials: u32 },
-    /// Sets the signals along the main road to each other, for the direction with more traffic.
+    /// Works the times of every signal out from the traffic of the hour before.
+    WorkedOut,
+    /// Has the signals run so where people stand longest, as far as the money goes.
+    Runs(Runs),
+    /// The same everywhere, whatever it costs.
+    RunsAll(Runs),
+    /// Sets the signals along the main road to each other, for the better of its directions.
     Wave,
+    /// Works the times out first and sets them to each other then.
+    WorkedWave,
     /// A wave first, then looks.
     Both { trials: u32 },
 }
@@ -49,7 +57,11 @@ impl Engineer {
             Self::Dark => "all signals off".into(),
             Self::Darkest => "signals off where most stand".into(),
             Self::Looks { trials } => format!("looks at the queues ({trials} trials)"),
+            Self::WorkedOut => "times worked out".into(),
+            Self::Runs(runs) => format!("{}, within the budget", way(runs)),
+            Self::RunsAll(runs) => format!("{}, everywhere", way(runs)),
             Self::Wave => "green wave".into(),
+            Self::WorkedWave => "times worked out, then a wave".into(),
             Self::Both { trials } => format!("green wave, then looks ({trials})"),
         }
     }
@@ -91,30 +103,97 @@ impl Engineer {
                 }
             }
             Self::Darkest => {
-                let strain = run(district, demand, plan.clone()).strain;
-                let stood = |junction: usize| strain.movements[junction].iter().sum::<f64>();
-                let mut all: Vec<JunctionId> = signals(district, &plan)
-                    .into_iter()
-                    .map(|(junction, _)| junction)
-                    .collect();
-                all.sort_by(|a, b| stood(*b).total_cmp(&stood(*a)).then(a.cmp(b)));
-                for junction in all {
-                    if let Ok(next) = plan.with(district, &dark(network, junction))
-                        && next.cost(district) <= goal.budget
-                    {
-                        plan = next;
-                    }
-                }
+                return at_the_worst(district, demand, goal.budget, |junction| {
+                    dark(network, junction)
+                });
+            }
+            Self::WorkedOut => return worked_out(district, demand),
+            Self::Runs(_) | Self::RunsAll(_) => {
+                let (runs, budget) = match self {
+                    Self::RunsAll(runs) => (runs, u32::MAX),
+                    Self::Runs(runs) => (runs, goal.budget),
+                    _ => unreachable!(),
+                };
+                return at_the_worst(district, demand, budget, |junction| {
+                    let control = match &district.controls[junction] {
+                        Control::Signals(old) => {
+                            let runs = with(old, runs);
+                            Some(Control::Signals(runs))
+                        }
+                        _ => None,
+                    };
+                    Command::SetControl { junction, control }
+                });
             }
             Self::Looks { trials } => return look(district, demand, goal, plan, trials),
-            Self::Wave => return wave(district, demand, goal),
+            Self::Wave => return wave(district, demand, goal, &plan),
+            Self::WorkedWave => {
+                let plan = worked_out(district, demand);
+                return wave(district, demand, goal, &plan);
+            }
             Self::Both { trials } => {
-                let plan = wave(district, demand, goal);
+                let plan = wave(district, demand, goal, &plan);
                 return look(district, demand, goal, plan, trials);
             }
         }
         plan
     }
+}
+
+fn way(runs: Runs) -> &'static str {
+    match runs {
+        Runs::Fixed => "fixed times",
+        Runs::Answers => "answers to who is there",
+        Runs::Pressure => "serves the greatest pressure",
+    }
+}
+
+/// The programme run another way. Where people are waited for, green may last longer than by the
+/// clock.
+fn with(old: &Programme, runs: Runs) -> Programme {
+    let mut new = old.clone();
+    new.runs = runs;
+    new
+}
+
+/// Gives a command to one junction with signals after the other, those first where people stand
+/// longest in the hour as found, as far as the money goes.
+fn at_the_worst(
+    district: &Arc<District>,
+    demand: &Arc<Demand>,
+    budget: u32,
+    command: impl Fn(JunctionId) -> Command,
+) -> Plan {
+    let mut plan = Plan::default();
+    let strain = run(district, demand, plan.clone()).strain;
+    let stood = |junction: usize| strain.movements[junction].iter().sum::<f64>();
+    let mut all: Vec<JunctionId> = signals(district, &plan)
+        .into_iter()
+        .map(|(junction, _)| junction)
+        .collect();
+    all.sort_by(|a, b| stood(*b).total_cmp(&stood(*a)).then(a.cmp(b)));
+    for junction in all {
+        if let Ok(next) = plan.with(district, &command(junction))
+            && next.cost(district) <= budget
+        {
+            plan = next;
+        }
+    }
+    plan
+}
+
+/// Every signal's times worked out from those who came in the hour as found.
+fn worked_out(district: &Arc<District>, demand: &Arc<Demand>) -> Plan {
+    let mut plan = Plan::default();
+    let strain = run(district, demand, plan.clone()).strain;
+    for (junction, old) in signals(district, &plan) {
+        let mut programme = district.worked_out(junction, &old, &strain.came);
+        programme.offset = old.offset % programme.cycle();
+        if let Ok(next) = plan.with(district, &set(junction, programme)) {
+            plan = next;
+        }
+    }
+    plan
 }
 
 fn dark(network: &Network, junction: JunctionId) -> Command {
@@ -240,6 +319,11 @@ fn ideas(
                 longer.phases[most].seconds += 6;
                 ideas.push(Control::Signals(longer));
             }
+            let worked_out = district.worked_out(junction, programme, &verdict.strain.came);
+            ideas.push(Control::Signals(worked_out));
+            for runs in Runs::ALL {
+                ideas.push(Control::Signals(with(programme, runs)));
+            }
             let cycle = programme.cycle();
             ideas.push(Control::Signals(programme.stretched(cycle * 3 / 4)));
             for shift in [cycle / 4, cycle / 2, cycle * 3 / 4] {
@@ -262,71 +346,44 @@ fn ideas(
     ideas
 }
 
-/// The main road's signals from one end to the other: the longest chain in which each comes
-/// straight on from the one before, along the largest roads.
+/// The main road: the longest row of signals in which each comes straight on from the one before,
+/// along the largest roads.
 #[must_use]
-pub fn arterial(district: &District, plan: &Plan) -> Vec<JunctionId> {
+pub fn arterial(district: &District, plan: &Plan) -> Vec<Approach> {
     let network = &district.network;
-    let mut best: (Class, Vec<JunctionId>) = (Class::Cycleway, Vec::new());
-    let all: Vec<_> = signals(district, plan)
+    let class = |road: &[Approach]| {
+        let links = road.iter().flat_map(|one| &one.links);
+        links.map(|link| network.link(*link).class).max()
+    };
+    signals(district, plan)
         .into_iter()
         .flat_map(|(junction, _)| approaches(district, plan, junction))
-        .collect();
-    let class = |links: &[LinkId]| links.iter().map(|link| network.link(*link).class).max();
-    for start in &all {
-        let mut chain = vec![start.from, start.to];
-        let mut worst = class(&start.links).unwrap_or(Class::Cycleway);
-        let mut last = start;
-        loop {
-            // Straight on: the link after the junction follows the one before it.
-            let from = last.links[last.links.len() - 1];
-            let next = all
-                .iter()
-                .filter(|next| next.from == last.to && !chain.contains(&next.to))
-                .filter(|next| {
-                    network.onward[from].iter().flatten().any(|turn| {
-                        let turn = &network.turns[*turn];
-                        turn.to == next.links[0] && turn.way == Way::Through && !turn.cycles
-                    })
-                })
-                .min_by_key(|next| (class(&next.links), next.to));
-            let Some(next) = next else { break };
-            worst = worst.max(class(&next.links).unwrap_or(worst));
-            chain.push(next.to);
-            last = next;
-        }
-        if (chain.len(), std::cmp::Reverse(worst)) > (best.1.len(), std::cmp::Reverse(best.0)) {
-            best = (worst, chain);
-        }
-    }
-    best.1
+        .map(|approach| road(district, plan, &approach))
+        .max_by_key(|road| (road.len(), std::cmp::Reverse(class(road))))
+        .unwrap_or_default()
 }
 
-/// One cycle for all signals along the main road, each turning green as those the one before has
-/// let go arrive. Both directions are tried, and the better one is kept.
-fn wave(district: &Arc<District>, demand: &Arc<Demand>, goal: &Goal) -> Plan {
-    let there = arterial(district, &Plan::default());
-    let mut back = there.clone();
-    back.reverse();
-    let mut best = (
-        Plan::default(),
-        lost(&run(district, demand, Plan::default()).report),
-    );
-    for chain in [there, back] {
-        let mut plan = Plan::default();
-        for pair in chain.windows(2) {
-            let approach = approaches(district, &plan, pair[1])
-                .into_iter()
-                .find(|approach| approach.from == pair[0]);
-            let programme = approach.and_then(|approach| approach.matched(district, &plan));
-            if let Some(programme) = programme
-                && let Ok(next) = plan.with(district, &set(pair[1], programme))
+/// The main road set to a green wave, in one direction and in the other; the better one is kept,
+/// if any is better than `start`.
+fn wave(district: &Arc<District>, demand: &Arc<Demand>, goal: &Goal, start: &Plan) -> Plan {
+    let there = arterial(district, start);
+    let back = there.last().and_then(|last| {
+        let all = approaches(district, start, last.from);
+        let back = all.into_iter().find(|one| one.from == last.to)?;
+        Some(road(district, start, &back))
+    });
+    let lost = |plan: &Plan| lost(&run(district, demand, plan.clone()).report);
+    let mut best = (start.clone(), lost(start));
+    for road in [Some(there), back].into_iter().flatten() {
+        let mut plan = start.clone();
+        for command in along(district, start, &road) {
+            if let Ok(next) = plan.with(district, &command)
                 && next.cost(district) <= goal.budget
             {
                 plan = next;
             }
         }
-        let after = lost(&run(district, demand, plan.clone()).report);
+        let after = lost(&plan);
         if after < best.1 {
             best = (plan, after);
         }

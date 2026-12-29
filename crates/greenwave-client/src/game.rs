@@ -7,13 +7,14 @@ use std::sync::Arc;
 use glam::{DVec2, DVec3, Vec2};
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
+use greenwave_sim::measure::Strain;
 use greenwave_sim::network::{Control, JunctionId, LinkId};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Standing};
 use greenwave_sim::signal::{Layout, Programme};
 use greenwave_sim::trial::{Trial, Verdict};
-use greenwave_sim::vehicle::TICKS_PER_SECOND;
+use greenwave_sim::vehicle::{Bound, TICKS_PER_SECOND};
 use greenwave_sim::wave::Approach;
 
 use crate::camera::Camera;
@@ -54,6 +55,8 @@ pub enum Chosen {
     Nothing,
     Junction(JunctionId),
     Road(LinkId),
+    /// Somebody on the way, by the number of the trip.
+    Vehicle(usize),
 }
 
 /// What is laid over the roads.
@@ -63,6 +66,8 @@ pub enum Overlay {
     Queues,
     /// Where most time was stood in the hour as last judged.
     Losses,
+    /// What kept people from driving as fast as is allowed, in the hour as last judged.
+    Slow,
     Nothing,
 }
 
@@ -71,7 +76,8 @@ impl Overlay {
     pub fn name(self) -> &'static str {
         match self {
             Self::Queues => "Queues now",
-            Self::Losses => "Time lost in the hour",
+            Self::Losses => "Time stood in the hour",
+            Self::Slow => "What slows people",
             Self::Nothing => "Roads alone",
         }
     }
@@ -501,7 +507,8 @@ impl Game {
     pub fn next_overlay(&mut self) {
         self.overlay = match self.overlay {
             Overlay::Queues => Overlay::Losses,
-            Overlay::Losses => Overlay::Nothing,
+            Overlay::Losses => Overlay::Slow,
+            Overlay::Slow => Overlay::Nothing,
             Overlay::Nothing => Overlay::Queues,
         };
         self.since_marked = f64::MAX;
@@ -550,9 +557,24 @@ impl Game {
         let Some(session) = &self.session else {
             return Chosen::Nothing;
         };
-        let district = &session.world.district;
+        let world = &session.world;
+        let district = &world.district;
         let network = &district.network;
         let at = DVec2::new(ground.x, -ground.y);
+        // Whoever drives is small: near enough to see them, one can point at them.
+        let close = world
+            .vehicles
+            .iter()
+            .flatten()
+            .filter(|_| self.camera.distance < 450.0)
+            .filter_map(|me| {
+                let (place, _) = self.place(me.trip)?;
+                Some((place.distance(at), me.trip))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, trip)) = close.filter(|(apart, _)| *apart < 3.0) {
+            return Chosen::Vehicle(trip);
+        }
         let near = network
             .junctions
             .iter()
@@ -582,6 +604,12 @@ impl Game {
             Some((apart, link)) if apart < reach => Chosen::Road(link),
             _ => Chosen::Nothing,
         }
+    }
+
+    /// The ring around somebody on the way.
+    fn around(&self, trip: usize) -> Option<(DVec2, f32, u32)> {
+        let (at, _) = self.place(trip)?;
+        Some((at, 6.0, 0xe2b04a))
     }
 
     /// Where a junction shows in a frame.
@@ -777,6 +805,13 @@ impl Game {
     /// What to lay over the map. Queues are looked at twice a second, or the picture flickers.
     pub fn marks(&mut self) -> Marks {
         if self.since_marked < 0.5 {
+            // Only the ring goes along with whom it is around.
+            if let Chosen::Vehicle(trip) = self.chosen
+                && let Some(ring) = self.around(trip)
+            {
+                self.marks.rings.pop();
+                self.marks.rings.push(ring);
+            }
             return self.marks.clone();
         }
         self.since_marked = 0.0;
@@ -813,6 +848,15 @@ impl Game {
                     }
                 }
             }
+            Overlay::Slow => {
+                if let Some(now) = &self.now {
+                    for id in 0..network.links().len() {
+                        if let Some(cause) = slowed(&now.verdict.strain, id) {
+                            marks.links.push((id, color_of(cause)));
+                        }
+                    }
+                }
+            }
             Overlay::Nothing => {}
         }
         for (junction, _) in greenwave_sim::engineer::signals(&world.district, &world.plan) {
@@ -837,10 +881,44 @@ impl Game {
                     .links
                     .extend(links.into_iter().map(|link| (link, 0xe2b04a)));
             }
+            Chosen::Vehicle(trip) => marks.rings.push(self.around(trip).unwrap_or_default()),
             Chosen::Nothing => {}
         }
         self.marks = marks.clone();
         marks
+    }
+}
+
+/// The part of the time people take on a road that they would not on their own at the limit, from
+/// which on it is worth a word.
+const SLOWED: f64 = 0.3;
+
+/// What costs people most time on a road where they lose much of it.
+#[must_use]
+pub fn slowed(strain: &Strain, link: LinkId) -> Option<Bound> {
+    let lost: f64 = strain.held[link].iter().sum();
+    let taken = strain.driven[link][1];
+    if taken < 120.0 || lost < SLOWED * taken {
+        return None;
+    }
+    // A queue hides what it is there for: a bend or a turn that costs a good part is the news.
+    let held = &strain.held[link];
+    let bends = [Bound::Bend, Bound::Turn]
+        .into_iter()
+        .max_by(|a, b| held[*a as usize].total_cmp(&held[*b as usize]))
+        .filter(|bound| held[*bound as usize] > lost * 0.25);
+    bends.or_else(|| Some(strain.worst(link)?.0))
+}
+
+/// The colour a cause has on the map.
+#[must_use]
+pub fn color_of(cause: Bound) -> u32 {
+    match cause {
+        Bound::Bend => 0x4f8fe8,
+        Bound::Turn => 0x9b6be0,
+        Bound::Gaining | Bound::Free => 0xf7c948,
+        Bound::Behind => 0xf0702a,
+        Bound::Line => 0xd7261e,
     }
 }
 

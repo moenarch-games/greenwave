@@ -10,7 +10,7 @@ use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
 use crate::network::{Class, LinkId, Network};
 use crate::plan::District;
-use crate::route::{self, empty};
+use crate::route::{self, Alone};
 use crate::vehicle::{Kind, TICKS_PER_SECOND};
 
 /// Seconds in which trips begin, and after which the hour is judged.
@@ -133,17 +133,8 @@ impl Demand {
             let from = totals(&origins);
             let hourly = from[from.len() - 1] * volume * district.traffic;
             let count = (hourly * SPAN as f64 / 3600.0).round() as usize;
-            let mut known: BTreeMap<(LinkId, LinkId), Option<f64>> = BTreeMap::new();
-            let cost: Vec<f64> = (0..network.links().len())
-                .map(|link| {
-                    empty(
-                        network,
-                        if bicycles { Kind::Bicycle } else { Kind::Car },
-                        link,
-                        network.link(link).limit,
-                    )
-                })
-                .collect();
+            let mut known: BTreeMap<(Kind, LinkId, LinkId), Option<f64>> = BTreeMap::new();
+            let cost = empty_roads(network, if bicycles { Kind::Bicycle } else { Kind::Car });
             for _ in 0..count {
                 let origin = origins[scatter.by(&from)].0;
                 // Where to depends on where from.
@@ -171,18 +162,13 @@ impl Demand {
                 } else {
                     Kind::Car
                 };
-                let way = known.entry((origin.link, target.link)).or_insert_with(|| {
-                    district
-                        .chart
-                        .way(kind, origin.link, target.link, &cost)
-                        .map(|(way, _)| alone(network, kind, &way, &cost))
+                let key = (kind, origin.link, target.link);
+                let seconds = known.entry(key).or_insert_with(|| {
+                    let way = district.chart.way(kind, origin.link, target.link, &cost);
+                    let (way, _) = way?;
+                    Some(alone(network, kind, &way, &origin, &target))
                 });
-                let Some(whole) = *way else { continue };
-                let share =
-                    |link: LinkId, metres: f64| cost[link] * metres / network.link(link).length;
-                let empty = whole
-                    - share(origin.link, origin.at)
-                    - share(target.link, network.link(target.link).length - target.at);
+                let Some(empty) = *seconds else { continue };
                 trips.push(Trip {
                     due: due as u64,
                     kind,
@@ -199,22 +185,25 @@ impl Demand {
     }
 }
 
-/// Seconds for a way with nobody else about: its links, and its bends.
-fn alone(network: &Network, kind: Kind, way: &[LinkId], cost: &[f64]) -> f64 {
-    let mut seconds = cost[way[0]];
-    for pair in way.windows(2) {
-        let turn = network.onward[pair[0]]
-            .iter()
-            .flatten()
-            .map(|turn| &network.turns[*turn])
-            .find(|turn| turn.to == pair[1] && turn.cycles == kind.is_bicycle());
-        if let Some(turn) = turn {
-            let limit = network.link(pair[1]).limit.min(kind.fastest());
-            seconds += turn.length / turn.speed.min(limit);
-        }
-        seconds += cost[pair[1]];
-    }
-    seconds + route::START
+/// Seconds each link takes on empty roads as imported.
+fn empty_roads(network: &Network, kind: Kind) -> Vec<f64> {
+    (0..network.links().len())
+        .map(|link| route::empty(network, kind, link, network.link(link).limit))
+        .collect()
+}
+
+/// Seconds for a way with nobody else about: through its bends, and from standing where it begins
+/// at a house.
+fn alone(network: &Network, kind: Kind, way: &[LinkId], origin: &End, target: &End) -> f64 {
+    let limit = |link: LinkId| network.link(link).limit;
+    let drive = Alone::new(network, kind, way, limit);
+    let end = drive.long() - (network.link(target.link).length - target.at);
+    let speed = if origin.gate.is_some() {
+        limit(origin.link).min(kind.fastest())
+    } else {
+        0.0
+    };
+    drive.seconds(origin.at.max(kind.length()), end, speed)
 }
 
 /// When in the span somebody sets out: few at first, most in the middle.

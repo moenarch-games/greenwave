@@ -11,7 +11,7 @@ A traffic engineering game for desktop and browser, played on places read from O
 - `plan::District` is a network and how it was found. `plan::Plan` is the difference the player makes; `Command` is the only way to change it, and `Plan::cost` its price. Taking something back leaves no trace. `plan::yields` alone decides who waits for whom.
 - `signal` has the programmes, `wave` what neighbouring signals mean to each other. The client shows what `wave` says and works nothing out itself.
 - `demand` draws the trips from the district, the hour and a seed, never from the plan. That is what makes two plans comparable: keep it so.
-- `world::World` is an hour being played; `World::tick` is the only way time passes. `vehicle` has the kinds and the following rule, `route` the choice of a way, `measure` the figures. `trial` plays an hour with another plan; the game's verdicts come from it, never from the hour on show.
+- `world::World` is an hour being played; `World::tick` is the only way time passes. `vehicle` has the kinds and the following rule, `geometry::bends` how tight a drawn road is, `route` the choice of a way, `measure` the figures. `trial` plays an hour with another plan; the game's verdicts come from it, never from the hour on show.
 - `replay::Session` records commands. A save is a district (its name, or a player's own network), an hour, a seed and commands: raise `replay::VERSION` when the same commands no longer give the same hour.
 - `engineer` has the scripted engineers that tests and tools use. They play through the same plans and prices as anyone.
 - The simulation is deterministic: a fixed tick, no clock, no ambient randomness, `libm` for transcendental functions (`crates/greenwave-sim/clippy.toml` refuses the standard library's). `scripts/cross-build-hashes.sh` checks that native and `wasm32` agree.
@@ -36,6 +36,7 @@ CI (`Validate`) runs these on every pull request. Run one here only to reproduce
 
 Tools for looking at a result, started with `heavy` here:
 
+- `cargo run --release -p greenwave-sim --example motion [-- DISTRICT]` after a change to how vehicles drive: what a stop costs each kind, how many a green lets through, and what shifting four signals in a row against each other is worth in each direction
 - `cargo run --release -p greenwave-sim --example map -- FILE…|DISTRICT…` after a change to the import: what was read, and a drawing of it
 - `--example hour -- DISTRICT` tells one hour minute by minute, with the worst roads and whoever stands longest: nobody should stand for ever
 - `--example engineers -- FIRST LAST THREADS [DISTRICT…]` after a change to the rules or prices: every scripted engineer plays every district and hour. Looking should beat doing nothing on most, no single rule should win everywhere, and what helps drivers should not always help cyclists. Judge a change on seeds, hours and districts it was not made for
