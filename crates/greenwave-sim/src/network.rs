@@ -14,6 +14,7 @@ use crate::geometry::{self, Bend, along, bend, crossing, heading, length, side};
 use crate::hash::Hasher;
 use crate::section;
 use crate::signal::Programme;
+use crate::vehicle::Kind;
 
 pub type JunctionId = usize;
 pub type LinkId = usize;
@@ -183,6 +184,16 @@ impl Link {
     #[must_use]
     pub fn is_open(&self) -> bool {
         !self.lanes.is_empty()
+    }
+
+    /// Whether this kind of vehicle may go this way.
+    #[must_use]
+    pub fn takes(&self, kind: Kind) -> bool {
+        if kind.is_bicycle() {
+            self.cycle_lane().is_some()
+        } else {
+            self.for_cars()
+        }
     }
 
     /// Metres from the link's beginning to where the lane begins.
@@ -440,6 +451,15 @@ impl Network {
     #[must_use]
     pub fn link(&self, id: LinkId) -> &Link {
         &self.plain.links[id]
+    }
+
+    /// The direction of a road this kind of vehicle uses to get to a house there: the link's own,
+    /// or the other one where this is closed to it.
+    #[must_use]
+    pub fn open_for(&self, link: LinkId, kind: Kind) -> Option<LinkId> {
+        let back = self.link(link).opposite;
+        let mut both = [Some(link), back].into_iter().flatten();
+        both.find(|link| self.link(*link).takes(kind))
     }
 
     #[must_use]

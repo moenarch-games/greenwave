@@ -118,6 +118,7 @@ impl Demand {
     /// The trips of `hour` in `district`; `volume` makes them more or fewer than usual.
     #[must_use]
     pub fn new(district: &District, hour: Hour, seed: u64, volume: f64) -> Self {
+        let district = district.as_found();
         let network = &district.network;
         let mut trips = Vec::new();
         for (bicycles, label) in [(false, 11), (true, 12)] {
@@ -208,6 +209,7 @@ impl Demand {
         [span, end]: [u64; 2],
         seed: u64,
     ) -> Self {
+        let district = district.as_found();
         let network = &district.network;
         let mut trips = Vec::new();
         for (number, stream) in place.streams.iter().enumerate() {

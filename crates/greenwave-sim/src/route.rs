@@ -74,6 +74,23 @@ impl Chart {
         None
     }
 
+    /// The links somebody can get to from `from` at all.
+    #[must_use]
+    pub fn reaches(&self, kind: Kind, from: LinkId) -> Vec<bool> {
+        let onward = &self.onward[usize::from(kind.is_bicycle())];
+        let mut seen = vec![false; onward.len()];
+        let mut open = vec![from];
+        seen[from] = true;
+        while let Some(link) = open.pop() {
+            for next in &onward[link] {
+                if !std::mem::replace(&mut seen[*next], true) {
+                    open.push(*next);
+                }
+            }
+        }
+        seen
+    }
+
     /// The cheapest ways from `from` to everywhere: the links in the order they are reached, and
     /// the link before each.
     #[must_use]

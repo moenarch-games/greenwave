@@ -849,7 +849,9 @@ fn can_be_turned(web: &Web, plain: &Plain, id: usize, link: usize) -> bool {
     const HALVES: f64 = 30.0;
     let edge = &web.edges[id];
     let one = &plain.links[link];
-    let leads_out = [edge.a, edge.b].iter().any(|node| web.ends[*node].len() == 1);
+    let leads_out = [edge.a, edge.b]
+        .iter()
+        .any(|node| web.ends[*node].len() == 1);
     if edge.road.class < Class::Tertiary || edge.road.ring || !one.for_cars() || leads_out {
         return false;
     }

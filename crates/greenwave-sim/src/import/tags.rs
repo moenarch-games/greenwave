@@ -33,7 +33,11 @@ impl Road {
         let alike = |one: &Option<Course>, other: &Option<Course>| match (one, other) {
             (Some(one), Some(other)) => {
                 (one.limit, one.cycling) == (other.limit, other.cycling)
-                    && one.lanes.iter().map(use_of).eq(other.lanes.iter().map(use_of))
+                    && one
+                        .lanes
+                        .iter()
+                        .map(use_of)
+                        .eq(other.lanes.iter().map(use_of))
             }
             (None, None) => true,
             _ => false,
@@ -304,12 +308,17 @@ fn room(tags: &OsmTags, class: Class, one_way: bool, lanes: &[Lane]) -> Room {
     };
     let parked = strip("left") + strip("right");
     let on_it = lanes.iter().filter(|lane| !lane.apart);
-    let bicycles = on_it.clone().filter(|lane| lane.of == Use::Bicycles).count() as f64;
+    let bicycles = on_it
+        .clone()
+        .filter(|lane| lane.of == Use::Bicycles)
+        .count() as f64;
     let count = on_it.filter(|lane| lane.of != Use::Bicycles).count() as f64;
     let painted = bicycles * crate::network::CYCLE_LANE;
     let said = get("width").and_then(|text| {
         let text = text.trim_end_matches('m').trim();
-        text.parse::<f64>().ok().filter(|wide| (2.0..=60.0).contains(wide))
+        text.parse::<f64>()
+            .ok()
+            .filter(|wide| (2.0..=60.0).contains(wide))
     });
     if let Some(wide) = said {
         // What is parked has to leave room to drive.

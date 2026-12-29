@@ -266,3 +266,21 @@ pub fn cycle_lane_for_cars(network: &Network, link: LinkId) -> Option<Marks> {
     }
     Some(marks)
 }
+
+/// The first of these markings that fits on both directions of a road at once, or on `link` alone
+/// where the other direction has no need of it.
+#[must_use]
+pub fn both_ways(
+    network: &Network,
+    link: LinkId,
+    marking: fn(&Network, LinkId) -> Option<Marks>,
+) -> Option<Marks> {
+    let back = network.link(link).opposite;
+    let mut marks = marking(network, link).unwrap_or_default();
+    marks.extend(
+        back.and_then(|back| marking(network, back))
+            .into_iter()
+            .flatten(),
+    );
+    (!marks.is_empty()).then_some(marks)
+}

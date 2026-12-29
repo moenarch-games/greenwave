@@ -21,7 +21,7 @@ use crate::network::{Conflict, Control, JunctionId, LinkId, Turn, TurnId, Use, W
 use crate::plan::{Command, District, Plan, yields};
 use crate::route::{empty, unease};
 use crate::signal::{Light, Programme, Runs};
-use crate::vehicle::{Bound, DT, Kind, Place, TICKS_PER_SECOND, Vehicle, turns};
+use crate::vehicle::{Bound, Cause, DT, Kind, Place, TICKS_PER_SECOND, Vehicle, turns};
 
 /// Ticks between two looks at how long each road takes.
 const LOOK: u64 = 120;
@@ -106,7 +106,8 @@ pub struct World {
     looks: Vec<bool>,
     /// Seconds a link has taken lately; what people know when they choose their way.
     taken: Vec<f64>,
-    cost: [Vec<f64>; 2],
+    /// The same with what is only said to some, by [`Kind`].
+    cost: [Vec<f64>; 3],
     /// When each vehicle entered the link it is on.
     entered: Vec<u64>,
     /// What the signals of each junction show, where there are any.
@@ -130,6 +131,23 @@ pub enum Hold {
     Crossing(usize),
     /// The road behind the junction is full.
     Room(LinkId),
+}
+
+impl Hold {
+    /// What a queue behind him waits for, if he wants to go `way`.
+    fn cause(self, way: Way) -> Cause {
+        match self {
+            Self::Behind => Cause::None,
+            Self::Lane => Cause::Lane,
+            Self::Light => Cause::Red,
+            Self::Room(_) => Cause::Full,
+            Self::Halt | Self::Crossing(_) => match way {
+                Way::Right => Cause::Right,
+                Way::Through => Cause::Through,
+                Way::Left | Way::Back => Cause::Left,
+            },
+        }
+    }
 }
 
 /// How somebody goes on in a tick.
@@ -168,6 +186,7 @@ struct Ask {
 impl World {
     #[must_use]
     pub fn new(district: Arc<District>, demand: Arc<Demand>, plan: Plan) -> Self {
+        let district = district.marked(&plan.lanes);
         let network = &district.network;
         let (links, turns, trips) = (
             network.links().len(),
@@ -188,7 +207,7 @@ impl World {
             yielding: vec![Vec::new(); turns],
             looks: vec![false; turns],
             taken: vec![0.0; links],
-            cost: [vec![0.0; links], vec![0.0; links]],
+            cost: [(); 3].map(|()| vec![0.0; links]),
             entered: vec![0; trips],
             shown: vec![Shown::default(); network.junctions.len()],
             asked: Vec::new(),
@@ -226,7 +245,7 @@ impl World {
         Report::new(self)
     }
 
-    /// Carries out `command` at once.
+    /// Carries out `command` at once; if it marks lanes, the hour begins again.
     ///
     /// # Errors
     ///
@@ -243,16 +262,17 @@ impl World {
                 self.set_limits();
                 self.learn();
             }
+            Command::SetLanes { .. } => {
+                let (district, demand) = (Arc::clone(&self.district), Arc::clone(&self.demand));
+                *self = Self::new(district, demand, self.plan.clone());
+            }
         }
         Ok(())
     }
 
     fn set_limits(&mut self) {
         for link in 0..self.limits.len() {
-            self.limits[link] = match self.plan.limits.get(&link) {
-                Some(limit) => f64::from(*limit) / 3.6,
-                None => self.district.network.link(link).limit,
-            };
+            self.limits[link] = self.plan.goes(&self.district, link);
         }
     }
 
@@ -299,9 +319,12 @@ impl World {
                 Some((self.tick - self.entered[first]) as f64 / TICKS_PER_SECOND as f64)
             });
             let longest = first.fold(0.0, f64::max);
-            self.cost[0][link] = self.taken[link].max(alone).max(longest);
-            self.cost[1][link] = empty(network, Kind::Bicycle, link, self.limits[link])
+            let motors = self.taken[link].max(alone).max(longest);
+            let rides = empty(network, Kind::Bicycle, link, self.limits[link])
                 * unease(network, link, self.limits[link]);
+            self.cost[Kind::Car as usize][link] = motors;
+            self.cost[Kind::Lorry as usize][link] = motors;
+            self.cost[Kind::Bicycle as usize][link] = rides;
         }
     }
 
@@ -457,27 +480,34 @@ impl World {
     }
 
     fn enter(&mut self, number: usize) -> bool {
-        let trip = self.demand.trips[number].clone();
+        let trip = &self.demand.trips[number];
         let network = &self.district.network;
-        let link = network.link(trip.from);
         let kind = trip.kind;
-        let at = trip.leaves_at.max(kind.length());
+        // Whoever lives on a street that has become one-way sets out the other way.
+        let open = |link: LinkId, at: f64| match network.open_for(link, kind) {
+            Some(open) if open != link => (open, network.link(link).length - at),
+            _ => (link, at),
+        };
+        let (from, begun_at) = open(trip.from, trip.leaves_at);
+        let (to, arrives_at) = open(trip.to, trip.arrives_at);
+        let link = network.link(from);
+        let at = begun_at.max(kind.length());
         let from_gate = trip.leaves_at == 0.0;
         // Whoever sets out from a house does so at the kerb.
         let lanes: Vec<usize> = if kind.is_bicycle() {
             link.cycle_lane().into_iter().collect()
         } else if from_gate {
-            link.car_lanes().collect()
+            link.full_lanes().collect()
         } else {
-            link.car_lanes().take(1).collect()
+            link.full_lanes().take(1).collect()
         };
         let mut best: Option<(f64, usize, f64)> = None;
         for lane in lanes {
-            let list = &self.on_lane[network.lane(trip.from, lane)];
+            let list = &self.on_lane[network.lane(from, lane)];
             let place = list.partition_point(|other| self.vehicle(*other).at > at);
             let mut room = f64::MAX;
             let mut speed = if from_gate {
-                self.limits[trip.from].min(kind.fastest())
+                self.limits[from].min(kind.fastest())
             } else {
                 0.0
             };
@@ -498,8 +528,8 @@ impl World {
         let Some((_, lane, speed)) = best else {
             return false;
         };
-        let cost = &self.cost[usize::from(kind.is_bicycle())];
-        let Some((route, _)) = self.district.chart.way(kind, trip.from, trip.to, cost) else {
+        let cost = &self.cost[kind as usize];
+        let Some((route, _)) = self.district.chart.way(kind, from, to, cost) else {
             return true;
         };
         let mut scatter = Scatter::new(self.demand.seed ^ number as u64, 3);
@@ -515,8 +545,10 @@ impl World {
             haste,
             route,
             leg: 0,
-            place: Place::Link(trip.from, lane),
+            place: Place::Link(from, lane),
             at,
+            begun_at,
+            arrives_at,
             speed,
             brakes: false,
             granted: Vec::new(),
@@ -524,6 +556,7 @@ impl World {
             woken: kind.wakes(),
             came_by: None,
             bound: Bound::Free,
+            cause: Cause::None,
             waits_at: None,
             lanes,
             settled: 0,
@@ -533,10 +566,10 @@ impl World {
         });
         self.courses[number].begun = Some(self.tick);
         self.entered[number] = self.tick;
-        let list = self.district.network.lane(trip.from, lane);
+        let list = self.district.network.lane(from, lane);
         self.on_lane[list].push(number);
         self.sort_lane(list);
-        self.comes(trip.from, number);
+        self.comes(from, number);
         true
     }
 
@@ -567,10 +600,8 @@ impl World {
             return link.cycle_lane().map_or(0, |lane| 1 << lane);
         }
         let all = |link: LinkId| {
-            network
-                .link(link)
-                .car_lanes()
-                .fold(0_u32, |bits, lane| bits | 1 << lane)
+            let lanes = network.link(link).full_lanes();
+            lanes.fold(0_u32, |bits, lane| bits | 1 << lane)
         };
         let mut last = leg;
         let mut seen = link.length;
@@ -580,6 +611,7 @@ impl World {
         }
         let mut good = all(route[last]);
         for at in (leg..last).rev() {
+            let good_there = self.leads_into(route[at + 1], good);
             let onward = &network.onward[route[at]];
             let leads = |good: u32| {
                 (0..onward.len())
@@ -593,10 +625,22 @@ impl World {
                     })
                     .fold(0_u32, |bits, lane| bits | 1 << lane)
             };
-            let best = leads(good);
+            let best = leads(good_there);
             good = if best == 0 { leads(u32::MAX) } else { best };
         }
         if good == 0 { all(route[leg]) } else { good }
+    }
+
+    /// The same lanes for somebody who comes onto the link: into a short one he gets from the lane
+    /// beside it.
+    fn leads_into(&self, link: LinkId, good: u32) -> u32 {
+        let lanes = &self.district.network.link(link).lanes;
+        match lanes.last() {
+            Some(lane) if lane.short.is_some() && good & 1 << (lanes.len() - 1) != 0 => {
+                good | 1 << (lanes.len() - 2)
+            }
+            _ => good,
+        }
     }
 
     fn change_lanes(&mut self) {
@@ -680,6 +724,10 @@ impl World {
         let mut asked = None;
         for to in wishes {
             let there = network.lane(link, lanes[to]);
+            // A short lane is there only for its length.
+            if me.at - me.kind.length() / 2.0 < network.link(link).begins(lanes[to]) {
+                continue;
+            }
             let slot = self.on_lane[there].partition_point(|other| self.vehicle(*other).at > me.at);
             // Near the end of the wrong lane one squeezes in.
             let presses = is_wrong && left < 60.0;
@@ -766,6 +814,7 @@ impl World {
         let network = &self.district.network;
         let next = *me.route.get(leg + 1)?;
         let good = self.lanes_ahead(me.kind, &me.route, leg + 1);
+        let good = self.leads_into(next, good);
         let best = |lane: usize| {
             network.onward[me.route[leg]][lane]
                 .iter()
@@ -933,6 +982,8 @@ impl World {
         });
         for ask in asks {
             let held = self.held(&ask);
+            let way = self.district.network.turns[ask.turn].way;
+            self.vehicle_mut(ask.trip).cause = held.map_or(Cause::None, |hold| hold.cause(way));
             let waits_at = match held {
                 Some(Hold::Crossing(_)) => self.waiting_place(&ask),
                 _ => None,
@@ -968,6 +1019,7 @@ impl World {
             })
             .collect();
         for trip in lost {
+            self.vehicle_mut(trip).cause = Cause::Lane;
             self.resign(trip);
         }
     }
@@ -992,7 +1044,7 @@ impl World {
         let network = &self.district.network;
         let cycles = me.kind.is_bicycle();
         let target = me.route[me.route.len() - 1];
-        let cost = &self.cost[usize::from(cycles)];
+        let cost = &self.cost[me.kind as usize];
         let best = network.onward[link][lane]
             .iter()
             .map(|turn| &network.turns[*turn])
@@ -1340,16 +1392,23 @@ impl World {
 
     fn drive(&mut self) {
         let mut speeds: Vec<(usize, Pace)> = Vec::new();
+        let mut causes: Vec<Cause> = Vec::new();
         let before = Cell::new(None);
         for lane in 0..self.on_lane.len() {
             for place in 0..self.on_lane[lane].len() {
                 let trip = self.on_lane[lane][place];
-                speeds.push((trip, self.pace(trip, Some((lane, place)), &before)));
+                before.set(None);
+                let pace = self.pace(trip, Some((lane, place)), &before);
+                causes.push(self.cause(trip, &pace, before.get()));
+                speeds.push((trip, pace));
             }
         }
         for turn in 0..self.on_turn.len() {
             for trip in &self.on_turn[turn] {
-                speeds.push((*trip, self.pace(*trip, None, &before)));
+                before.set(None);
+                let pace = self.pace(*trip, None, &before);
+                causes.push(self.cause(*trip, &pace, before.get()));
+                speeds.push((*trip, pace));
             }
         }
         for (trip, most) in std::mem::take(&mut self.asked) {
@@ -1360,8 +1419,9 @@ impl World {
                 pace.bound = Bound::Behind;
             }
         }
-        for (trip, pace) in &speeds {
+        for ((trip, pace), cause) in speeds.iter().zip(causes) {
             let me = self.vehicle_mut(*trip);
+            me.cause = cause;
             let mut speed = if pace.speed < CREEPS { 0.0 } else { pace.speed };
             // Whoever stands takes a moment to see that he may go.
             if me.speed == 0.0 && speed > 0.0 && me.woken < me.kind.wakes() {
@@ -1389,6 +1449,24 @@ impl World {
             if self.on_lane[lane].len() > 1 {
                 self.sort_lane(lane);
             }
+        }
+    }
+
+    /// What somebody waits for: whoever is behind another waits for what that one waits for.
+    fn cause(&self, trip: usize, pace: &Pace, before: Option<usize>) -> Cause {
+        let me = self.vehicle(trip);
+        match (pace.bound, before.map(|other| self.vehicle(other))) {
+            (Bound::Behind, Some(other)) => {
+                let rides = other.kind.is_bicycle() && other.speed > STANDS;
+                if rides && !me.kind.is_bicycle() {
+                    Cause::Bicycle
+                } else {
+                    other.cause
+                }
+            }
+            (Bound::Line, _) if me.waits_at.is_some() => Cause::Left,
+            (Bound::Line | Bound::Behind, _) => me.cause,
+            _ => Cause::None,
         }
     }
 
@@ -1476,6 +1554,9 @@ impl World {
                 if passing && (ahead < 14.0 || !self.is_beside_bicycle(me, list, place)) {
                     passing = false;
                 }
+                if let Some(other) = self.last_in_short(me, link, lane) {
+                    follow(&mut most, other.rear() - me.at, other);
+                }
                 for other in list[..place].iter().rev() {
                     let other = self.vehicle(*other);
                     let gap = other.rear() - me.at;
@@ -1552,6 +1633,20 @@ impl World {
             bound: most.bound,
             passing,
         }
+    }
+
+    /// The hindmost before `me` in the short lane he still has to get into: he queues behind that
+    /// one, beside or before the lane, and does not drive past.
+    fn last_in_short(&self, me: &Vehicle, link: LinkId, lane: usize) -> Option<&Vehicle> {
+        let network = &self.district.network;
+        let lanes = &network.link(link).lanes;
+        let short = lanes.len().checked_sub(1)?;
+        if lanes[short].short.is_none() || lane == short || me.lanes != 1 << short {
+            return None;
+        }
+        let list = &self.on_lane[network.lane(link, short)];
+        let ahead = list.iter().rev().map(|other| self.vehicle(*other));
+        ahead.into_iter().find(|other| other.at > me.at)
     }
 
     /// Whether a bicycle has long waited at the line and leaves room beside it.
@@ -1683,14 +1778,14 @@ impl World {
         let network = &self.district.network;
         let road = network.link(link);
         let left = road.length - me.at;
-        let mut lanes = road.car_lanes();
+        let mut lanes = road.full_lanes();
         if lanes.next() != Some(lane) || lanes.next().is_some() || left < 55.0 || me.speed < 1.0 {
             return false;
         }
         let Some(opposite) = road.opposite else {
             return false;
         };
-        let Some(their_lane) = network.link(opposite).car_lanes().next_back() else {
+        let Some(their_lane) = network.link(opposite).full_lanes().next_back() else {
             // Only bicycles come the other way, in a lane of their own.
             return false;
         };
@@ -1730,7 +1825,7 @@ impl World {
                 Place::Link(link, lane) => {
                     let list = network.lane(link, lane);
                     if me.leg + 1 >= me.route.len() {
-                        if me.at >= self.demand.trips[trip].arrives_at {
+                        if me.at >= me.arrives_at {
                             self.on_lane[list].retain(|other| *other != trip);
                             self.vehicles[trip] = None;
                             self.courses[trip].ended = Some(self.tick + 1);
@@ -1804,12 +1899,13 @@ impl World {
                         let driven = &mut self.strain.driven[id];
                         driven[0] += me.speed * seconds;
                         driven[1] += seconds;
-                        self.strain.drives(id, me.speed, allowed, me.bound, seconds);
+                        self.strain.drives(id, me, allowed, seconds);
                     }
                     if me.speed > 1.5 {
                         continue;
                     }
                     longest = longest.max(link.length - me.rear());
+                    self.strain.lanes[network.lane(id, lane)] += seconds;
                     let turn = self.first_turn(id, me);
                     let movement = turn.map(|turn| (link.to, network.turns[turn].movement));
                     self.strain.stands(id, movement, me.kind, seconds);
@@ -1823,8 +1919,7 @@ impl World {
                 let me = self.vehicles[*trip].as_ref().expect("on the road");
                 if !me.kind.is_bicycle() {
                     let allowed = self.limits[to].min(me.kind.fastest()) * me.haste;
-                    self.strain
-                        .drives(from, me.speed, allowed, me.bound, seconds);
+                    self.strain.drives(from, me, allowed, seconds);
                     if me.speed <= 1.5 {
                         let turn = &network.turns[id];
                         let movement = Some((turn.junction, turn.movement));
