@@ -7,6 +7,7 @@ mod controls;
 mod game;
 mod gpu;
 mod hud;
+mod kit;
 mod sound;
 mod store;
 mod ui;
@@ -98,6 +99,7 @@ mod web {
     use std::collections::BTreeMap;
 
     use wasm_bindgen::prelude::*;
+    use wasm_bindgen_futures::JsFuture;
 
     thread_local! {
         /// A file the page has read and the game has not taken yet, or why there is none.
@@ -159,6 +161,27 @@ mod web {
         if let Some(input) = input.and_then(|input| input.dyn_into::<web_sys::HtmlElement>().ok()) {
             input.click();
         }
+    }
+
+    /// The archives of the models, which the page has beside the program.
+    pub async fn fetch_kits() -> Result<crate::kit::Archives, String> {
+        let fetch = |name: &str| {
+            let answer = web_sys::window().map(|window| window.fetch_with_str(name));
+            async move {
+                let failed = |error: JsValue| format!("the models did not arrive: {error:?}");
+                let answer = JsFuture::from(answer.ok_or("no window")?).await;
+                let answer: web_sys::Response = answer.map_err(failed)?.unchecked_into();
+                if !answer.ok() {
+                    return Err(format!("the models did not arrive: {}", answer.status()));
+                }
+                let bytes = JsFuture::from(answer.array_buffer().map_err(failed)?);
+                Ok(js_sys::Uint8Array::new(&bytes.await.map_err(failed)?).to_vec())
+            }
+        };
+        // Both at once.
+        let (vehicles, street) = (fetch(crate::kit::VEHICLES), fetch(crate::kit::STREET));
+        let (vehicles, street) = (vehicles.await?, street.await?);
+        Ok(crate::kit::Archives { vehicles, street })
     }
 
     /// Writes into the page's `#failure`.

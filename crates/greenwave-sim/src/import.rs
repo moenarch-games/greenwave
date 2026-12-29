@@ -3,6 +3,7 @@
 
 mod graph;
 mod land;
+mod scenery;
 mod tags;
 
 use std::collections::HashMap;
@@ -41,28 +42,41 @@ pub fn too_large(bytes: u64) -> String {
 /// Metres in a degree of latitude.
 const DEGREE: f64 = 111_195.0;
 
+fn degrees(node: &geo_io_osm::OsmNode) -> DVec2 {
+    DVec2::new(
+        f64::from(node.coordinate.decimicro_lon) * 1e-7,
+        f64::from(node.coordinate.decimicro_lat) * 1e-7,
+    )
+}
+
 /// The nodes of an extract on the ground, around its middle.
 struct Ground {
     at: HashMap<i64, DVec2>,
+    middle: DVec2,
+    scale: DVec2,
 }
 
 impl Ground {
     fn new(elements: &OsmElements) -> Self {
-        let degrees = |node: &geo_io_osm::OsmNode| {
-            DVec2::new(
-                f64::from(node.coordinate.decimicro_lon) * 1e-7,
-                f64::from(node.coordinate.decimicro_lat) * 1e-7,
-            )
-        };
         let count = elements.nodes.len().max(1) as f64;
         let middle = elements.nodes.iter().map(degrees).sum::<DVec2>() / count;
         let scale = DVec2::new(DEGREE * libm::cos(middle.y.to_radians()), DEGREE);
+        let empty = Self {
+            at: HashMap::new(),
+            middle,
+            scale,
+        };
+        empty.with(elements)
+    }
+
+    /// The nodes of other elements on the same ground.
+    fn with(&self, elements: &OsmElements) -> Self {
+        let nodes = elements.nodes.iter();
         Self {
-            at: elements
-                .nodes
-                .iter()
-                .map(|node| (node.id, (degrees(node) - middle) * scale))
+            at: nodes
+                .map(|node| (node.id, (degrees(node) - self.middle) * self.scale))
                 .collect(),
+            ..*self
         }
     }
 }
@@ -119,8 +133,25 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<Plain, String> {
         ));
     }
     land::settle(&elements, &ground, &mut plain);
+    // On the same ground, or the houses would stand beside their roads. Without it the game is only
+    // plainer.
+    drop(elements);
+    if let Some(elements) = everything(bytes) {
+        let ground = ground.with(&elements);
+        scenery::look(&elements, &ground, &mut plain);
+    }
     plain.name = name.to_owned();
     Ok(plain)
+}
+
+/// All there is in the file, for the picture.
+fn everything(bytes: &[u8]) -> Option<OsmElements> {
+    read_osm_elements(ReadOsmOptions {
+        input: bytes,
+        filter: OsmFilterRules::default(),
+        max_elements: 2 * MOST_ELEMENTS,
+    })
+    .ok()
 }
 
 fn wanted() -> OsmFilterRules {

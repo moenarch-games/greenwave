@@ -31,12 +31,14 @@ struct Stage {
     game: Game,
     options: Options,
     size: Vec2,
+    /// Seconds, for what blinks.
+    time: f64,
 }
 
 impl Stage {
     fn new(size: (u32, u32)) -> Result<Self, String> {
         let mut gpu = Gpu::offscreen(size)?;
-        let view = View::new(&mut gpu.world);
+        let view = View::new(&mut gpu.world, &crate::kit::read()?)?;
         let mut game = Game::default();
         // The same page whoever draws it.
         game.has_save = false;
@@ -46,6 +48,7 @@ impl Stage {
             game,
             options: Options::fresh(),
             size: Vec2::new(size.0 as f32, size.1 as f32),
+            time: 0.0,
         })
     }
 
@@ -64,8 +67,11 @@ impl Stage {
             if self.game.replaced {
                 self.view.show(&mut self.gpu.world, &sim.district);
             }
+            let camera = &self.game.camera;
             self.view
-                .update(&mut self.gpu.world, sim, |trip| self.game.place(trip));
+                .update(&mut self.gpu.world, sim, camera, self.time, |trip| {
+                    self.game.place(trip)
+                });
             self.view
                 .mark(&mut self.gpu.world, &sim.district.network, marks);
         }
@@ -222,6 +228,22 @@ impl Stage {
                 self.game.camera.wanted.1 = 1_700.0;
                 self.run(2_400);
             }
+            "street" | "near" | "slip" => {
+                self.begin(if name == "slip" {
+                    "eberstadt"
+                } else {
+                    "hammer-strasse"
+                })?;
+                self.game.finish_trials();
+                self.run(2_400);
+                let worst = self.worst_signals().ok_or("no signals")?;
+                self.game.choose(Chosen::Nothing);
+                self.look(self.at(worst), 230.0, 0.7, 0.8);
+                if name == "near" {
+                    self.run(6);
+                    self.look(self.at(worst), 62.0, 0.7, 0.62);
+                }
+            }
             "junction" | "changed" | "losses" | "slow" | "close" | "vehicle" | "road" => {
                 self.begin("kolde-ring")?;
                 self.game.finish_trials();
@@ -367,7 +389,7 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 20] = [
+const PICTURES: [&str; 23] = [
     "title",
     "lesson",
     "lesson-passed",
@@ -375,6 +397,9 @@ const PICTURES: [&str; 20] = [
     "hammer-strasse",
     "kolde-ring",
     "eberstadt",
+    "street",
+    "near",
+    "slip",
     "junction",
     "changed",
     "actuated",

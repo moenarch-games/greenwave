@@ -234,6 +234,7 @@ impl Sketch {
             });
         }
         plain.settle();
+        crate::scenery::invent(&mut plain);
         Ok(plain)
     }
 }

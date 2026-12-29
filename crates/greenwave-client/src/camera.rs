@@ -5,7 +5,10 @@ use render_engine::scene::{Camera as SceneCamera, ShadowFilter, Tonemapping};
 
 /// The vertical field of view in radians.
 pub const FIELD: f32 = 0.66;
+/// The highest houses do not reach the near plane, and beyond them it is as far off as it can be: the
+/// farther, the finer layers on the ground are told apart.
 const NEAR: f32 = 2.0;
+const HIGHEST: f64 = 90.0;
 const DISTANCE: (f64, f64) = (60.0, 6_000.0);
 const PITCH: (f64, f64) = (0.45, 1.5);
 
@@ -124,13 +127,19 @@ impl Camera {
         Some(Vec2::new(1.0 + x, 1.0 - y) / 2.0 * size)
     }
 
+    /// Where it is.
+    #[must_use]
+    pub fn eye(&self) -> glam::Vec3 {
+        self.eye.as_vec3()
+    }
+
     #[must_use]
     pub fn scene(&self) -> SceneCamera {
         SceneCamera {
             eye: self.eye.as_vec3(),
             target: self.target.as_vec3(),
             fov_y: FIELD,
-            near: NEAR,
+            near: NEAR.max(((self.eye.y - HIGHEST) * 0.6) as f32),
             ev100: 13.35,
             shadow_filter: ShadowFilter::Gaussian,
             // Keeps the kit's paint, which AgX would pale.

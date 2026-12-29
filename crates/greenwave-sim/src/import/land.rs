@@ -1,15 +1,15 @@
-//! Houses: outlines for the map, and where trips begin and end.
+//! Houses: where trips begin and end.
 
 use geo_io_osm::{OsmElements, OsmTags};
 use glam::DVec2;
 
 use super::Ground;
 use crate::geometry::{area, nearest, within};
-use crate::network::{Building, Class, Plain};
+use crate::network::{Class, Plain};
 
 /// How far from a road a house may stand and still be reached from it.
 const REACH: f64 = 90.0;
-/// How far from any road a house is still worth drawing.
+/// How far from a road one is looked for.
 const SEEN: f64 = 160.0;
 /// Square metres of floor for one who lives there, and for one who works there.
 const HOME: f64 = 45.0;
@@ -55,23 +55,14 @@ pub fn settle(elements: &OsmElements, ground: &Ground, plain: &mut Plain) {
         let Some((link, apart)) = at_road(plain, middle) else {
             continue;
         };
-        if apart > SEEN {
+        if apart > REACH {
             continue;
         }
         let is_working = || working.iter().any(|ring| within(ring, middle));
         let (homes, jobs, levels) = share(&way.tags, ground_floor, is_working);
-        if apart < REACH {
-            let floors = ground_floor * levels;
-            weights[link].0 += homes * floors / HOME;
-            weights[link].1 += jobs * floors / JOB;
-        }
-        if outline.len() <= 60 {
-            plain.buildings.push(Building {
-                outline,
-                height: 3.0 * levels,
-                is_home: homes > jobs,
-            });
-        }
+        let floors = ground_floor * levels;
+        weights[link].0 += homes * floors / HOME;
+        weights[link].1 += jobs * floors / JOB;
     }
     // A shop draws people whatever its house is said to be.
     for node in &elements.nodes {

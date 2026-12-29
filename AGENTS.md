@@ -5,8 +5,9 @@ A traffic engineering game for desktop and browser, played on places read from O
 ## Boundaries
 
 - `greenwave-sim` owns the game. It draws nothing and reads no input. `greenwave-client` draws it and turns input into commands; it decides no rule.
-- `import` turns an OpenStreetMap file into `network::Plain`. It is the only place that knows tags (`import/tags`) or `geo-io-osm`; the simulation and saves see typed lanes, links, junctions and buildings. What the parser lacks belongs in geo-analysis; there is no second parser here. `import/graph` joins the nodes of one crossing into one junction, `import/land` gives buildings to links.
+- `import` turns an OpenStreetMap file into `network::Plain`. It is the only place that knows tags (`import/tags`) or `geo-io-osm`; the simulation and saves see typed lanes, links, junctions and buildings. What the parser lacks belongs in geo-analysis; there is no second parser here. `import/graph` joins the nodes of one crossing into one junction, `import/land` gives buildings to links, `import/scenery` reads what is only looked at.
 - A file that cannot be played is refused with a sentence for the player. The limits stand at the top of `import.rs`; a page has to ask for the size before it loads a file.
+- `scenery` has houses, green, water, paths and trees for the picture. It is read on its own and is no part of a district's hash: nothing in it may change an hour. A lesson's place gets houses and fields from `scenery::invent`.
 - `network::Network` is `Plain` with what follows from it: the turns from lane to lane, where their paths conflict, and the movements signals speak about. It never changes in a game: the player changes how roads are used, not the roads. What the lanes are for is use as well: `Network::marked` gives a network with other lanes and the same links, junctions and people, `District::marked` the district with it, and `District::as_found` leads back. The other direction of a one-way street is a link without lanes. Demand and the district's hash come from the district as found only.
 - `plan::District` is a network and how it was found. `plan::Plan` is the difference the player makes; `Command` is the only way to change it, and `Plan::cost` its price. Taking something back leaves no trace. `plan::yields` alone decides who waits for whom.
 - `section` shares a road's width out: what fits, the markings there are (`Tool`), and what each took from whom. A road that is marked begins the hour again (`Command::SetLanes`); all other commands work at once. A closure (`Plan::shut`) is no lane but a cost in `World::learn`: a road closed to somebody feels an hour longer to him, so he takes it only where there is no other way.
@@ -18,6 +19,8 @@ A traffic engineering game for desktop and browser, played on places read from O
 - `engineer` has the scripted engineers that tests and tools use. They play through the same plans and prices as anyone.
 - The simulation is deterministic: a fixed tick, no clock, no ambient randomness, `libm` for transcendental functions (`crates/greenwave-sim/clippy.toml` refuses the standard library's). `scripts/cross-build-hashes.sh` checks that native and `wasm32` agree.
 - In the client, `game` is the game as the player holds it, `hud` the panels, `view` the picture, `app` the window, `stage` image files and `clicks.json`, the places `scripts/check-web.mjs` clicks with the figures it must find.
+- `view` is made of `ground`, `streets`, `houses` and `traffic`, whose meshes are made in `mold`. `kit` reads the models and surfaces from two releases of asset-tooling, `road-vehicles` and `street-kit`, by their names; `assets/kits.pin.json` pins them by hash and `scripts/fetch-kits.sh` puts them in `target/`. Models and textures are made there, never here.
+- The picture serves the traffic: queues, lights and signs must be told apart from any height. Houses have their real height down in the streets and are drawn lower the farther the camera is.
 - The browser draws with WebGPU, or mirrors the render world into render-engine's WebGL 2 lane (`gpu/webgl.rs`, `web/webgl.js`). `scripts/fetch-webgl.sh` pins that lane to the revision of render-engine in `Cargo.toml`; raise both together.
 - Reusable rendering, reading of map files, audio, input and settings belong in their own repositories, pinned by commit in `Cargo.toml`. Report what they lack there; keep a workaround here small and name its issue.
 - Map data is OpenStreetMap's, under the ODbL: the game says so wherever a map shows, and `crates/greenwave-sim/districts/README.md` says where and when a file was taken. Take files from OpenStreetMap only, with `scripts/fetch-district.sh`.
@@ -27,6 +30,7 @@ A traffic engineering game for desktop and browser, played on places read from O
 
 Before a push, run here:
 
+- `scripts/fetch-kits.sh` once, and after the pins change: the client and its tests need the models
 - `cargo fmt --all -- --check`
 - `cargo clippy` and `cargo test --locked` for what changed: `-p greenwave-sim` or `-p greenwave-client`, and a test's name where one covers it
 
