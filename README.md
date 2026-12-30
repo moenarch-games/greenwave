@@ -133,26 +133,35 @@ indicators what a driver does.
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
 Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules were
-made at the first three places; the last three, in Göttingen, Bremen and Braunschweig, were looked at
-only once they were done.
+made at the first three places; the other five were looked at only once they were done.
 
-| | Actuated, for €40,000 | Pressure everywhere | Times worked out | Looks and tries, 40 times |
+| | Actuated, for €24,000 | Times worked out | Actuated, then tries 60 times | Pressure everywhere |
 | --- | --- | --- | --- | --- |
-| Hammer Straße | 28 / 34 / 48 % | 30 / 54 / 52 % | 14 / 15 / 37 % | 7 / 11 / 33 % |
-| Kolde-Ring | 57 / 48 / 32 % | 64 / 50 / 19 % | 35 / 8 / 3 % | 58 / 32 / 20 % |
-| Eberstadt | 37 / 27 / 16 % | 43 / 33 / −24 % | 17 / 1 / 10 % | 27 / 23 / 10 % |
-| Göttingen, Weender Landstraße | 19 / 26 / 2 % | 25 / 47 / −5 % | 6 / 18 / −64 % | 4 / 9 / −6 % |
-| Bremen, Schwachhauser Heerstraße | 29 / 45 / 38 % | 42 / 57 / 48 % | 12 / 19 / 13 % | 13 / 27 / 27 % |
-| Braunschweig, Hamburger Straße | 9 / 29 / 6 % | 9 / 26 / 7 % | 4 / −4 / −9 % | 6 / −2 / 4 % |
+| Hammer Straße | 22 / 20 / 39 % | 15 / 14 / 35 % | 12 / 15 / 39 % | 26 / 54 / 52 % |
+| Kolde-Ring | 55 / 43 / 32 % | 35 / 9 / 0 % | 56 / 41 / 20 % | 62 / 50 / 13 % |
+| Eberstadt | 25 / 16 / 20 % | −9 / 4 / 9 % | 29 / 16 / 9 % | 48 / 35 / −13 % |
+| Oldenburg, Pferdemarkt | 22 / 18 / 17 % | 1 / 24 / 20 % | 11 / 19 / 16 % | 27 / 53 / 31 % |
+| Osnabrück | 30 / 36 / 32 % | −1 / 13 / 12 % | 12 / 33 / 23 % | 23 / 54 / 36 % |
+| Erlangen | 18 / 17 / 15 % | 11 / 10 / 4 % | 13 / 13 / 42 % | 51 / 53 / 44 % |
+| Kiel | 10 / 18 / 9 % | −9 / 14 / 4 % | 2 / 13 / 23 % | 27 / 54 / 36 % |
+| Ulm, Bismarckring | 17 / 19 / 18 % | 10 / 17 / 12 % | 13 / 18 / 17 % | 52 / 59 / 51 % |
 
-- **Actuated** signals are the best use of the money nearly everywhere, most of all where few come: at
-  a third of the traffic they save 72 % at Kolde-Ring, at half as much again 11 %.
+- **The goal** is met by nobody who does nothing and by no single measure for a third of the money. On
+  at least 85 of 96 days some script met it within the budget.
+- **Actuated** signals are still the surest use of the money, and alone they meet the goal on three days
+  of four. No tool for the roads replaces good signals; it adds to them.
 - **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
   a short road behind them, and harms where many junctions are full at once.
-- **Times worked out** are the cheapest help, and wrong where a road does not get rid of its queue.
-- **A green wave** is good for those who drive along it and for nobody else: along Hammer Straße from
-  Goebenstraße to Geiststraße they lose 69 s before and 49 s after at midday, those who come the other
-  way 55 s and 64 s. Few go all the way, so all together gain nothing.
+- **Lanes for turning left** wherever they fit save 15 % in Oldenburg in the evening and lose 25 % in
+  Osnabrück: a lane for few takes room from many.
+- **A green wave** saves 9 % in Ulm in the evening for €6,000. In Oldenburg it finds nothing to match
+  until those who turn left have their lane; then both together save 22 % and not 15. In the three
+  districts of the game it is good for those who drive along it and for nobody else.
+- **Cycle lanes** make cars and bicycles faster where a lane is to spare. Along the main road of Eberstadt in
+  the evening they save 25 %, and the bicycles pay: they lose 285 s instead of 161, so the goal is not met.
+- **Closing the small streets** to those who cut through makes nearly every hour worse, by up to 185 %.
+- **For whom?** Oldenburg in the morning, seconds lost by cars and by bicycles: as found 122 and 109. The
+  best plan for cars leaves 101 and 104, the best for bicycles 128 and 64, one for both alike 115 and 65.
 - A cycle of 120 seconds, left turns always apart, or 30 km/h on every road make nearly every hour
   worse. A cycle of 50 seconds helps at some places and harms at others.
 
