@@ -1356,12 +1356,14 @@ fn causes(ui: &mut Ui) {
         (Bound::Line, "a red light"),
         (Bound::Stop, "a stop"),
     ];
-    let area = Area::new(LEFT + 24.0, 66.0, 610.0, 30.0);
+    // Each as wide as its words, so that all of it ends before the panel at the right.
+    let wide = all.map(|(_, name)| 24.0 + ui.width(name, 13.0));
+    let area = Area::new(LEFT + 24.0, 66.0, 6.0 + wide.iter().sum::<f32>(), 30.0);
     ui.panel(area);
     let mut row = area.inset(6.0);
-    for (cause, name) in all {
-        let mut part = row.column(85.0);
-        let mut dot = part.column(16.0);
+    for ((cause, name), wide) in all.into_iter().zip(wide) {
+        let mut part = row.column(wide);
+        let mut dot = part.column(15.0);
         dot.at += Vec2::new(1.0, 5.0);
         dot.size = Vec2::splat(9.0);
         ui.fill(dot, 2.0, color_of(cause), 1.0);

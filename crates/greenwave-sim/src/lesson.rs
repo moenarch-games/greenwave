@@ -129,6 +129,7 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
     };
     for step in steps {
         let failed = |why: String| format!("{step:?}: {why}");
+        let marked = &district.marked(&plan.lanes);
         let command = match *step {
             Step::Mark(tool, ends) => {
                 let offer = plan.offer(district, tool, road(ends)?, false);
@@ -144,7 +145,7 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
                 }
             }
             Step::Runs(junction, runs, buses) => {
-                let Control::Signals(found) = plan.control(district, junction) else {
+                let Control::Signals(found) = plan.control(marked, junction) else {
                     return Err(failed("no signals there".into()));
                 };
                 let mut programme = found.clone();
@@ -153,7 +154,7 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
                 Command::SetControl { junction, control }
             }
             Step::Greens(junction, greens) => {
-                let Control::Signals(found) = plan.control(district, junction) else {
+                let Control::Signals(found) = plan.control(marked, junction) else {
                     return Err(failed("no signals there".into()));
                 };
                 let mut programme = found.clone();
