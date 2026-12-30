@@ -743,8 +743,10 @@ impl Game {
             .flatten()
             .filter(|_| self.camera.distance < 450.0)
             .filter_map(|me| {
-                let (place, _) = self.place(me.trip)?;
-                Some((place.distance(at), me.trip))
+                let (place, to) = self.place(me.trip)?;
+                // From its front to its rear.
+                let back = (place - at).dot(to).clamp(0.0, me.kind.length());
+                Some(((place - to * back).distance(at), me.trip))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, trip)) = close.filter(|(apart, _)| *apart < 3.0) {
@@ -1177,6 +1179,7 @@ pub fn color_of(cause: Bound) -> u32 {
         Bound::Gaining | Bound::Free => 0xf7c948,
         Bound::Behind => 0xf0702a,
         Bound::Line => 0xd7261e,
+        Bound::Stop => 0xd45fa8,
     }
 }
 

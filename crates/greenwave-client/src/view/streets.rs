@@ -270,6 +270,14 @@ fn lanes(roads: &mut Roads, network: &Network, link: &Link, id: LinkId, tar: f64
                 lay(&mut roads.paint, link, [free, long], line(0.07), up, paint);
             }
         }
+        if lane.of == Use::Buses {
+            let mut at = 14.0;
+            while at + 10.0 < long {
+                let (at_, to) = link.place(index, at / long * link.length);
+                bus(&mut roads.paint, at_, to, paint);
+                at += 70.0;
+            }
+        }
         if let Some(arrows) = lane.arrows {
             for back in [9.0, 34.0] {
                 if link.length > back + 12.0 && link.length - back > link.begins(index) + 4.0 {
@@ -354,6 +362,43 @@ pub fn over(network: &Network, link: &Link, lane: Option<usize>, more: f64) -> M
     let up = [f64::from(QUEUE_UP), 1.0];
     lay(&mut mold, link, [from, long], across, up, Vec3::ONE);
     mold
+}
+
+/// The word BUS across a lane, as those read it who drive there.
+fn bus(mold: &mut Mold, at: DVec2, to: DVec2, color: Vec3) {
+    const HIGH: f64 = 2.4;
+    const WIDE: f64 = 0.52;
+    // The strokes of a letter from corner to corner, across and up.
+    const B: &[[f64; 4]] = &[
+        [0.0, 0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.8, 1.0],
+        [0.8, 1.0, 0.8, 0.5],
+        [0.0, 0.5, 1.0, 0.5],
+        [1.0, 0.5, 1.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+    ];
+    const U: &[[f64; 4]] = &[
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [1.0, 0.0, 1.0, 1.0],
+    ];
+    const S: &[[f64; 4]] = &[
+        [0.0, 0.0, 1.0, 0.0],
+        [1.0, 0.0, 1.0, 0.5],
+        [1.0, 0.5, 0.0, 0.5],
+        [0.0, 0.5, 0.0, 1.0],
+        [0.0, 1.0, 1.0, 1.0],
+    ];
+    let out = side(to);
+    for (letter, first) in [B, U, S].into_iter().zip([-1.16, -0.26, 0.64]) {
+        for [x, y, x2, y2] in letter {
+            let place = |x: f64, y: f64| at + out * (first + x * WIDE) + to * (y * HIGH);
+            // What lies along the road is seen shortened, so strokes across it are thicker.
+            let half = if y == y2 { 0.13 } else { 0.06 };
+            let path = [place(*x, *y), place(*x2, *y2)];
+            mold.band(&path, [-half, half], PAINT_UP, 1.0, color);
+        }
+    }
 }
 
 /// An arrow of five metres that leads to the ways it names: left, through and right.

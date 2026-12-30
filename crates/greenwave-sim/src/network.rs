@@ -548,6 +548,16 @@ impl Network {
         self.first_lane[link] + lane
     }
 
+    /// The names of the bus lines that go along a link.
+    #[must_use]
+    pub fn lines_on(&self, link: LinkId) -> Vec<&str> {
+        let lines = self.plain.lines.iter();
+        let on_it = lines.filter(|line| line.way.contains(&link));
+        let mut names: Vec<&str> = on_it.map(|line| line.name.as_str()).collect();
+        names.dedup();
+        names
+    }
+
     /// What tells one network from another. Its bus lines and the turns that only buses take are
     /// left out, for the signals a place is found with follow from it.
     #[must_use]

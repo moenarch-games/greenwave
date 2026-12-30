@@ -108,8 +108,8 @@ pub struct Kit {
 }
 
 /// The vehicles the game draws.
-pub const BODIES: [&str; 8] = [
-    "small", "saloon", "estate", "suv", "taxi", "van", "tractor", "trailer",
+pub const BODIES: [&str; 9] = [
+    "small", "saloon", "estate", "suv", "taxi", "van", "tractor", "trailer", "bus",
 ];
 /// Windows over windows: the rows of the page of facades, from its top.
 pub const ROWS: [&str; 16] = [
@@ -271,7 +271,7 @@ impl Kit {
         let mut bodies = BTreeMap::new();
         for name in BODIES {
             let key = format!("road.{name}.trim");
-            let is_heavy = matches!(name, "tractor" | "trailer");
+            let is_heavy = matches!(name, "tractor" | "trailer" | "bus");
             let (wheel, kind) = if is_heavy {
                 (heavy, "heavy")
             } else {
