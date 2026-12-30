@@ -46,7 +46,7 @@ fn a_bus_that_has_the_road_for_itself_loses_nobody_any_time() {
     assert!(demand.riders.len() > 100, "{}", demand.riders.len());
     let report = run(&district, &demand, Plan::default()).report;
     let riders = report.of(Kind::Bus);
-    assert_eq!(riders.due, demand.riders.len());
+    assert_eq!(riders.due as usize, demand.riders.len());
     assert_eq!(riders.arrived, riders.due);
     assert!(riders.lost().abs() < 6.0, "{} s each", riders.lost());
     assert_eq!(report.all().due, riders.due, "the bus itself is nobody");

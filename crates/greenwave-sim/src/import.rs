@@ -150,11 +150,21 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<Plain, String> {
 fn everything(bytes: &[u8]) -> Option<OsmElements> {
     read_osm_elements(ReadOsmOptions {
         input: bytes,
-        filter: OsmFilterRules::default(),
+        // Bus lines are relations, which a filter leaves out that does not ask for them.
+        filter: OsmFilterRules {
+            types: Some(TYPES.to_vec()),
+            ..OsmFilterRules::default()
+        },
         max_elements: 2 * MOST_ELEMENTS,
     })
     .ok()
 }
+
+const TYPES: [OsmElementType; 3] = [
+    OsmElementType::Node,
+    OsmElementType::Way,
+    OsmElementType::Relation,
+];
 
 fn wanted() -> OsmFilterRules {
     let having = |key: &str| OsmTagCondition {
@@ -166,11 +176,7 @@ fn wanted() -> OsmFilterRules {
         negate: false,
     };
     OsmFilterRules {
-        types: Some(vec![
-            OsmElementType::Node,
-            OsmElementType::Way,
-            OsmElementType::Relation,
-        ]),
+        types: Some(TYPES.to_vec()),
         include: Some(OsmIncludeRules {
             any: [
                 "highway",
