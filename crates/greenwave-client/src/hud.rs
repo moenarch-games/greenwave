@@ -216,7 +216,7 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
         going[one.kind as usize] += 1;
     }
     let riders = report.of(Kind::Bus);
-    going[Kind::Bus as usize] = riders.due - riders.arrived;
+    going[Kind::Bus as usize] = (riders.due - riders.arrived) as usize;
     let kinds = Kind::ALL.into_iter();
     for kind in kinds.filter(|kind| *kind != Kind::Bus || has_buses) {
         let fared = report.of(kind);
