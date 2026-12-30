@@ -32,6 +32,12 @@ What works today is described in the [README](../../README.md).
   curves and acceleration into account. By which model is left open by "some way" and "and so on".
 - **D8.i6** (owner, 2026-12-29, for all games): "Update the graphics of my games who still have
   placeholders." It follows D5: the mechanics came first.
+- **D9.i10** (owner, 2026-12-30): Buses may run at invented frequencies. Asked whether buses with
+  frequencies invented by the kind of line are acceptable as long as the game says that they are
+  invented, the owner answered: "buses with invented frequencies are fine, keep it". That answers
+  Q39.i8: where the map gives no frequency for a line, the game invents one and marks it as invented.
+  The figures themselves, how many ride, and what waiting at a stop counts were not put to the owner
+  and stay open with the milestone that builds the buses.
 
 ## Questions
 
