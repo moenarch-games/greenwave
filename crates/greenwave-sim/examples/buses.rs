@@ -1,6 +1,7 @@
 //! What the buses do to everybody: `buses FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…]
-//! [--hours morning] [--often 0,0.5,1,2]`. For each place and hour the lines, then how people fare
-//! where buses come as often as the game says, never, or so many times as often.
+//! [--hours morning] [--often 0,0.5,1,2] [--through]`. For each place and hour the lines, then how people fare
+//! where buses come as often as the game says, never, or so many times as often. `--through` lets
+//! them pass their stops: no bay could free the others of more than that.
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
@@ -94,9 +95,12 @@ fn main() {
     let mut hours = Hour::ALL.to_vec();
     let mut often = vec![0.0, 0.5, 1.0, 2.0];
     let mut places: Vec<String> = Vec::new();
+    let mut through = false;
     let mut rest = args[3..].iter();
     while let Some(word) = rest.next() {
-        if word == "--hours" {
+        if word == "--through" {
+            through = true;
+        } else if word == "--hours" {
             let wanted = rest.next().expect("hours");
             hours.retain(|hour| wanted.contains(&hour.name().to_lowercase()));
         } else if word == "--often" {
@@ -121,6 +125,15 @@ fn main() {
                     import::read(&place, &bytes).expect("a district"),
                 ))
             }
+        };
+        let district = if through {
+            let mut plain = district.network.plain.clone();
+            for line in &mut plain.lines {
+                line.stops.clear();
+            }
+            Arc::new(District::new(plain))
+        } else {
+            district
         };
         let network = &district.network;
         println!("\n## {place}\n");

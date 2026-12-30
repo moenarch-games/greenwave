@@ -28,7 +28,7 @@ impl Service {
     #[must_use]
     pub fn every(self, hour: Hour) -> Option<f64> {
         let minutes = match self {
-            Self::City => [10.0, 15.0, 10.0],
+            Self::City => [15.0, 20.0, 15.0],
             Self::Regional => [30.0, 60.0, 30.0],
             Self::School => [20.0, 0.0, 0.0],
         }[hour as usize];
@@ -38,8 +38,8 @@ impl Service {
     /// How many ride in a bus on the average, as it comes into the district in the morning.
     fn ride(self) -> f64 {
         match self {
-            Self::City => 26.0,
-            Self::Regional => 22.0,
+            Self::City => 22.0,
+            Self::Regional => 18.0,
             Self::School => 35.0,
         }
     }

@@ -221,13 +221,13 @@ What works today is described in the [README](../../README.md).
   goal start from what actuated signals reach alone, so that a plan has to do better than they do.
 - **Q41.i9** How often does a bus come? No map tried says it. Interim: where one has `interval` or `headway`,
   that. Elsewhere it is made up by what the line is for, and the game says so beside its figures: every
-  10 minutes in the morning and evening and 15 at midday for a line of the town; 30 and 60 for one from
+  15 minutes in the morning and evening and 20 at midday for a line of the town; 30 and 60 for one from
   further away, which is one with a number from 100 on or a letter as S, X, R; 20 in the morning alone
   for a school's. Ways of one line that share roads take turns. Coaches between cities, night buses
   and those that come when called are left out. Recommended: keep it. Real timetables (GTFS) exist
   for most of Germany, but they are a second file a player would have to find; ask for one only if the owner
   wants real lines more than an easy start.
-- **Q42.i9** Who rides? No map says that either. Interim: some 26 people sit in a town's bus as it comes, 22 in one
+- **Q42.i9** Who rides? No map says that either. Interim: some 22 people sit in a town's bus as it comes, 18 in one
   from further away, 35 in a school's; more on the way into town in the morning and out of it in the
   evening, fewer at midday. One in seven gets off at each stop, and about as many get on, more where many
   live and work within 250 m. No bus is ever full. Recommended: keep it; a bus that leaves people behind is
