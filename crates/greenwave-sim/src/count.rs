@@ -18,6 +18,8 @@ pub const BEGINS: f64 = 3.0;
 /// The part of that the busiest signals get on the average day; at the peak it is half as much
 /// again. Who has to get going first and who waits for a gap take the rest.
 const USED: f64 = 0.45;
+/// How many cars a bus counts for at a signal: it is as long as two and slower to get going.
+const BUS: f64 = 2.0;
 /// The busiest minutes of an hour against the whole of it.
 const PEAK: f64 = 1.2;
 /// Traffic against what the size of the roads suggests, at the least and at the most.
@@ -47,7 +49,28 @@ pub struct Count {
 pub struct Counts {
     pub movements: Vec<Vec<Count>>,
     /// The cars an hour from one link to another that these are made of.
-    pairs: BTreeMap<(LinkId, LinkId), f64>,
+    pairs: Pairs,
+    /// The buses among them, as so many cars. They come by their timetable, however many drive.
+    buses: Pairs,
+}
+
+/// Vehicles an hour from one link to another.
+type Pairs = BTreeMap<(LinkId, LinkId), f64>;
+
+/// The buses of an average day, as so many cars.
+fn buses(network: &Network) -> Pairs {
+    let mut pairs = Pairs::new();
+    for line in &network.plain.lines {
+        let hours = [Hour::Morning, Hour::Evening].into_iter();
+        let hourly: f64 = hours
+            .filter_map(|hour| line.every(hour))
+            .map(|every| 3600.0 / every / 2.0)
+            .sum();
+        for step in line.way.windows(2) {
+            *pairs.entry((step[0], step[1])).or_default() += BUS * hourly;
+        }
+    }
+    pairs
 }
 
 impl Counts {
@@ -56,7 +79,7 @@ impl Counts {
         let cost: Vec<f64> = (0..network.links().len())
             .map(|link| empty(network, Kind::Car, link, network.link(link).limit))
             .collect();
-        let mut pairs: BTreeMap<(LinkId, LinkId), f64> = BTreeMap::new();
+        let mut pairs = Pairs::new();
         for hour in [Hour::Morning, Hour::Evening] {
             let (origins, targets) = ends(network, hour, false);
             let step = origins.len().div_ceil(ORIGINS).max(1);
@@ -84,20 +107,16 @@ impl Counts {
                 }
             }
         }
-        Self::between(network, pairs)
+        Self::between(network, pairs, buses(network))
     }
 
     /// The counts if so many an hour go from one link to another, by the shortest way.
     #[must_use]
-    pub fn expected(
-        network: &Network,
-        chart: &Chart,
-        trips: &BTreeMap<(LinkId, LinkId), f64>,
-    ) -> Self {
+    pub fn expected(network: &Network, chart: &Chart, trips: &Pairs) -> Self {
         let cost: Vec<f64> = (0..network.links().len())
             .map(|link| empty(network, Kind::Car, link, network.link(link).limit))
             .collect();
-        let mut pairs: BTreeMap<(LinkId, LinkId), f64> = BTreeMap::new();
+        let mut pairs = Pairs::new();
         for ((from, to), hourly) in trips {
             if let Some((way, _)) = chart.way(Kind::Car, *from, *to, &cost) {
                 for step in way.windows(2) {
@@ -105,23 +124,24 @@ impl Counts {
                 }
             }
         }
-        Self::between(network, pairs)
+        Self::between(network, pairs, buses(network))
     }
 
     /// The counts of an hour that was played: who came to each junction, and which way they wanted
     /// to go. `came` is by turn, as [`crate::measure::Strain::came`].
     #[must_use]
     pub fn seen(network: &Network, came: &[u32], span: u64) -> Self {
-        let mut pairs: BTreeMap<(LinkId, LinkId), f64> = BTreeMap::new();
+        let mut pairs = Pairs::new();
         for (turn, came) in network.turns.iter().zip(came) {
             let hourly = f64::from(*came) * 3600.0 / span as f64 * PEAK;
             *pairs.entry((turn.from, turn.to)).or_default() += hourly;
         }
-        Self::between(network, pairs)
+        // Whoever counted at the line counted the buses too.
+        Self::between(network, pairs, Pairs::new())
     }
 
     /// The counts by movement of those who go from one link to another.
-    fn between(network: &Network, pairs: BTreeMap<(LinkId, LinkId), f64>) -> Self {
+    fn between(network: &Network, pairs: Pairs, buses: Pairs) -> Self {
         let movements = (0..network.junctions.len())
             .map(|junction| {
                 let place = &network.junctions[junction];
@@ -137,10 +157,17 @@ impl Counts {
                             .collect();
                         to.sort_unstable();
                         to.dedup();
+                        // In a lane of their own buses take no green from the cars.
+                        let has_own = network.link(movement.from).bus_lanes().next().is_some();
                         let of = |lefts: bool| -> f64 {
                             to.iter()
                                 .filter(|(_, is_left)| *is_left == lefts)
-                                .filter_map(|(to, _)| pairs.get(&(movement.from, *to)))
+                                .map(|(to, _)| {
+                                    let cars = pairs.get(&(movement.from, *to));
+                                    let buses = buses.get(&(movement.from, *to));
+                                    let buses = buses.filter(|_| !has_own);
+                                    cars.unwrap_or(&0.0) + buses.unwrap_or(&0.0)
+                                })
                                 .sum()
                         };
                         let lanes = lanes(network, junction, index).max(1) as f64;
@@ -153,13 +180,17 @@ impl Counts {
                     .collect()
             })
             .collect();
-        Self { movements, pairs }
+        Self {
+            movements,
+            pairs,
+            buses,
+        }
     }
 
     /// The same traffic where the roads are marked in another way.
     #[must_use]
     pub fn on(&self, network: &Network) -> Self {
-        Self::between(network, self.pairs.clone())
+        Self::between(network, self.pairs.clone(), self.buses.clone())
     }
 
     /// Cars an hour that one lane would let through in the time each phase needs for those who
@@ -229,21 +260,16 @@ impl Counts {
         needs.iter().sum::<f64>() / DISCHARGE * cycle / open.max(1.0)
     }
 
-    /// The counts if `traffic` times as many come.
+    /// The counts if `traffic` times as many drive; the buses are the same.
     #[must_use]
-    pub fn scaled(&self, traffic: f64) -> Self {
-        let mut counts = self.clone();
-        for count in counts.movements.iter_mut().flatten() {
-            count.lane *= traffic;
-            count.left *= traffic;
-            count.others *= traffic;
-        }
-        counts.pairs.values_mut().for_each(|cars| *cars *= traffic);
-        counts
+    pub fn scaled(&self, network: &Network, traffic: f64) -> Self {
+        let mut pairs = self.pairs.clone();
+        pairs.values_mut().for_each(|cars| *cars *= traffic);
+        Self::between(network, pairs, self.buses.clone())
     }
 
     /// Traffic against what the size of the roads suggests, so that the busiest signals can just
-    /// bear it. For each junction with signals `choices` has the phases these might have.
+    /// bear it with the buses that come. For each junction with signals `choices` has the phases these might have.
     #[must_use]
     pub fn traffic(
         &self,
@@ -255,7 +281,7 @@ impl Counts {
             return 1.0;
         }
         let is_borne = |traffic: f64| {
-            let counts = self.scaled(traffic);
+            let counts = self.scaled(network, traffic);
             choices.iter().all(|(junction, layouts)| {
                 layouts
                     .iter()
