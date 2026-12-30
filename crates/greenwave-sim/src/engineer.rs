@@ -39,6 +39,12 @@ pub enum Engineer {
     WorkedOut,
     /// Has the signals run so where people stand longest, as far as the money goes.
     Runs(Runs),
+    /// The same with buses first, at the signals that riders come to.
+    BusesFirst(Runs),
+    /// A lane for buses where riders stand longest, as far as the money goes.
+    BusLanes,
+    /// Both, the lanes for half of the money.
+    ForBuses,
     /// The same everywhere, whatever it costs.
     RunsAll(Runs),
     /// Sets the signals along the main road to each other, for the better of its directions.
@@ -72,7 +78,8 @@ pub enum For {
     All,
     Motors,
     Bicycles,
-    /// All together, but neither those who drive nor those who ride may pay for the others.
+    Riders,
+    /// All together, but nobody who travels one way may pay for the others.
     Fair,
 }
 
@@ -82,6 +89,7 @@ impl For {
             Self::All => "all",
             Self::Motors => "cars",
             Self::Bicycles => "bicycles",
+            Self::Riders => "buses",
             Self::Fair => "both alike",
         }
     }
@@ -103,6 +111,9 @@ impl Engineer {
             Self::Signed => "a priority road where there was none".into(),
             Self::WorkedOut => "times worked out".into(),
             Self::Runs(runs) => format!("{}, within the budget", way(runs)),
+            Self::BusesFirst(runs) => format!("{}, buses first", way(runs)),
+            Self::BusLanes => "bus lanes where riders stand".into(),
+            Self::ForBuses => "bus lanes, then buses first".into(),
             Self::RunsAll(runs) => format!("{}, everywhere", way(runs)),
             Self::Wave => "green wave".into(),
             Self::WorkedWave => "times worked out, then a wave".into(),
@@ -193,6 +204,16 @@ impl Engineer {
                 let strain = run(district, demand, plan).strain;
                 return runs_by(district, &strain, budget, runs);
             }
+            Self::BusesFirst(runs) => {
+                let strain = run(district, demand, Plan::default()).strain;
+                return buses_first(district, &strain, goal.budget, runs, Plan::default());
+            }
+            Self::BusLanes => return bus_lanes(district, demand, goal.budget),
+            Self::ForBuses => {
+                let plan = bus_lanes(district, demand, goal.budget / 2);
+                let strain = run(district, demand, plan.clone()).strain;
+                return buses_first(district, &strain, goal.budget, Runs::Fixed, plan);
+            }
             Self::Looks { trials } => return look(district, demand, goal, plan, trials),
             Self::Wave => return wave(district, demand, goal, &plan),
             Self::WorkedWave => {
@@ -281,6 +302,61 @@ fn runs_by(district: &Arc<District>, strain: &Strain, budget: u32, runs: Runs) -
     })
 }
 
+/// Has signals run so and know of the buses, those first before which riders stand longest.
+fn buses_first(
+    found: &Arc<District>,
+    strain: &Strain,
+    budget: u32,
+    runs: Runs,
+    mut plan: Plan,
+) -> Plan {
+    let district = found.marked(&plan.lanes);
+    let stand = |junction: JunctionId| -> f64 {
+        let arriving = &district.network.junctions[junction].arriving;
+        arriving.iter().map(|link| strain.stood[*link][2]).sum()
+    };
+    let mut all = signals(&district, &plan);
+    all.retain(|(junction, _)| stand(*junction) > 60.0);
+    all.sort_by(|a, b| stand(b.0).total_cmp(&stand(a.0)).then(a.0.cmp(&b.0)));
+    for (junction, old) in all {
+        let new = Programme {
+            buses: true,
+            ..with(&old, runs)
+        };
+        if let Ok(next) = plan.with(&district, &set(junction, new))
+            && next.cost(found) <= budget
+        {
+            plan = next;
+        }
+    }
+    plan
+}
+
+/// Marks lanes for buses where riders stand longest: beside the others where the road has room,
+/// and else in place of one.
+fn bus_lanes(district: &Arc<District>, demand: &Arc<Demand>, budget: u32) -> Plan {
+    let strain = run(district, demand, Plan::default()).strain;
+    let stand = |link: &LinkId| strain.stood[*link][2];
+    let mut links: Vec<LinkId> = (0..district.network.links().len())
+        .filter(|link| stand(link) > 60.0)
+        .collect();
+    links.sort_by(|a, b| stand(b).total_cmp(&stand(a)).then(a.cmp(b)));
+    let mut plan = Plan::default();
+    for link in links {
+        let there = district.marked(&plan.lanes);
+        for tool in [Tool::BusLane, Tool::BusForCars] {
+            if let Some(marks) = tool.marks(&there.network, link)
+                && let Ok(next) = plan.with(&there, &paint(marks))
+                && next.cost(district) <= budget
+            {
+                plan = next;
+                break;
+            }
+        }
+    }
+    plan
+}
+
 /// What anybody would do without looking twice: single measures, for little money and for all there
 /// is. A district's goal is set by what the best of them save ([`Goal::set_by`]). `strain` is that
 /// of the hour as found, in which people set out for `span` seconds.
@@ -289,6 +365,14 @@ pub fn yardsticks(district: &Arc<District>, strain: &Strain, span: u64, budget: 
     let all = [
         timed(district, Plan::default(), strain, span),
         runs_by(district, strain, budget / CHEAP, Runs::Answers),
+        // Where most go by bus this saves as much as dearer measures.
+        buses_first(
+            district,
+            strain,
+            budget / CHEAP,
+            Runs::Fixed,
+            Plan::default(),
+        ),
         runs_by(district, strain, budget, Runs::Answers),
         runs_by(district, strain, budget, Runs::Pressure),
     ];
@@ -510,6 +594,23 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
                 }
             }
         }
+        let riders = strain.stood[link][2];
+        if riders > 60.0 {
+            let along = network.course(link);
+            let tools = [Tool::BusLane, Tool::BusForCars];
+            for (rank, tool) in tools.into_iter().enumerate() {
+                let marks = |link: &LinkId| tool.marks(network, *link);
+                let there: Marks = along.iter().filter_map(marks).flatten().collect();
+                let there = (there.len() > 1).then_some(there);
+                for (more, marks) in [marks(&link), there].into_iter().enumerate() {
+                    all.extend(marks.map(|marks| Idea {
+                        commands: vec![paint(marks)],
+                        worth: riders / (1 + rank + more) as f64,
+                        place: (true, link),
+                    }));
+                }
+            }
+        }
         all.extend(ways(network, strain, link));
     }
     all
@@ -579,6 +680,7 @@ fn tries(
         For::All | For::Fair => report.all().lost(),
         For::Motors => report.motors().lost(),
         For::Bicycles => report.kinds[2].lost(),
+        For::Riders => report.kinds[3].lost(),
     };
     let mut tried: Vec<Vec<Command>> = Vec::new();
     let mut visits: BTreeMap<(bool, usize), u32> = BTreeMap::new();
@@ -604,7 +706,8 @@ fn tries(
         *visits.entry(idea.place).or_default() += 1;
         let after = run(found, demand, next.clone());
         let standing = Standing::new(goal, 0, &first, &after.report);
-        let pays = whom == For::Fair && !(standing.spares_motors && standing.spares_bicycles);
+        let spares = standing.spares_motors && standing.spares_bicycles && standing.spares_riders;
+        let pays = whom == For::Fair && !spares;
         if !pays && score(&after.report) < score(&verdict.report) - 0.05 {
             (plan, verdict) = (next, after);
         }
@@ -762,6 +865,19 @@ fn ideas(
             for runs in Runs::ALL {
                 ideas.push(Control::Signals(with(programme, runs)));
             }
+            let arriving = &network.junctions[junction].arriving;
+            if arriving
+                .iter()
+                .any(|link| verdict.strain.stood[*link][2] > 60.0)
+            {
+                ideas.insert(
+                    0,
+                    Control::Signals(Programme {
+                        buses: !programme.buses,
+                        ..programme.clone()
+                    }),
+                );
+            }
             let cycle = programme.cycle();
             ideas.push(Control::Signals(programme.stretched(cycle * 3 / 4)));
             for shift in [cycle / 4, cycle / 2, cycle * 3 / 4] {
@@ -772,6 +888,7 @@ fn ideas(
             for layout in Layout::ALL {
                 let mut other = district.programme(junction, layout, cycle);
                 other.offset = programme.offset;
+                other.buses = programme.buses;
                 ideas.push(Control::Signals(other));
             }
         }

@@ -157,9 +157,9 @@ impl Report {
 /// Where the network strains, summed over the hour.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Strain {
-    /// Seconds people stood on each link: in cars, lorries and buses, and on bicycles. A bus counts
+    /// Seconds people stood on each link: in cars and lorries, on bicycles, and in buses. A bus counts
     /// by those who ride in it, and not while it is at its stop.
-    pub stood: Vec<[f64; 2]>,
+    pub stood: Vec<[f64; 3]>,
     /// The same by movement of the junction it leads to.
     pub movements: Vec<Vec<f64>>,
     /// The same by lane, all kinds together, as [`Network::lane`] numbers them.
@@ -185,7 +185,7 @@ impl Strain {
     pub fn new(network: &Network) -> Self {
         let links = network.links().len();
         Self {
-            stood: vec![[0.0; 2]; links],
+            stood: vec![[0.0; 3]; links],
             movements: network
                 .junctions
                 .iter()
@@ -209,7 +209,12 @@ impl Strain {
         kind: Kind,
         seconds: f64,
     ) {
-        self.stood[link][usize::from(kind.is_bicycle())] += seconds;
+        let whose = match kind {
+            Kind::Car | Kind::Lorry => 0,
+            Kind::Bicycle => 1,
+            Kind::Bus => 2,
+        };
+        self.stood[link][whose] += seconds;
         if let Some((junction, movement)) = movement {
             self.movements[junction][movement] += seconds;
         }

@@ -24,6 +24,9 @@ pub const REPHASE: u32 = 8_000;
 /// junction.
 pub const DETECTORS: u32 = 8_000;
 pub const DETECTORS_ALL: u32 = 14_000;
+/// What buses tell signals by that they come: a sender in each and a receiver at the junction.
+/// Interim: Q46.i11 in the decision atlas.
+pub const BUSES_FIRST: u32 = 5_000;
 pub const SIGNS: u32 = 3_000;
 pub const SIGNALS_OFF: u32 = 10_000;
 pub const NEW_SIGNALS: u32 = 60_000;
@@ -247,6 +250,7 @@ fn carried(
             other = other.stretched(programme.cycle());
             other.offset = programme.offset % other.cycle().max(1);
             other.runs = programme.runs;
+            other.buses = programme.buses;
             Control::Signals(other)
         }
     }
@@ -693,7 +697,7 @@ impl Plan {
     ) -> Result<Offer, String> {
         let network = &district.network;
         let mut links = vec![link];
-        if whole && tool.is_for_ways() {
+        if whole && tool.is_one_sided() {
             let along = network.course(link).into_iter();
             links.extend(along.filter(|other| *other != link));
         } else if whole && tool.is_for_streets() {
@@ -1018,9 +1022,16 @@ pub fn price(old: &Control, new: &Control) -> u32 {
             } else {
                 0
             };
-            timing + detectors(new.runs).saturating_sub(detectors(old.runs))
+            let buses = if new.buses && !old.buses {
+                BUSES_FIRST
+            } else {
+                0
+            };
+            timing + buses + detectors(new.runs).saturating_sub(detectors(old.runs))
         }
-        (_, Control::Signals(new)) => NEW_SIGNALS + detectors(new.runs),
+        (_, Control::Signals(new)) => {
+            NEW_SIGNALS + detectors(new.runs) + if new.buses { BUSES_FIRST } else { 0 }
+        }
         (Control::Signals(_), _) => SIGNALS_OFF,
         _ => SIGNS,
     }

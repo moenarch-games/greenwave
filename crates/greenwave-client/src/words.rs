@@ -17,7 +17,7 @@ pub struct Taught {
     pub found: &'static str,
 }
 
-pub const LESSONS: [Taught; 10] = [
+pub const LESSONS: [Taught; 12] = [
     Taught {
         id: "stop",
         name: "What a stop costs",
@@ -111,6 +111,28 @@ pub const LESSONS: [Taught; 10] = [
                 street moves its traffic, and whoever closes it has to make room on the other road.",
         found: "Try it in a district: in Eberstadt in the evening: Ostendstraße before Eberstädter Straße.",
     },
+    Taught {
+        id: "bus",
+        name: "Forty at a red light",
+        before: "Few drive along Hospital Road, so it has little green. But every four minutes a bus comes each way \
+                 with some fifty people in it, and all of them wait at both crossings. Click the signals \
+                 and let them know of the buses.",
+        after: "The green waits a few seconds for a bus or comes early, and the cross street gets them \
+                back afterwards. One signal alone sends the bus to the next red light. Where the \
+                cross street is full, those seconds are missing there.",
+        found: "Try it in a district: in Hammer Straße in the morning: Hammer Straße at Goebenstraße.",
+    },
+    Taught {
+        id: "lane",
+        name: "Past the queue",
+        before: "Before the crossing Station Road has one lane, so on the stretch before that the queue \
+                 stands on two, and the buses stand in it. Give them the lane at the kerb there. \
+                 Then look at the times of the signals: who is still waiting?",
+        after: "The same cars go through the signals as before, so their second lane was only room to \
+                stand in. A bus lane pays where the queue is, not further out, and never where the \
+                signals need every lane: there it takes green from all.",
+        found: "Try it in a district: in Hammer Straße in the morning: Weseler Straße before Brunnenstraße.",
+    },
 ];
 
 /// The words of a lesson.
@@ -153,6 +175,11 @@ pub const WORK_OUT: &str = "Work out";
 pub const WORKED_OUT: &str = "Works cycle and greens out from those who came in the hour as last \
      played (Webster's rule): right for that hour, not for a busier one.";
 
+/// What signals do that know of the buses.
+pub const BUSES_FIRST: &str = "A bus says that it comes, and its green waits for it or comes early, \
+     once a cycle at most. Under Pressure it counts as many as ride in it. The cross street gives \
+     the time.";
+
 /// What the button does that sets a whole road.
 pub const WAVE: &str = "A green wave: one cycle for all signals on this road, each turning green \
      as those from the one before arrive. The other direction pays.";
@@ -176,6 +203,14 @@ pub fn tool(tool: Tool) -> &'static str {
         Tool::CycleForCars => {
             "The lane at each kerb becomes one for bicycles. Where the other lanes cannot take the \
              cars, their queue grows."
+        }
+        Tool::BusLane => {
+            "Buses get a lane in this direction and drive past the queue; whoever stands at a stop \
+             stands in nobody's way. Bicycles without a lane of their own ride there too."
+        }
+        Tool::BusForCars => {
+            "The lane at the kerb becomes one for buses. Worth it where a bus with forty people \
+             stands in the queue of the cars; where few buses come, the queue only grows."
         }
         Tool::OneWayBicycles => {
             "Cars keep this direction only. What the others leave goes to bicycles, a lane at each \

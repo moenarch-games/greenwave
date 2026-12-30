@@ -11,6 +11,7 @@ use crate::network::{Control, JunctionId, LinkId};
 use crate::plan::{Command, District, Plan, Shut};
 use crate::scenario::Goal;
 use crate::section::Tool;
+use crate::signal::Runs;
 use crate::sketch::Sketch;
 
 /// A lesson that comes with the game.
@@ -22,7 +23,7 @@ pub struct Lesson {
 }
 
 /// In the order they are taught.
-pub const LESSONS: [Lesson; 10] = [
+pub const LESSONS: [Lesson; 12] = [
     lesson("stop", include_str!("../lessons/stop.json")),
     lesson("bend", include_str!("../lessons/bend.json")),
     lesson("first", include_str!("../lessons/first.json")),
@@ -33,6 +34,8 @@ pub const LESSONS: [Lesson; 10] = [
     lesson("turn", include_str!("../lessons/turn.json")),
     lesson("cycle", include_str!("../lessons/cycle.json")),
     lesson("shut", include_str!("../lessons/shut.json")),
+    lesson("bus", include_str!("../lessons/bus.json")),
+    lesson("lane", include_str!("../lessons/lane.json")),
 ];
 
 const fn lesson(id: &'static str, file: &'static str) -> Lesson {
@@ -106,6 +109,8 @@ pub enum Step {
     Shut(Shut, [JunctionId; 2]),
     /// Seconds of green, phase by phase.
     Greens(JunctionId, &'static [u32]),
+    /// Signals run so, and whether they know of buses.
+    Runs(JunctionId, Runs, bool),
 }
 
 /// The plan of somebody who does this and no more.
@@ -124,6 +129,7 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
     };
     for step in steps {
         let failed = |why: String| format!("{step:?}: {why}");
+        let marked = &district.marked(&plan.lanes);
         let command = match *step {
             Step::Mark(tool, ends) => {
                 let offer = plan.offer(district, tool, road(ends)?, false);
@@ -138,8 +144,17 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
                     shut: Some(shut),
                 }
             }
+            Step::Runs(junction, runs, buses) => {
+                let Control::Signals(found) = plan.control(marked, junction) else {
+                    return Err(failed("no signals there".into()));
+                };
+                let mut programme = found.clone();
+                (programme.runs, programme.buses) = (runs, buses);
+                let control = Some(Control::Signals(programme));
+                Command::SetControl { junction, control }
+            }
             Step::Greens(junction, greens) => {
-                let Control::Signals(found) = plan.control(district, junction) else {
+                let Control::Signals(found) = plan.control(marked, junction) else {
                     return Err(failed("no signals there".into()));
                 };
                 let mut programme = found.clone();

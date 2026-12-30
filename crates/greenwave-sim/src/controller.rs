@@ -8,6 +8,12 @@ const TICK: u32 = TICKS_PER_SECOND as u32;
 /// Vehicles by which another phase has to be worse off before the change is worth its red.
 const WORTH: f64 = 3.0;
 
+/// Seconds a green lasts longer at most for a bus that comes. Interim, as all about buses here:
+/// Q46.i11 in the decision atlas.
+const HOLD: f64 = 12.0;
+/// A bus that is nearer than this many seconds may shorten the green of the others.
+const CALLS: f64 = 25.0;
+
 /// Who is there for a movement.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Call {
@@ -17,6 +23,8 @@ pub struct Call {
     pub is_coming: bool,
     /// Those on the way to the line, less those already on the roads they want to go to.
     pub pressure: f64,
+    /// Seconds until a bus is at the line, if one has said that it comes.
+    pub bus: Option<f64>,
 }
 
 /// Where the signals of a junction are in their programme.
@@ -29,6 +37,12 @@ pub struct Shown {
     pub ticks: u32,
     /// Ticks somebody has waited for another phase during this green.
     pub waited: u32,
+    /// The phase that greens were shortened for, until the clock has got there too.
+    pub early: Option<usize>,
+    /// Ticks this green has lasted longer for a bus.
+    pub held: u32,
+    /// Ticks until another bus may have its way: the others come first for a cycle.
+    pub rest: u32,
 }
 
 impl Shown {
@@ -45,24 +59,103 @@ impl Shown {
             phase,
             next: (!is_green).then_some((phase + 1) % programme.phases.len().max(1)),
             ticks: if is_green { into } else { into - green },
-            waited: 0,
+            ..Self::default()
         }
     }
 
-    /// Goes on by a tick. `calls` has who is there for each movement.
-    pub fn tick(&mut self, programme: &Programme, calls: &[Call]) {
+    /// The next phase, after its change; what buses were given stays known.
+    fn turn(&mut self, count: usize, next: usize) {
+        *self = Self {
+            phase: next.min(count - 1),
+            early: self.early,
+            rest: self.rest,
+            ..Self::default()
+        };
+    }
+
+    /// Ends the green, and `next` follows.
+    fn ends(&mut self, next: usize) {
+        self.next = Some(next);
+        self.ticks = 0;
+        self.held = 0;
+    }
+
+    /// Whether the green has lasted for half of what it is set to.
+    fn is_half(&self, programme: &Programme) -> bool {
+        let seconds = programme.phases[self.phase].seconds;
+        self.ticks >= TICK * GREEN.start().max(&(seconds / 2))
+    }
+
+    /// Fixed times that know of buses: a green lasts a little longer for one that comes, or those
+    /// before its own are cut to half. After that the clock is caught up with, so that signals set
+    /// to each other are so again.
+    fn follow(&mut self, programme: &Programme, calls: &[Call], half_seconds: u64) {
+        let count = programme.phases.len();
+        let clock = Self::by_clock(programme, half_seconds);
+        self.ticks += 1;
+        self.rest = self.rest.saturating_sub(1);
+        if let Some(next) = self.next {
+            if self.ticks >= TICK * CHANGE {
+                self.turn(count, next);
+            }
+            return;
+        }
+        let bus = |phase: usize| soonest(programme, calls, phase);
+        let next = (self.phase + 1) % count;
+        let cycle = TICK * programme.cycle();
+        let is_in_step = clock.phase == self.phase && clock.next.is_none();
+        if let Some(wanted) = self.early {
+            if wanted != self.phase {
+                if self.is_half(programme) {
+                    self.ends(next);
+                }
+                return;
+            }
+            if is_in_step {
+                self.early = None;
+            }
+            return;
+        }
+        if self.rest == 0 && bus(self.phase).is_none() {
+            let mut others = (1..count).map(|step| (self.phase + step) % count);
+            let wanted = others.find(|phase| bus(*phase).is_some_and(|after| after < CALLS));
+            if wanted.is_some() && self.is_half(programme) {
+                self.early = wanted;
+                self.rest = cycle;
+                self.ends(next);
+                return;
+            }
+        }
+        if is_in_step {
+            return;
+        }
+        // The clock has gone on.
+        let left = HOLD - f64::from(self.held) / f64::from(TICK);
+        let may_hold = self.held > 0 || self.rest == 0;
+        if may_hold && bus(self.phase).is_some_and(|after| after <= left) {
+            self.held += 1;
+            self.rest = cycle;
+        } else if self.ticks >= TICK * GREEN.start() {
+            self.ends(next);
+        }
+    }
+
+    /// Goes on by a tick, to `half_seconds` of the day. `calls` has who is there for each movement.
+    pub fn tick(&mut self, programme: &Programme, calls: &[Call], half_seconds: u64) {
         let count = programme.phases.len();
         if count == 0 || self.phase >= count {
             *self = Self::default();
             return;
         }
+        if programme.runs == Runs::Fixed {
+            self.follow(programme, calls, half_seconds);
+            return;
+        }
         self.ticks += 1;
+        self.rest = self.rest.saturating_sub(1);
         if let Some(next) = self.next {
             if self.ticks >= TICK * CHANGE {
-                *self = Self {
-                    phase: next.min(count - 1),
-                    ..Self::default()
-                };
+                self.turn(count, next);
             }
             return;
         }
@@ -87,12 +180,30 @@ impl Shown {
         if self.ticks < TICK * GREEN.start() {
             return;
         }
-        let is_long = self.waited >= TICK * programme.phases[self.phase].seconds;
+        let bus = |phase: usize| soonest(programme, calls, phase);
+        let here = bus(self.phase).is_some_and(|after| after <= HOLD);
+        let mut long = TICK * programme.phases[self.phase].seconds;
+        if programme.runs == Runs::Answers && here && self.rest == 0 {
+            long += TICK * HOLD as u32;
+        }
+        let is_long = self.waited >= long;
         self.next = match programme.runs {
             Runs::Fixed => None,
             Runs::Answers => {
-                let comes = of(self.phase).any(|(_, call)| call.is_coming);
-                (!comes || is_long).then_some(first)
+                let comes = here || of(self.phase).any(|(_, call)| call.is_coming);
+                let mut others = (1..count).map(|step| (self.phase + step) % count);
+                let called = others.find(|phase| bus(*phase).is_some_and(|after| after < CALLS));
+                if let Some(called) = called.filter(|_| {
+                    self.rest == 0 && bus(self.phase).is_none() && self.is_half(programme)
+                }) {
+                    self.rest = TICK * programme.cycle();
+                    Some(called)
+                } else {
+                    if is_long && here {
+                        self.rest = TICK * programme.cycle();
+                    }
+                    (!comes || is_long).then_some(first)
+                }
             }
             Runs::Pressure => {
                 let pressure =
@@ -141,6 +252,15 @@ impl Shown {
     }
 }
 
+/// Seconds until the first bus is at the line that has green in a phase.
+fn soonest(programme: &Programme, calls: &[Call], phase: usize) -> Option<f64> {
+    let green = programme.phases[phase].green;
+    let of = calls.iter().enumerate();
+    of.filter(|(movement, _)| green & (1 << movement) != 0)
+        .filter_map(|(_, call)| call.bus)
+        .min_by(f64::total_cmp)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +272,7 @@ mod tests {
             phases: vec![phase(0b001, 20), phase(0b010, 10), phase(0b100, 10)],
             offset: 7,
             runs,
+            buses: false,
         }
     }
 
@@ -160,6 +281,7 @@ mod tests {
             is_wanted: is_coming || pressure > 0.0,
             is_coming,
             pressure,
+            bus: None,
         }
     }
 
@@ -167,7 +289,7 @@ mod tests {
     fn changes(programme: &Programme, calls: &[Call]) -> Option<(u32, usize)> {
         let mut shown = Shown::default();
         (1..400).find_map(|tick| {
-            shown.tick(programme, calls);
+            shown.tick(programme, calls, 0);
             shown.next.map(|next| (tick, next))
         })
     }
@@ -185,6 +307,98 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The phases that have green at each half second of `ticks`, with a bus for `movement` that
+    /// says at `from` that it comes in `after` seconds, and is past the line that long after it has
+    /// green.
+    fn with_a_bus(movement: usize, from: u64, after: f64, ticks: u64) -> Vec<Option<usize>> {
+        let programme = Programme {
+            buses: true,
+            ..programme(Runs::Fixed)
+        };
+        let mut shown = Shown::by_clock(&programme, 0);
+        let mut left = after;
+        (1..ticks)
+            .map(|now| {
+                let mut calls = [Call::default(); 3];
+                if now >= from && left > 0.0 {
+                    calls[movement].bus = Some(left);
+                    if left > 0.5 || shown.light(&programme, movement) == Light::Green {
+                        left -= 0.5;
+                    }
+                }
+                shown.tick(&programme, &calls, now);
+                shown.next.is_none().then_some(shown.phase)
+            })
+            .collect()
+    }
+
+    fn by_the_clock(ticks: u64) -> Vec<Option<usize>> {
+        let programme = programme(Runs::Fixed);
+        let shown = (1..ticks).map(|now| Shown::by_clock(&programme, now));
+        shown
+            .map(|shown| shown.next.is_none().then_some(shown.phase))
+            .collect()
+    }
+
+    #[test]
+    fn without_a_bus_the_clock_decides() {
+        assert_eq!(with_a_bus(0, 1_000, 1.0, 600), by_the_clock(600));
+    }
+
+    #[test]
+    fn a_green_waits_for_a_bus_and_the_clock_is_caught_up_with() {
+        let clock = by_the_clock(1_000);
+        // The first green after the start, and when it ends.
+        let begins = clock
+            .iter()
+            .skip(60)
+            .position(|one| *one == Some(0))
+            .unwrap()
+            + 60;
+        let ends = clock[begins..]
+            .iter()
+            .position(|one| *one != Some(0))
+            .unwrap()
+            + begins;
+        let held = with_a_bus(0, ends as u64 - 8, 10.0, 1_000);
+        let count = |list: &[Option<usize>], phase| {
+            let near = &list[begins..begins + 110];
+            near.iter().filter(|one| **one == Some(phase)).count()
+        };
+        assert!(
+            (8..=24).contains(&(count(&held, 0) - count(&clock, 0))),
+            "{held:?}"
+        );
+        assert!(count(&held, 1) >= 10, "the next still goes");
+        assert_eq!(held[ends + 220..], clock[ends + 220..], "in step again");
+    }
+
+    #[test]
+    fn the_others_are_cut_short_for_a_bus_but_have_half_their_green() {
+        let clock = by_the_clock(1_000);
+        let begins = clock
+            .iter()
+            .skip(60)
+            .position(|one| *one == Some(0))
+            .unwrap()
+            + 60;
+        // One for the second road as the first one's green begins.
+        let early = with_a_bus(1, begins as u64, 14.0, 1_000);
+        let first = |list: &[Option<usize>]| {
+            list[begins..]
+                .iter()
+                .position(|one| *one == Some(1))
+                .unwrap()
+        };
+        assert_eq!(first(&clock), 50);
+        assert_eq!(first(&early), 30, "half of twenty seconds, and the change");
+        assert_eq!(
+            early[begins + 220..],
+            clock[begins + 220..],
+            "in step again"
+        );
     }
 
     #[test]
@@ -217,7 +431,7 @@ mod tests {
         let mut shown = Shown::default();
         let mut lights = Vec::new();
         for _ in 0..24 {
-            shown.tick(&programme, &calls);
+            shown.tick(&programme, &calls, 0);
             lights.push((shown.light(&programme, 0), shown.light(&programme, 1)));
         }
         let count = |light| lights.iter().filter(|(first, _)| *first == light).count();

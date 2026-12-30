@@ -55,6 +55,9 @@ pub struct Programme {
     pub offset: u32,
     #[serde(default)]
     pub runs: Runs,
+    /// Whether it knows of the buses that come, and has green for them where it can.
+    #[serde(default)]
+    pub buses: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,6 +223,7 @@ impl Programme {
                 .collect(),
             offset: 0,
             runs: Runs::Fixed,
+            buses: false,
         };
         programme.share(&weights, greens);
         programme
@@ -250,6 +254,7 @@ impl Programme {
                 .collect(),
             offset: 0,
             runs: Runs::Fixed,
+            buses: false,
         };
         let weights: Vec<f64> = needs.iter().map(|need| need + 20.0).collect();
         programme.share(&weights, cycle.saturating_sub(CHANGE * phases.len() as u32));
@@ -441,6 +446,7 @@ mod tests {
             ],
             offset: 7,
             runs: Runs::Fixed,
+            buses: false,
         }
     }
 

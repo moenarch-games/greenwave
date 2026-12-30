@@ -1,6 +1,6 @@
 //! Scripted engineers on the same districts, hours and mornings, one table for each district and
 //! hour: `engineers FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…] [--hours morning,evening]
-//! [--volume 1.0] [--budget 30000]`.
+//! [--volume 1.0] [--budget 30000] [--without tries]`: without those whose name begins so.
 //!
 //! Each engineer makes a plan on the first seed, as a player does, and it is judged on all of
 //! them: what a plan is worth on the morning it was made for, and on mornings it has not seen.
@@ -17,7 +17,7 @@ use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 30] = [
+const ENGINEERS: [Engineer; 37] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -38,15 +38,22 @@ const ENGINEERS: [Engineer; 30] = [
     Engineer::LanesWave,
     Engineer::CycleLanes,
     Engineer::CycleRoad,
+    Engineer::BusesFirst(Runs::Fixed),
+    Engineer::BusesFirst(Runs::Answers),
+    Engineer::BusesFirst(Runs::Pressure),
+    Engineer::BusLanes,
+    Engineer::ForBuses,
     Engineer::Shuts { times: false },
     Engineer::Shuts { times: true },
     tries(For::All),
     tries(For::Motors),
     tries(For::Bicycles),
+    tries(For::Riders),
     tries(For::Fair),
     whole(For::All),
     whole(For::Motors),
     whole(For::Bicycles),
+    whole(For::Riders),
     whole(For::Fair),
 ];
 
@@ -124,6 +131,7 @@ fn main() {
     let (first, last, threads) = (number(), number(), number());
     let (mut hours, mut volume, mut places) = (Hour::ALL.to_vec(), 1.0, Vec::new());
     let mut money = GOAL;
+    let mut without = "-".to_owned();
     while let Some(word) = args.next() {
         match word.as_str() {
             "--hours" => {
@@ -140,9 +148,14 @@ fn main() {
                 let budget = args.next().and_then(|text| text.parse().ok());
                 money.budget = budget.expect("a budget");
             }
+            "--without" => without = args.next().expect("how a name begins"),
             _ => places.push(word),
         }
     }
+    let engineers: Vec<Engineer> = ENGINEERS
+        .into_iter()
+        .filter(|one| !one.name().starts_with(&without))
+        .collect();
     if places.is_empty() {
         places = DISTRICTS
             .iter()
@@ -165,8 +178,8 @@ fn main() {
                 .map(|seed| Arc::new(Demand::new(&district, *hour, *seed, volume)))
                 .collect();
             // Every engineer on every seed.
-            let work = Mutex::new((0..ENGINEERS.len()).rev().collect::<Vec<_>>());
-            let found: Mutex<Vec<Option<Played>>> = Mutex::new(vec![None; ENGINEERS.len()]);
+            let work = Mutex::new((0..engineers.len()).rev().collect::<Vec<_>>());
+            let found: Mutex<Vec<Option<Played>>> = Mutex::new(vec![None; engineers.len()]);
             std::thread::scope(|scope| {
                 for _ in 0..threads {
                     scope.spawn(|| {
@@ -174,7 +187,7 @@ fn main() {
                             let Some(index) = work.lock().unwrap().pop() else {
                                 return;
                             };
-                            let plan = ENGINEERS[index].plan(&district, &demands[0], &money);
+                            let plan = engineers[index].plan(&district, &demands[0], &money);
                             let reports = demands
                                 .iter()
                                 .map(|demand| run(&district, demand, plan.clone()).report)
@@ -241,10 +254,10 @@ fn main() {
                 meets[1]
             );
             println!(
-                "| Engineer | cost | lost each | cars | bicycles | arrived | saved, own seed | saved, other seeds | better on | goal |"
+                "| Engineer | cost | lost each | cars | bicycles | riders | arrived | saved, own seed | saved, other seeds | better on | goal |"
             );
-            println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-            for (engineer, (plan, reports)) in ENGINEERS.iter().zip(&found) {
+            println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+            for (engineer, (plan, reports)) in engineers.iter().zip(&found) {
                 let cost = plan.cost(&district);
                 let mean = |of: &dyn Fn(&Report) -> f64| {
                     reports.iter().map(of).sum::<f64>() / reports.len() as f64
@@ -268,12 +281,13 @@ fn main() {
                     })
                     .count();
                 println!(
-                    "| {} | € {} | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
+                    "| {} | € {} | {:.0} s | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
                     engineer.name(),
                     cost,
                     mean(&|report| report.all().lost()),
                     mean(&|report| report.motors().lost()),
                     mean(&|report| report.kinds[2].lost()),
+                    mean(&|report| report.kinds[3].lost()),
                     100.0 * mean(&|report| report.all().arrived_share()),
                     100.0 * saved[0],
                     100.0 * other,
@@ -288,8 +302,10 @@ fn main() {
                 Control::Signals(programme) => {
                     let greens: Vec<u32> = programme.phases.iter().map(|one| one.seconds).collect();
                     format!(
-                        "greens {greens:?} from {} s, {:?}",
-                        programme.offset, programme.runs
+                        "greens {greens:?} from {} s, {:?}{}",
+                        programme.offset,
+                        programme.runs,
+                        if programme.buses { ", buses first" } else { "" }
                     )
                 }
                 _ => "no signals".into(),
@@ -306,7 +322,7 @@ fn main() {
                 }
                 marked(&district, plan);
             };
-            for (index, engineer) in ENGINEERS.iter().enumerate() {
+            for (index, engineer) in engineers.iter().enumerate() {
                 if matches!(engineer, Engineer::Tries { .. } | Engineer::Whole { .. }) {
                     println!("\n{}:", engineer.name());
                     told(&found[index].0);

@@ -48,13 +48,14 @@ fn main() {
                 }
             }
             if tick == ticks / 2 {
-                // Every way of running signals beside the others.
+                // Every way of running signals beside the others, half of them with buses first.
                 let ways = Runs::ALL.into_iter().cycle();
                 for ((junction, programme), runs) in
                     signals(&world.district, &world.plan).into_iter().zip(ways)
                 {
                     let programme = Programme {
                         runs,
+                        buses: junction % 2 == 0,
                         ..programme.stretched(100)
                     };
                     let control = Some(Control::Signals(programme));

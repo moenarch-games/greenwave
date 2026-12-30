@@ -10,7 +10,7 @@ on the same errands show what that was worth.
 
 ## Learn it first
 
-Ten short lessons on the title page, each a small place made for one idea. A lesson says what is
+Twelve short lessons on the title page, each a small place made for one idea. A lesson says what is
 wrong, you change something, the same people drive again, and it is passed when they lose so much
 less.
 
@@ -26,6 +26,8 @@ less.
 | Room to wait | a short lane for those who turn left | Hammer Straße in the morning: Hammer Straße before Jägerstraße |
 | Who pays for a cycle lane | a car lane that is spare, and one that is not | Eberstadt in the evening: Ostendstraße, then Karlsruher Straße |
 | Where does it go? | a closed street moves its cars to the signals | Eberstadt in the evening: Ostendstraße before Eberstädter Straße |
+| Forty at a red light | signals that know a bus is coming | Hammer Straße in the morning: Hammer Straße at Goebenstraße |
+| Past the queue | a bus lane where the queue stands, and times for who is left | Hammer Straße in the morning: Weseler Straße before Brunnenstraße |
 
 ## How to play
 
@@ -45,7 +47,8 @@ colour the road behind them yellow, orange and red.
 4. **Choose how signals are run.** *Fixed* goes by the clock. *Work out* shares the clock's times out
    by who came. *Actuated* signals see who comes: they stay green while somebody does and leave out
    whoever is not there. *Pressure* gives green to the phase with most before it and least room taken
-   behind it. The last two need loops in the road, which cost more than new times.
+   behind it. The last two need loops in the road, which cost more than new times. *Buses first*, under
+   any of them, lets a bus tell the signals that it comes: its green waits for it or comes early.
 5. **Make a green wave.** Under fixed times the panel says when those the next signals let go arrive:
    "wait 14 s", or "find green". *Match* sets this cycle so that they do, *Wave* those of the whole
    road. That suits one direction; the other pays.
@@ -59,7 +62,8 @@ colour the road behind them yellow, orange and red.
    leads, how wide it is, and how long people stood in it. A road is only so wide. The left lane can be
    kept for turning left; before a junction a short lane for it can be cut out of the width; bicycles can
    have lanes, beside the cars' where there is room, with narrower and slower lanes for cars where there
-   is just enough, or in place of a lane for cars. The panel names what was paid and by whom. Roads are
+   is just enough, or in place of a lane for cars. Where a line goes, buses can have a lane in the
+   same ways, one direction at a time; bicycles without a lane of their own ride in it. The panel names what was paid and by whom. Roads are
    marked at night, so the hour begins again.
 9. **Say which way it goes, and to whom it is closed.** Under *Access* a road becomes one-way: the lanes
    of the other direction go to those who still drive there, to bicycles in both directions, or to
@@ -69,7 +73,7 @@ colour the road behind them yellow, orange and red.
 10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
    and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus. What you take back costs nothing. How
    much is asked for depends on the place and the hour, for your own files as well: when you begin, the
-   game tries four things anybody would do without looking twice, and asks for something halfway between
+   game tries five things anybody would do without looking twice, and asks for something halfway between
    what the best cheap one saves and what the best one saves for all the money.
 
 `Tab` goes to the next signals, `F` to the next phase, `G` and `B` give it more or less green, `,` and
@@ -158,30 +162,66 @@ The three places of the game as they are found, three days each, with buses as o
 - **Riders lose their time where drivers do**, at red lights and in queues. What helps them has to
   bring the bus past those.
 
+**What serves them** (`--example tools -- 3 6 4 --only bus`): each tool alone at one place, seconds lost by each more or
+less than before. The places were picked on two days, the figures are from four others.
+
+| | Where | All | By car | By bus |
+| --- | --- | --- | --- | --- |
+| Buses first, €5,000 | Hammer Straße at Goebenstraße, morning | −8 | −9 | −10 |
+| | Kardinal-von-Galen-Ring at Kolde-Ring, midday | −1 | +1 | −4 |
+| | Weseler Straße at Sperlichstraße, midday | +3 | +12 | −7 |
+| | Weseler Straße at Sperlichstraße, morning | **+26** | **+94** | −1 |
+| Bus lane for a car lane | Weseler Straße before Brunnenstraße, morning, €2,141 | −5 | −6 | −6 |
+| | the same, evening | −2 | −4 | −2 |
+| | Kolde-Ring, any of 37 stretches, midday | 0 to +4 | 0 to +3 | 0 to +6 |
+| | Weseler Straße before Geiststraße, evening, €1,806 | **+43** | **+28** | **+86** |
+
+- **Buses first** helps riders at most signals they come to. Where the cross street is full it takes from many
+  cars what it gives to a few buses. An actuated signal gives most of that by itself.
+- **A bus lane** helps at few places. The queue of a real road mostly stands where its signal needs every lane, and
+  there the lane makes the queue longer, for the buses behind it too. It pays where a road is wide before a
+  narrow piece.
+- At Eberstadt in the rush hour the queues block each other. There any change moves riders' loss by
+  dozens of seconds either way, so nothing about single tools can be read from it.
+
 ## What plans are worth
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
-These figures are from before there were buses.
-Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules were
+Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules for buses were
 made at the first three places; the other five were looked at only once they were done.
 
-| | Actuated, for €24,000 | Times worked out | Actuated, then tries 60 times | Pressure everywhere |
-| --- | --- | --- | --- | --- |
-| Hammer Straße | 22 / 20 / 39 % | 15 / 14 / 35 % | 12 / 15 / 39 % | 26 / 54 / 52 % |
-| Kolde-Ring | 55 / 43 / 32 % | 35 / 9 / 0 % | 56 / 41 / 20 % | 62 / 50 / 13 % |
-| Eberstadt | 25 / 16 / 20 % | −9 / 4 / 9 % | 29 / 16 / 9 % | 48 / 35 / −13 % |
-| Oldenburg, Pferdemarkt | 22 / 18 / 17 % | 1 / 24 / 20 % | 11 / 19 / 16 % | 27 / 53 / 31 % |
-| Osnabrück | 30 / 36 / 32 % | −1 / 13 / 12 % | 12 / 33 / 23 % | 23 / 54 / 36 % |
-| Erlangen | 18 / 17 / 15 % | 11 / 10 / 4 % | 13 / 13 / 42 % | 51 / 53 / 44 % |
-| Kiel | 10 / 18 / 9 % | −9 / 14 / 4 % | 2 / 13 / 23 % | 27 / 54 / 36 % |
-| Ulm, Bismarckring | 17 / 19 / 18 % | 10 / 17 / 12 % | 13 / 18 / 17 % | 52 / 59 / 51 % |
+| | Actuated, for €24,000 | Times worked out | Buses first, for €30,000 at most | Actuated, then tries 60 times | Pressure everywhere |
+| --- | --- | --- | --- | --- | --- |
+| Hammer Straße | 25 / 27 / 36 % | 9 / 21 / 26 % | −1 / 7 / 14 % | 8 / 16 / 32 % | 26 / 54 / 55 % |
+| Kolde-Ring | 42 / 42 / 26 % | 16 / 10 / 0 % | −35 / 6 / −7 % | 33 / 31 / 13 % | 48 / 50 / 20 % |
+| Eberstadt | 24 / 18 / 6 % | 18 / 4 / −5 % | 17 / 4 / 4 % | 26 / 7 / 5 % | 53 / 34 / −18 % |
+| Wiesbaden | 27 / 31 / 31 % | 12 / 22 / 0 % | 20 / 5 / 25 % | 29 / 29 / 35 % | 51 / 56 / 32 % |
+| Aachen | 36 / 41 / 24 % | 7 / 8 / −26 % | 20 / 33 / 35 % | 46 / 38 / 53 % | 61 / 72 / 67 % |
+| Lübeck | 14 / 9 / 1 % | 20 / 28 / 27 % | 13 / 11 / 17 % | −7 / 26 / 38 % | 40 / 57 / 30 % |
+| Trier | 24 / 25 / 14 % | 29 / 3 / 19 % | 17 / 3 / −17 % | 49 / 19 / 33 % | 1 / 51 / 28 % |
+| Regensburg | 41 / 25 / 21 % | 45 / 31 / 16 % | 20 / 16 / 20 % | 45 / 35 / 21 % | 65 / 54 / 25 % |
 
-- **The goal** is met by nobody who does nothing and by no single measure for a third of the money. On
-  at least 85 of 96 days some script met it within the budget.
-- **Actuated** signals are still the surest use of the money, and alone they meet the goal on three days
-  of four. No tool for the roads replaces good signals; it adds to them.
+**The goal** asks for about a quarter less time lost. Of 96 days at the eight places, no measure the goal is set
+by met it for a third of the money or less, and in each hour some plan within the budget met it, on 89 of the
+96 days in all. Cheap plans that are not among those measures sometimes do: two phases everywhere, for €8,000, met it on
+7 of 8 rush-hour days in Aachen.
+
+- **Buses first** at fixed signals lets riders lose less in every hour at the five new places but one, and saves time
+  for everybody in the same 14 of 15 hours. In 9 of them those who drive lose more.
+- **Bus lanes** laid by rule, wherever riders stand longest, make 13 of these 15 hours worse, by up to 96 %.
+- **For buses or for cars?** At midday the two plans pull apart at all five new places. In Lübeck, seconds lost by car and by
+  bus: as found 85 and 74, the best plan for cars 76 and 49, the best for buses 92 and 40. In the rush hour they do so
+  in only 3 of 10 hours: where buses are most of what stands in the queue, what helps them helps all.
+- **In the middle of a town** 48 to 77 % of the people are in buses, by the made-up timetable. In Aachen 220 buses
+  come in forty minutes and double what everybody loses there. That is more than these streets are likely to
+  have: the traffic of cars fills the signals as if there were no buses, and the buses come on top.
+- **Actuated** signals are still a sure use of the money. Alone they meet the goal on 59 of the 96 days.
+  No tool for the roads replaces good signals; it adds to them.
 - **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
   a short road behind them, and harms where many junctions are full at once.
+
+From before there were buses, at places of their own:
+
 - **Lanes for turning left** wherever they fit save 15 % in Oldenburg in the evening and lose 25 % in
   Osnabrück: a lane for few takes room from many.
 - **A green wave** saves 9 % in Ulm in the evening for €6,000. In Oldenburg it finds nothing to match

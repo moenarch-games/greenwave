@@ -1,5 +1,5 @@
 //! Every marking and every closure on every road where it can be, each alone, against the hour as found:
-//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm|LESSON.json…] [--hours morning]`. For each tool the
+//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm|LESSON.json…] [--hours morning] [--only buses]`. For each tool the
 //! places where it helps most and where it does most harm.
 use std::sync::{Arc, Mutex};
 
@@ -7,10 +7,11 @@ use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
 use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Report;
-use greenwave_sim::network::{LinkId, Use};
+use greenwave_sim::network::{Control, JunctionId, LinkId, Use};
 use greenwave_sim::plan::{Command, District, Plan, Shut};
 use greenwave_sim::scenario::{Bundled, DISTRICTS};
 use greenwave_sim::section::Tool;
+use greenwave_sim::signal::Runs;
 use greenwave_sim::trial::run;
 
 /// One thing to do to a road, or to the whole street it belongs to.
@@ -18,6 +19,8 @@ use greenwave_sim::trial::run;
 enum What {
     Mark(Tool, bool),
     Shut(Shut, bool),
+    /// Signals run so, and whether they know of buses.
+    Runs(Runs, bool),
 }
 
 impl What {
@@ -29,7 +32,11 @@ impl What {
         let shut = Shut::ALL
             .into_iter()
             .flat_map(|shut| [false, true].map(|whole| Self::Shut(shut, whole)));
-        marks.flatten().chain(shut).collect()
+        let runs = Runs::ALL
+            .into_iter()
+            .flat_map(|runs| [false, true].map(|buses| Self::Runs(runs, buses)))
+            .filter(|what| *what != Self::Runs(Runs::Fixed, false));
+        marks.flatten().chain(shut).chain(runs).collect()
     }
 
     fn name(self) -> String {
@@ -38,6 +45,10 @@ impl What {
             Self::Shut(Shut::Lorries, whole) => ("Closed to lorries", whole),
             Self::Shut(Shut::Motors, whole) => ("Closed to cars and lorries", whole),
             Self::Shut(Shut::All, whole) => ("Closed to all", whole),
+            Self::Runs(runs, buses) => {
+                let buses = if buses { ", buses first" } else { "" };
+                return format!("Signals: {runs:?}{buses}");
+            }
         };
         format!("{name}{}", if whole { ", the street" } else { "" })
     }
@@ -52,7 +63,7 @@ impl What {
         let plan = Plan::default();
         match self {
             Self::Mark(tool, whole) => {
-                if !tool.is_for_ways() && tool.is_for_streets() && !is_first {
+                if !tool.is_one_sided() && tool.is_for_streets() && !is_first {
                     return None;
                 }
                 let course = network.course(link);
@@ -79,7 +90,29 @@ impl What {
                 let shut = Some(shut);
                 Some(plan.with(district, &Command::SetShut { links, shut }))
             }
+            Self::Runs(..) => None,
         }
+    }
+
+    /// The plan with it done at `junction`, if a bus comes there.
+    fn plan_at(self, district: &Arc<District>, junction: JunctionId) -> Option<Plan> {
+        let (Self::Runs(runs, buses), Control::Signals(old)) = (self, &district.controls[junction])
+        else {
+            return None;
+        };
+        let network = &district.network;
+        let arriving = &network.junctions[junction].arriving;
+        if arriving
+            .iter()
+            .all(|link| network.lines_on(*link).is_empty())
+        {
+            return None;
+        }
+        let mut new = old.clone();
+        (new.runs, new.buses) = (runs, buses);
+        let control = Some(Control::Signals(new));
+        let command = Command::SetControl { junction, control };
+        Plan::default().with(district, &command).ok()
     }
 }
 
@@ -88,15 +121,16 @@ struct Try {
     link: LinkId,
     plan: Plan,
     cost: u32,
-    /// Seconds lost by each of all, of those who drive and of those who ride, more than before.
-    more: [f64; 3],
+    /// Seconds lost by each of all, of those who drive, cycle and go by bus, more than before.
+    more: [f64; 4],
 }
 
-fn lost(report: &Report) -> [f64; 3] {
+fn lost(report: &Report) -> [f64; 4] {
     [
         report.all().lost(),
         report.motors().lost(),
         report.kinds[2].lost(),
+        report.kinds[3].lost(),
     ]
 }
 
@@ -106,11 +140,14 @@ fn main() {
     let (first, last, threads) = (number(0), number(1), number(2));
     let mut hours = Hour::ALL.to_vec();
     let mut places: Vec<String> = Vec::new();
+    let mut only = String::new();
     let mut rest = args[3..].iter();
     while let Some(word) = rest.next() {
         if word == "--hours" {
             let wanted = rest.next().expect("hours");
             hours.retain(|hour| wanted.contains(&hour.name().to_lowercase()));
+        } else if word == "--only" {
+            only = rest.next().expect("part of a tool's name").to_lowercase();
         } else {
             places.push(word.clone());
         }
@@ -118,7 +155,8 @@ fn main() {
     if places.is_empty() {
         places = DISTRICTS.iter().map(|one| one.id.to_owned()).collect();
     }
-    let tools = What::all();
+    let mut tools = What::all();
+    tools.retain(|what| what.name().to_lowercase().contains(&only));
     for place in places {
         // A lesson, or a draft of one, is a place with an hour of its own.
         let lesson = place.ends_with(".json").then(|| {
@@ -145,7 +183,7 @@ fn main() {
                 })
                 .collect();
             let mean = |plan: &Plan| {
-                let mut sum = [0.0; 3];
+                let mut sum = [0.0; 4];
                 for demand in &demands {
                     let one = lost(&run(&district, demand, plan.clone()).report);
                     sum = std::array::from_fn(|index| sum[index] + one[index]);
@@ -163,10 +201,21 @@ fn main() {
                             link,
                             cost: plan.cost(&district),
                             plan,
-                            more: [0.0; 3],
+                            more: [0.0; 4],
                         }),
                         Some(Err(_)) => refused[index] += 1,
                         None => {}
+                    }
+                }
+                for (junction, at) in network.junctions.iter().enumerate() {
+                    if let Some(plan) = what.plan_at(&district, junction) {
+                        work.push(Try {
+                            what: index,
+                            link: at.arriving[0],
+                            cost: plan.cost(&district),
+                            plan,
+                            more: [0.0; 4],
+                        });
                     }
                 }
             }
@@ -188,22 +237,32 @@ fn main() {
             let mut done = done.into_inner().unwrap();
             done.sort_by(|a, b| a.more[0].total_cmp(&b.more[0]).then(a.link.cmp(&b.link)));
             println!(
-                "\n## {place}, {}, seeds {first} to {last}: lost {:.0} s each, cars {:.0} s, bicycles {:.0} s\n",
+                "\n## {place}, {}, seeds {first} to {last}: lost {:.0} s each, cars {:.0} s, bicycles {:.0} s, riders {:.0} s\n",
                 hour.name(),
                 before[0],
                 before[1],
-                before[2]
+                before[2],
+                before[3]
             );
-            println!("| Tool | place | cost | all | cars | bicycles |");
-            println!("| --- | --- | --- | --- | --- | --- |");
+            println!("| Tool | place | cost | all | cars | bicycles | riders |");
+            println!("| --- | --- | --- | --- | --- | --- | --- |");
             for (index, what) in tools.iter().enumerate() {
                 let of: Vec<&Try> = done.iter().filter(|one| one.what == index).collect();
+                let mean: [f64; 4] = std::array::from_fn(|kind| {
+                    let sum: f64 = of.iter().map(|one| one.more[kind]).sum();
+                    sum / of.len().max(1) as f64
+                });
                 println!(
-                    "| **{}** | fits {} times, not {} times; better {} times | | | | |",
+                    "| **{}** | fits {} times, not {} times; better {} times, for riders {} | on average | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s |",
                     what.name(),
                     of.len(),
                     refused[index],
-                    of.iter().filter(|one| one.more[0] < -0.2).count()
+                    of.iter().filter(|one| one.more[0] < -0.2).count(),
+                    of.iter().filter(|one| one.more[3] < -1.0).count(),
+                    mean[0],
+                    mean[1],
+                    mean[2],
+                    mean[3]
                 );
                 let worst = of.len().saturating_sub(2).max(4);
                 for one in of.iter().take(4).chain(of.get(worst..).unwrap_or(&[])) {
@@ -214,7 +273,7 @@ fn main() {
                         .filter(|lane| lane.of == Use::Traffic)
                         .count();
                     println!(
-                        "| | link {}: {} of {:.0} m to {}, {own} lanes, {:.1} m wide | € {} | {:+.1} s | {:+.1} s | {:+.1} s |",
+                        "| | link {}: {} of {:.0} m to {}, {own} lanes, {:.1} m wide | € {} | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s |",
                         one.link,
                         road.name,
                         road.length,
@@ -223,7 +282,8 @@ fn main() {
                         one.cost,
                         one.more[0],
                         one.more[1],
-                        one.more[2]
+                        one.more[2],
+                        one.more[3]
                     );
                 }
             }
