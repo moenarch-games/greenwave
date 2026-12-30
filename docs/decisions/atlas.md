@@ -42,8 +42,7 @@ What works today is described in the [README](../../README.md).
   come after the lanes.
 - **Q2.i1** What is a good district? Interim: people lose as little time as possible against the
   same way on an empty road, everybody counting the same whether they drive, ride or wait outside
-  the district. Recommended: keep it. Counting a lorry or a bus by the people in it is the question
-  once there are buses.
+  the district. A bus counts as the people in it (Q42.i9), a lorry as one. Recommended: keep it.
 - **Q3.i1** What wins? Interim: so much less time lost than as found, for no more than €30,000, with as
   many arriving and neither drivers nor cyclists losing more than 5 % more than before. How much follows
   from the district and the hour, and is found the same way for a file of the player's own. The game
@@ -81,8 +80,8 @@ What works today is described in the [README](../../README.md).
   Münster, Eberstadt with the A 5. They were taken for their signals, their bicycles and a motorway
   with slip roads at a size a page can hold. Recommended: ask for a place the owner knows.
 - **Q10.i1** Which tool comes next? D3 names lanes, bicycle and bus lanes, one-way streets and
-  closures. Interim: lanes for turning and for bicycles, one-way streets and closures are in; lanes for buses
-  wait until there are buses. Recommended: buses next, by the routes the map has.
+  closures. Interim: all of them are in or, as lanes for buses, follow the buses at once.
+  Recommended: people on foot next (Q12.i1), who are the last to be missing at a signal.
 - **Q11.i1** Does the game drive on the left too? Interim: no; a file from a country that does is
   driven on the right, and the import does not notice. Recommended: refuse such a file with a
   sentence until it can.
@@ -202,8 +201,8 @@ What works today is described in the [README](../../README.md).
   streets; from 350 m on they are drawn lower, down to 45 % from 1,500 m, because real houses and
   their shadows hide the streets behind them. Recommended: keep it.
 - **Q37.i6** Which vehicles are seen? Interim: six kinds of cars, one lorry with a trailer and three
-  riders, chosen by chance. They all drive alike; a van is drawn longer than the car it is. The kit has
-  a bus, which is not drawn because the hour has none. Recommended: draw it when buses run.
+  riders, chosen by chance, and one bus. They all drive alike; a van is drawn longer than the car it
+  is. Recommended: keep it.
 - **Q38.i8** What is a closure good for? For the time of all together hardly ever: a street that cars cut
   through is room for them, and in the small places tried for the lesson good times at the signals always
   did more than closing one arm. It helps where the cars cutting through stand in somebody's way, or
@@ -214,10 +213,31 @@ What works today is described in the [README](../../README.md).
 - **Q39.i8** When do buses come, and how often? The map has their lines and stops: 11 lines at Eberstadt,
   21 at Kolde-Ring, 38 at Hammer Straße, with 6 to 18 stops inside. None of the 212 variants of these lines
   says how often it runs (30 give the hours in which it does), and how many ride stands nowhere.
-  Interim: no buses, and no tool for bus lanes, since a lane kept for nobody would be judged as
-  pure loss; the bus lanes the map has stay closed to cars. Recommended: build them next, with a
-  frequency invented by the kind of line and marked as invented in the game, and every rider counted.
+  Interim: buses run, as often as the kind of their line suggests, and every rider counts; Q41.i9 to
+  Q44.i9 say how. Recommended: keep it until a map or a timetable tells better.
 - **Q40.i8** Are actuated signals too good? For €24,000 of the €30,000 they meet the goal on 71 of 96 days
   without a look at the place, and the tools for the roads seldom beat them. No cheap measure does it (Q3.i1).
   Interim: left so; the loops cost what they did. Recommended: once somebody has played by hand, let the
   goal start from what actuated signals reach alone, so that a plan has to do better than they do.
+- **Q41.i9** How often does a bus come? No map tried says it. Interim: where one has `interval` or `headway`,
+  that. Elsewhere it is made up by what the line is for, and the game says so beside its figures: every
+  10 minutes in the morning and evening and 15 at midday for a line of the town; 30 and 60 for one from
+  further away, which is one with a number from 100 on or a letter as S, X, R; 20 in the morning alone
+  for a school's. Ways of one line that share roads take turns. Coaches between cities, night buses
+  and those that come when called are left out. Recommended: keep it. Real timetables (GTFS) exist
+  for most of Germany, but they are a second file a player would have to find; ask for one only if the owner
+  wants real lines more than an easy start.
+- **Q42.i9** Who rides? No map says that either. Interim: some 26 people sit in a town's bus as it comes, 22 in one
+  from further away, 35 in a school's; more on the way into town in the morning and out of it in the
+  evening, fewer at midday. One in seven gets off at each stop, and about as many get on, more where many
+  live and work within 250 m. No bus is ever full. Recommended: keep it; a bus that leaves people behind is
+  only worth building once one can change how often buses come.
+- **Q43.i9** What does somebody lose who goes by bus? Interim: he counts like everybody else, from when he comes to
+  the stop. What he takes over waiting and riding if the bus had the roads for itself is lost: the red
+  lights, the queues, and waiting longer because the bus is late. The stops themselves, and the wait
+  between two buses that are on time, are nobody's fault and count as nothing. The goal asks that riders do not lose
+  more than 5 % more, as it does for drivers and cyclists. Recommended: keep it.
+- **Q44.i9** May a plan touch a line's way? Interim: a bus drives through a closed street, for its line goes there,
+  and never takes another way, however long the queue; markings that would leave it no way are refused.
+  Nobody leaves his car because the bus got faster, so the game says nothing about the best reason to
+  give buses room. Recommended: keep both; people who choose how they travel are the larger step of Q5.i1.
