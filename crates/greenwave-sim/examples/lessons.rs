@@ -14,7 +14,7 @@ use greenwave_sim::section::Tool;
 use greenwave_sim::signal::Runs;
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 17] = [
+const ENGINEERS: [Engineer; 20] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -29,6 +29,9 @@ const ENGINEERS: [Engineer; 17] = [
     Engineer::TurnLanes,
     Engineer::CycleLanes,
     Engineer::CycleRoad,
+    Engineer::BusesFirst(Runs::Fixed),
+    Engineer::BusLanes,
+    Engineer::ForBuses,
     Engineer::Shuts { times: false },
     Engineer::Shuts { times: true },
     Engineer::Tries {
@@ -40,6 +43,14 @@ const ENGINEERS: [Engineer; 17] = [
 fn step(text: &str) -> Option<Step> {
     let (what, place) = text.split_once(':')?;
     if let Ok(junction) = what.parse() {
+        // `2:Answers`, or `2:Fixed/buses` where they know of buses.
+        let (way, more) = place.split_once('/').unwrap_or((place, ""));
+        let runs = Runs::ALL
+            .into_iter()
+            .find(|runs| format!("{runs:?}") == way);
+        if let Some(runs) = runs {
+            return Some(Step::Runs(junction, runs, more == "buses"));
+        }
         let greens: Option<Vec<u32>> = place.split('/').map(|text| text.parse().ok()).collect();
         return Some(Step::Greens(junction, greens?.leak()));
     }
@@ -98,8 +109,8 @@ fn main() {
             }
         }
         println!();
-        println!("| Engineer | cost | lost each | cars | bicycles | saved | passed |");
-        println!("| --- | --- | --- | --- | --- | --- | --- |");
+        println!("| Engineer | cost | lost each | cars | bicycles | riders | saved | passed |");
+        println!("| --- | --- | --- | --- | --- | --- | --- | --- |");
         let mut found: Vec<Report> = Vec::new();
         let mut made = Vec::new();
         let mut plans: Vec<(String, Plan)> = Vec::new();
@@ -115,7 +126,7 @@ fn main() {
         }
         for (name, plan) in plans {
             let cost = plan.cost(&district);
-            let (mut lost, mut cars, mut bicycles) = (0.0, 0.0, 0.0);
+            let (mut lost, mut cars, mut bicycles, mut riders) = (0.0, 0.0, 0.0, 0.0);
             let (mut saved, mut passed) = (0.0, 0);
             for (index, seed) in (first..=last).enumerate() {
                 let demand = lesson.demand(&district, seed);
@@ -128,15 +139,17 @@ fn main() {
                 lost += after.all().lost();
                 cars += after.kinds[0].lost();
                 bicycles += after.kinds[2].lost();
+                riders += after.kinds[3].lost();
                 saved += standing.saved;
                 passed += u32::from(standing.is_met());
             }
             let games = (last - first + 1) as f64;
             println!(
-                "| {name} | € {cost} | {:.0} s | {:.0} s | {:.0} s | {:+.0} % | {passed}/{games} |",
+                "| {name} | € {cost} | {:.0} s | {:.0} s | {:.0} s | {:.0} s | {:+.0} % | {passed}/{games} |",
                 lost / games,
                 cars / games,
                 bicycles / games,
+                riders / games,
                 saved / games * 100.0
             );
             for (junction, control) in &plan.controls {

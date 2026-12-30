@@ -427,6 +427,7 @@ impl Game {
         let mut programme = district.programme(junction, layout, old.cycle());
         programme.offset = old.offset;
         programme.runs = old.runs;
+        programme.buses = old.buses;
         self.phase = 0;
         self.set(junction, Some(Control::Signals(programme)));
     }
@@ -469,6 +470,11 @@ impl Game {
         self.change(|programme| programme.runs = runs);
     }
 
+    /// Tells the signals chosen of the buses that come, or no more.
+    pub fn buses_first(&mut self, buses: bool) {
+        self.change(|programme| programme.buses = buses);
+    }
+
     /// Works the times of the signals chosen out from who came in the hour as last judged.
     pub fn work_out(&mut self) {
         let (Some((junction, old)), Some(now), Some(session)) =
@@ -484,6 +490,7 @@ impl Game {
                 .district
                 .worked_out(junction, old, came, session.world.demand.span);
         new.runs = old.runs;
+        new.buses = old.buses;
         if new == *old {
             self.say("These are the times that come out already.");
         } else {
@@ -1092,7 +1099,7 @@ impl Game {
             Overlay::Losses => {
                 if let Some(now) = &self.now {
                     let stood = &now.verdict.strain.stood;
-                    let sum = |id: usize| stood[id][0] + stood[id][1];
+                    let sum = |id: usize| stood[id].iter().sum::<f64>();
                     let most = (0..stood.len()).map(sum).fold(1.0, f64::max);
                     for id in 0..stood.len() {
                         if let Some(color) = heat((sum(id) / most).sqrt()) {

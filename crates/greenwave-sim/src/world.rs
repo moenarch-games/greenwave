@@ -69,6 +69,10 @@ const FREE_AHEAD: f64 = 110.0;
 /// Metres before the line within which vehicles are counted, and within which loops see them.
 const COUNTED: f64 = 150.0;
 const LOOPS: f64 = 45.0;
+/// Metres before the line at which a bus says that it comes, and those it goes in a second on the
+/// average until it is there.
+const SAYS: f64 = 250.0;
+const NEARS: f64 = 9.0;
 /// Seconds a green waits for whoever comes next.
 const STAYS: f64 = 2.5;
 /// The ticks between two counts of who stands where.
@@ -103,6 +107,8 @@ pub struct World {
     pub courses: Vec<Course>,
     /// By the bus among those of the hour.
     pub errands: Vec<Errand>,
+    /// Which trips are buses.
+    buses: Vec<usize>,
     /// By rider: when he got on and off.
     pub rides: Vec<Course>,
     /// Who comes to each stop of a line and has not got on, in the order they come.
@@ -231,6 +237,9 @@ impl World {
         }
         let mut world = Self {
             tick: 0,
+            buses: (0..trips)
+                .filter(|trip| demand.trips[*trip].run.is_some())
+                .collect(),
             errands,
             rides: vec![Course::default(); demand.riders.len()],
             queues,
@@ -420,27 +429,72 @@ impl World {
         if let Control::Signals(programme) = self.plan.control(&self.district, junction)
             && programme.runs == Runs::Fixed
         {
+            // Whoever knows of buses begins in step with the clock as well.
             self.shown[junction] = Shown::by_clock(programme, self.clock());
         }
     }
 
     fn run_signals(&mut self) {
         let district = Arc::clone(&self.district);
+        let mut coming = None;
         for junction in 0..district.network.junctions.len() {
             let Control::Signals(programme) = self.plan.control(&district, junction) else {
                 continue;
             };
-            if programme.runs == Runs::Fixed {
+            if programme.runs == Runs::Fixed && !programme.buses {
                 self.shown[junction] = Shown::by_clock(programme, self.clock());
-            } else {
-                let calls = self.calls(junction);
-                self.shown[junction].tick(programme, &calls);
+                continue;
             }
+            let mut calls = self.calls(junction, programme.buses);
+            if programme.buses {
+                let said = coming.get_or_insert_with(|| self.buses_coming());
+                for (_, movement, seconds) in said.iter().filter(|(at, ..)| *at == junction) {
+                    let call = &mut calls[*movement];
+                    call.is_wanted = true;
+                    call.bus = Some(call.bus.map_or(*seconds, |other| other.min(*seconds)));
+                }
+            }
+            let now = self.clock();
+            self.shown[junction].tick(programme, &calls, now);
         }
     }
 
-    /// Who is there for each movement of a junction, as loops in the road would tell.
-    fn calls(&self, junction: JunctionId) -> Vec<Call> {
+    /// The buses that come to a signal and have no stop before it: the junction, the movement and
+    /// the seconds until they are at the line.
+    fn buses_coming(&self) -> Vec<(JunctionId, usize, f64)> {
+        let network = &self.district.network;
+        let long = |link: LinkId| network.link(link).length;
+        let mut coming = Vec::new();
+        for trip in &self.buses {
+            let Some(me) = &self.vehicles[*trip] else {
+                continue;
+            };
+            let stop = self.stop(me).map(|(leg, _)| leg);
+            let (mut leg, mut ahead) = match me.place {
+                Place::Link(link, _) => (me.leg, long(link) - me.at),
+                Place::Turn(turn) => {
+                    let turn = &network.turns[turn];
+                    (me.leg + 1, turn.length - me.at + long(turn.to))
+                }
+            };
+            while ahead < SAYS && leg + 1 < me.route.len() && stop.is_none_or(|stop| stop > leg) {
+                let turns = network.onward[me.route[leg]].iter().flatten();
+                let mut turns = turns.map(|turn| &network.turns[*turn]);
+                let goes = |turn: &&Turn| turn.to == me.route[leg + 1] && turn.takes(me.kind);
+                let Some(turn) = turns.find(goes) else {
+                    break;
+                };
+                coming.push((turn.junction, turn.movement, ahead.max(0.0) / NEARS));
+                leg += 1;
+                ahead += turn.length + long(me.route[leg]);
+            }
+        }
+        coming
+    }
+
+    /// Who is there for each movement of a junction, as loops in the road would tell. Where signals
+    /// know of `buses`, one that has no stop before the line counts as many as ride in it.
+    fn calls(&self, junction: JunctionId, buses: bool) -> Vec<Call> {
         let network = &self.district.network;
         let place = &network.junctions[junction];
         let mut calls = vec![Call::default(); place.movements.len()];
@@ -457,7 +511,16 @@ impl World {
                         continue;
                     };
                     let call = &mut calls[network.turns[turn].movement];
-                    call.pressure += 1.0;
+                    call.pressure += if buses && me.kind == Kind::Bus {
+                        let stops = self.stop(me).is_some_and(|(leg, _)| leg == me.leg);
+                        if stops {
+                            0.0
+                        } else {
+                            self.people(me).max(1) as f64
+                        }
+                    } else {
+                        1.0
+                    };
                     let near = left < LOOPS;
                     call.is_wanted |= near;
                     call.is_coming |= near && left < 8.0 + STAYS * me.speed;

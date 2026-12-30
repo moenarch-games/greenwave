@@ -1,0 +1,33 @@
+{
+  "hour": "Morning",
+  "minutes": 12,
+  "judged": 17,
+  "goal": { "budget": 10000, "saving": 0.4, "grace": 0.05 },
+  "place": {
+    "name": "The road in from the station",
+    "junctions": [[-1300, 0], [-700, 0], [-60, 0], [0, 0], [500, 0], [0, 400], [0, -400], [-700, 200]],
+    "roads": [
+      { "name": "Station Road", "class": "Primary", "limit": 50, "lanes": [2, 1], "wide": 9.75, "along": [0, 1, 2] },
+      { "name": "Station Road", "class": "Primary", "limit": 50, "lanes": [1, 1], "wide": 6.6, "along": [2, 3, 4] },
+      { "name": "Ring Street", "class": "Primary", "limit": 50, "lanes": [1, 1], "wide": 6.6, "along": [5, 3, 6] },
+      { "name": "Mill Lane", "class": "Street", "limit": 30, "lanes": [1, 1], "wide": 6, "along": [1, 7] }
+    ],
+    "signals": [
+      { "at": 3, "layout": "Facing", "greens": [26, 26] }
+    ],
+    "signs": [
+      { "at": 1, "first": ["Station Road"] }
+    ],
+    "streams": [
+      { "from": 0, "to": 4, "cars": 900 },
+      { "from": 4, "to": 0, "cars": 350 },
+      { "from": 5, "to": 6, "cars": 700 },
+      { "from": 6, "to": 5, "cars": 650 },
+      { "from": 7, "to": 4, "cars": 20 }
+    ],
+    "buses": [
+      { "line": "1", "along": [0, 1, 2, 3, 4], "every": 3, "riders": [40, 5],
+        "stops": [{ "name": "Mill Lane", "to": 1, "before": 60 }, { "name": "Ring Street", "to": 4, "before": 420 }] }
+    ]
+  }
+}

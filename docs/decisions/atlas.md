@@ -52,8 +52,9 @@ What works today is described in the [README](../../README.md).
 - **Q3.i1** What wins? Interim: so much less time lost than as found, for no more than €30,000, with as
   many arriving and neither drivers nor cyclists losing more than 5 % more than before. How much follows
   from the district and the hour, and is found the same way for a file of the player's own. The game
-  plays four single measures behind the map: times worked out, actuated signals where most stand for a
-  third of the money and for all of it, pressure for all of it. It asks for halfway between the best that
+  plays five single measures behind the map: times worked out, actuated signals where most stand for a
+  third of the money and for all of it, pressure for all of it, and, since there are buses, buses first for a
+  third of the money: without it, that alone met the goal on 10 of 60 days at five new places. It asks for halfway between the best that
   costs no more than a third and the best of all, at least 5 points more than the cheap one, at least
   10 % and at most 60 %. Before, a quarter was asked for everywhere for €40,000: at some hours one signal
   did that, at others nothing could, and for that money actuated signals were as good as any plan. Where no
@@ -225,14 +226,15 @@ What works today is described in the [README](../../README.md).
   without a look at the place, and the tools for the roads seldom beat them. No cheap measure does it (Q3.i1).
   Interim: left so; the loops cost what they did. Recommended: once somebody has played by hand, let the
   goal start from what actuated signals reach alone, so that a plan has to do better than they do.
-- **Q41.i9** How often does a bus come? No map tried says it. Interim: where one has `interval` or `headway`,
-  that. Elsewhere it is made up by what the line is for, and the game says so beside its figures: every
+- **Q41.i9** How often does which kind of line run, where the map does not say it (D9.i10)? Interim: every
   15 minutes in the morning and evening and 20 at midday for a line of the town; 30 and 60 for one from
   further away, which is one with a number from 100 on or a letter as S, X, R; 20 in the morning alone
   for a school's. Ways of one line that share roads take turns. Coaches between cities, night buses
-  and those that come when called are left out. Recommended: keep it. Real timetables (GTFS) exist
-  for most of Germany, but they are a second file a player would have to find; ask for one only if the owner
-  wants real lines more than an easy start.
+  and those that come when called are left out. At the places of the game that gives 10 to 64 % of the people a
+  seat in a bus. At five town centres it was tried on once, it is 48 to 77 %, in 68 to 221 buses in forty
+  minutes, on top of as many cars as the signals bear without them (Q6.i1); in Aachen that doubles what
+  everybody loses. Recommended: keep the figures, and let the buses count when the traffic of cars is fitted to
+  the signals.
 - **Q42.i9** Who rides? No map says that either. Interim: some 22 people sit in a town's bus as it comes, 18 in one
   from further away, 35 in a school's; more on the way into town in the morning and out of it in the
   evening, fewer at midday. One in seven gets off at each stop, and about as many get on, more where many
@@ -250,3 +252,15 @@ What works today is described in the [README](../../README.md).
 - **Q45.i9** Should one be able to build bays, so that a bus stops beside the road? Interim: no. Buses that never
   stop cost drivers at most 4 seconds each less than buses that stop in the lane, at the three places of the game, and
   a bay makes the bus wait to get back in. Recommended: leave them out until a place is found where it matters.
+- **Q46.i11** What does a signal do for a bus? Interim: priority belongs to every way of running signals
+  and is no fourth way beside them; it costs €5,000 a junction. A bus says that it comes 250 m before the
+  line, once its last stop before it is behind it. Fixed times hold the green for it for 12 seconds at most,
+  or cut the greens before its own to half, and then catch up with the clock, so that a green wave lasts.
+  Actuated signals do the same with their own greens. One bus is served per cycle, so the others get their
+  green. Pressure counts the people in the bus instead of one vehicle. Recommended: keep it; count people for the
+  other ways too only if the owner finds that an empty bus should wait.
+- **Q47.i11** Who may use a bus lane, and where can there be one? Interim: in one direction of a road, only
+  where a line goes, at the kerb or beside the bicycles' lane, in spare width or in place of a lane for
+  cars. Bicycles without a lane of their own ride in it, as is often allowed;
+  cars never do, not even to turn right. It ends where the road's stretch does. Priced like other markings
+  (Q27.i5). Recommended: keep it, and let cars that turn right in for the last metres once somebody misses it.

@@ -178,9 +178,9 @@ fn main() {
     links.sort_by(|a, b| world.strain.stood[*b][0].total_cmp(&world.strain.stood[*a][0]));
     for link in &links[..12.min(links.len())] {
         let road = network.link(*link);
-        let [cars, bicycles] = world.strain.stood[*link];
+        let [cars, bicycles, buses] = world.strain.stood[*link];
         println!(
-            "link {link} {:?} {} to {} ({} lanes, {:.0} m): stood {:.0} min in cars, {:.0} on bicycles, full {:.0} s, signals {}",
+            "link {link} {:?} {} to {} ({} lanes, {:.0} m): stood {:.0} min in cars, {:.0} on bicycles, {:.0} in buses, full {:.0} s, signals {}",
             road.class,
             road.name,
             road.to,
@@ -188,6 +188,7 @@ fn main() {
             road.length,
             cars / 60.0,
             bicycles / 60.0,
+            buses / 60.0,
             world.strain.full[*link],
             network.plain.signals.contains(&road.to)
         );

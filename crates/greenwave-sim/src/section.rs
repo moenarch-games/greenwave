@@ -259,15 +259,45 @@ pub fn cycle_lane_for_cars(network: &Network, link: LinkId) -> Option<Marks> {
         return None;
     }
     let mut marks = cycle_lane(network, link)?;
-    let lanes = &mut marks[0].1;
-    // What the lost lane was for, the next one is for as well.
-    let gone = lanes.remove(1 + full[0]);
-    if let (Some(gone), Some(arrows)) = (gone.arrows, &mut lanes[1 + full[0]].arrows) {
+    give_up(&mut marks[0].1, 1 + full[0]);
+    Some(marks)
+}
+
+/// A lane for buses beside the lanes for cars, where a line goes along the link. Bicycles that have
+/// no lane of their own ride in it too. Interim: Q47.i11 in the decision atlas.
+#[must_use]
+pub fn bus_lane(network: &Network, link: LinkId) -> Option<Marks> {
+    let road = network.link(link);
+    let has_own = road.bus_lanes().next().is_some();
+    if has_own || !road.for_cars() || network.lines_on(link).is_empty() {
+        return None;
+    }
+    let mut lanes = road.lanes.clone();
+    let kerb = lanes.iter().filter(|lane| lane.of == Use::Bicycles).count();
+    lanes.insert(kerb, Lane::plain(Use::Buses));
+    Some(vec![(link, lanes)])
+}
+
+/// The same, in place of the cars' lane at the kerb.
+#[must_use]
+pub fn bus_lane_for_cars(network: &Network, link: LinkId) -> Option<Marks> {
+    let full: Vec<usize> = network.link(link).full_lanes().collect();
+    if full.len() < 2 {
+        return None;
+    }
+    let mut marks = bus_lane(network, link)?;
+    give_up(&mut marks[0].1, 1 + full[0]);
+    Some(marks)
+}
+
+/// Takes a lane for cars away. What it was for, the next one is for as well.
+fn give_up(lanes: &mut Vec<Lane>, lane: usize) {
+    let gone = lanes.remove(lane);
+    if let (Some(gone), Some(arrows)) = (gone.arrows, &mut lanes[lane].arrows) {
         arrows.right |= gone.right;
         arrows.through |= gone.through;
         arrows.left |= gone.left;
     }
-    Some(marks)
 }
 
 /// The first of these markings that fits on both directions of a road at once, or on `link` alone
@@ -441,6 +471,10 @@ pub enum Tool {
     CycleLanes,
     /// The same, in place of a lane for cars where a direction has more than one.
     CycleForCars,
+    /// A lane for buses in one direction, beside the lanes for cars.
+    BusLane,
+    /// The same, in place of a lane for cars.
+    BusForCars,
     /// One direction only, and lanes for bicycles both ways.
     OneWayBicycles,
     /// One direction only, on all lanes.
@@ -455,11 +489,13 @@ pub enum Tool {
 
 impl Tool {
     /// What each lane is for.
-    pub const LANES: [Self; 4] = [
+    pub const LANES: [Self; 6] = [
         Self::LeftLane,
         Self::ShortLeft,
         Self::CycleLanes,
         Self::CycleForCars,
+        Self::BusLane,
+        Self::BusForCars,
     ];
     /// Which way a road goes.
     pub const WAYS: [Self; 5] = [
@@ -481,6 +517,8 @@ impl Tool {
             Self::ShortLeft => "A short lane for turning left",
             Self::CycleLanes => "Cycle lanes",
             Self::CycleForCars => "Cycle lanes for a car lane",
+            Self::BusLane => "A bus lane",
+            Self::BusForCars => "A bus lane for a car lane",
             Self::OneWayBicycles => "One-way, bicycles both ways",
             Self::OneWayCars => "One-way on all lanes",
             Self::OneWay => "One-way, the rest left empty",
@@ -501,6 +539,17 @@ impl Tool {
         Self::WAYS.contains(&self)
     }
 
+    #[must_use]
+    pub fn is_for_buses(self) -> bool {
+        matches!(self, Self::BusLane | Self::BusForCars)
+    }
+
+    /// Whether a street gets it in the direction of the link alone.
+    #[must_use]
+    pub fn is_one_sided(self) -> bool {
+        self.is_for_ways() || self.is_for_buses()
+    }
+
     /// The lanes a road gets by it, if there is anything for it to do.
     #[must_use]
     pub fn marks(self, network: &Network, link: LinkId) -> Option<Marks> {
@@ -509,6 +558,8 @@ impl Tool {
             Self::ShortLeft => short_left(network, link),
             Self::CycleLanes => both_ways(network, link, cycle_lane),
             Self::CycleForCars => cycle_lanes_for_cars(network, link),
+            Self::BusLane => bus_lane(network, link),
+            Self::BusForCars => bus_lane_for_cars(network, link),
             Self::OneWayBicycles => one_way(network, link, Freed::Bicycles),
             Self::OneWayCars => one_way(network, link, Freed::Cars),
             Self::OneWay => one_way(network, link, Freed::Nobody),
@@ -545,6 +596,9 @@ pub fn taken(found: &Link, now: &Link) -> Vec<String> {
         taken.push("nobody rides this way any more".into());
     } else if count(now, Use::Bicycles) < count(found, Use::Bicycles) {
         taken.push("bicycles lose their lane".into());
+    }
+    if count(now, Use::Buses) < count(found, Use::Buses) {
+        taken.push("buses lose their lane".into());
     }
     taken
 }

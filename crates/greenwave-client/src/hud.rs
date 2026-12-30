@@ -505,6 +505,22 @@ fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
     } else {
         ui.disabled(row.column(110.0), "As found");
     }
+    row.column(10.0);
+    let arriving = &district.network.junctions[junction].arriving;
+    let has_buses = arriving
+        .iter()
+        .any(|link| !district.network.lines_on(*link).is_empty());
+    if let Control::Signals(programme) = &control
+        && (has_buses || programme.buses)
+    {
+        let button = row.column(150.0);
+        if button.contains(ui.pointer) {
+            beside(ui, button.at.y, words::BUSES_FIRST);
+        }
+        if ui.button(button, "Buses first", programme.buses) {
+            game.buses_first(!programme.buses);
+        }
+    }
 }
 
 fn signals(
@@ -848,7 +864,8 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         .map(|bend| bend.radius)
         .min_by(f64::total_cmp)
         .filter(|radius| Kind::Lorry.round(*radius) * 3.6 < f64::from(limit));
-    let (mut area, closed) = side_panel(ui, 584.0, &road_name(network, id), &about);
+    let high = if buses.is_empty() { 584.0 } else { 642.0 };
+    let (mut area, closed) = side_panel(ui, high, &road_name(network, id), &about);
     if closed {
         game.choose(Chosen::Nothing);
         return;
@@ -856,11 +873,13 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
     if let Some(now) = &game.now {
         let strain = &now.verdict.strain;
         let (stood, longest, full) = (strain.stood[id], strain.longest[id], strain.full[id]);
-        let text = format!(
-            "Stood here: in cars and buses {:.0} min, cyclists {:.0} min",
-            stood[0] / 60.0,
-            stood[1] / 60.0
-        );
+        let [cars, bicycles, riders] = stood.map(|seconds| seconds / 60.0);
+        let riders = if network.lines_on(id).is_empty() {
+            String::new()
+        } else {
+            format!(", bus riders {riders:.0}")
+        };
+        let text = format!("Minutes stood: drivers {cars:.0}, cyclists {bicycles:.0}{riders}");
         ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
         let text = if full > 0.0 {
             format!(
@@ -1017,7 +1036,9 @@ fn offers(ui: &mut Ui, game: &Game, area: &mut Area, id: LinkId, tools: &[Tool])
     let district = &world.district;
     let mut wanted = None;
     for tool in tools.iter().copied() {
-        if tool.is_for_ways() && tool.marks(&district.network, id).is_none() {
+        let network = &district.network;
+        let has_none = tool.is_for_ways() && tool.marks(network, id).is_none();
+        if has_none || (tool.is_for_buses() && network.lines_on(id).is_empty()) {
             continue;
         }
         let mut row = area.row(29.0);
@@ -1625,7 +1646,7 @@ fn middle(ui: &mut Ui, width: f32, height: f32) -> Area {
 }
 
 fn title(ui: &mut Ui, game: &mut Game, options: &Options) {
-    let mut area = middle(ui, 1_000.0, 570.0);
+    let mut area = middle(ui, 1_000.0, 640.0);
     ui.text(area.row(46.0), "GREEN WAVE", 44.0, BRASS, Align::Center);
     area.row(6.0);
     for line in [

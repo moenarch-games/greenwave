@@ -410,6 +410,27 @@ impl Stage {
                 self.game.choose(Chosen::Road(link));
                 self.run(900);
             }
+            "lesson-bus" => {
+                self.game
+                    .learn(Lesson::find("bus").ok_or("no such lesson")?);
+                self.game.finish_trials();
+                self.game.choose(Chosen::Junction(0));
+                self.press("Buses first", 0)?;
+                self.game.finish_trials();
+                self.run(900);
+            }
+            "lesson-lane" => {
+                self.game
+                    .learn(Lesson::find("lane").ok_or("no such lesson")?);
+                self.game.finish_trials();
+                let session = self.game.session.as_ref().ok_or("no lesson")?;
+                let links = session.world.district.network.links();
+                let road = links.iter().position(|link| (link.from, link.to) == (1, 2));
+                self.game.choose(Chosen::Road(road.ok_or("no such road")?));
+                self.press(Tool::BusForCars.name(), 0)?;
+                self.game.finish_trials();
+                self.run(900);
+            }
             "lesson-shut" => {
                 self.game
                     .learn(Lesson::find("shut").ok_or("no such lesson")?);
@@ -464,7 +485,7 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 28] = [
+const PICTURES: [&str; 30] = [
     "bus",
     "bus-lane",
     "title",
@@ -474,6 +495,8 @@ const PICTURES: [&str; 28] = [
     "lesson-turn",
     "lesson-cycle",
     "lesson-shut",
+    "lesson-bus",
+    "lesson-lane",
     "hammer-strasse",
     "kolde-ring",
     "eberstadt",
