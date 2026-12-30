@@ -138,12 +138,13 @@ What works today is described in the [README](../../README.md).
   all does not slow down. Under right before left that is nearly everybody, on a priority road only
   the side roads. Without it a priority road was worth nothing anywhere. Recommended: keep it; how far
   one sees into the other road would decide it better, and the file does not tell.
-- **Q23.i2** How does the tutorial teach (D6.i2)? Interim: seven lessons, each a small place drawn for
+- **Q23.i2** How does the tutorial teach (D6.i2)? Interim: ten lessons, each a small place drawn for
   one idea and a game like any other: it says what is wrong, the player changes something, the same
   people drive again, and the goal, a figure, passes it. Nothing is locked, nothing is asked for in a
   certain order, and what works another way passes too. In order: what a stop costs, what a bend
   costs, who goes first, counting before setting, the green wave, signals that see, room behind the
-  line. Recommended: keep it; ask whoever plays them first which one was not understood.
+  line, a short lane for turning, who pays for a cycle lane, where the cars of a closed street go.
+  Recommended: keep it; ask whoever plays them first which one was not understood.
 - **Q24.i2** Do motorways get a signal at the slip road and a limit that falls before a jam? Interim:
   no. Both help where a jam lets fewer through than the free road does. In this simulation a full
   join lets about as many through as before it filled (`--example join`), so either would only move
@@ -203,3 +204,20 @@ What works today is described in the [README](../../README.md).
 - **Q37.i6** Which vehicles are seen? Interim: six kinds of cars, one lorry with a trailer and three
   riders, chosen by chance. They all drive alike; a van is drawn longer than the car it is. The kit has
   a bus, which is not drawn because the hour has none. Recommended: draw it when buses run.
+- **Q38.i8** What is a closure good for? For the time of all together hardly ever: a street that cars cut
+  through is room for them, and in the small places tried for the lesson good times at the signals always
+  did more than closing one arm. It helps where the cars cutting through stand in somebody's way, or
+  others stand for them, and only with more green where they go instead. The lesson is such a place, with
+  far more pupils on bicycles than any street has. Interim: closures are judged by time like everything
+  else, so quiet, safety and air count for nothing. Recommended: count those who live beside a road
+  through which strangers drive, once the owner wants the game to be about more than time.
+- **Q39.i8** When do buses come, and how often? The map has their lines and stops: 11 lines at Eberstadt,
+  21 at Kolde-Ring, 38 at Hammer Straße, with 6 to 18 stops inside. None of the 212 variants of these lines
+  says how often it runs (30 give the hours in which it does), and how many ride stands nowhere.
+  Interim: no buses, and no tool for bus lanes, since a lane kept for nobody would be judged as
+  pure loss; the bus lanes the map has stay closed to cars. Recommended: build them next, with a
+  frequency invented by the kind of line and marked as invented in the game, and every rider counted.
+- **Q40.i8** Are actuated signals too good? For €24,000 of the €30,000 they meet the goal on 71 of 96 days
+  without a look at the place, and the tools for the roads seldom beat them. No cheap measure does it (Q3.i1).
+  Interim: left so; the loops cost what they did. Recommended: once somebody has played by hand, let the
+  goal start from what actuated signals reach alone, so that a plan has to do better than they do.

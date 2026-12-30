@@ -17,7 +17,7 @@ use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 29] = [
+const ENGINEERS: [Engineer; 30] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -35,6 +35,7 @@ const ENGINEERS: [Engineer; 29] = [
     Engineer::WorkedWave,
     Engineer::Looks { trials: 40 },
     Engineer::TurnLanes,
+    Engineer::LanesWave,
     Engineer::CycleLanes,
     Engineer::CycleRoad,
     Engineer::Shuts { times: false },
@@ -188,16 +189,20 @@ fn main() {
             let idle = &found[0].1;
             // What the game would ask for on each of these days, and the most a cheap single measure
             // and any single one save.
+            // Of these days, how many a cheap single measure and any single one meet the goal on.
+            let mut meets = [0; 2];
             let goals: Vec<Asked> = demands
                 .iter()
                 .zip(idle)
                 .map(|(demand, before)| {
                     let strain = run(&district, demand, Plan::default()).strain;
                     let mut best = [0.0_f64; 2];
+                    let mut tried = Vec::new();
                     for plan in yardsticks(&district, &strain, demand.span, money.budget) {
                         let cost = plan.cost(&district);
                         let after = run(&district, demand, plan).report;
                         let saved = Standing::new(&money, cost, before, &after).saved;
+                        tried.push((cost, after));
                         best[1] = best[1].max(saved);
                         if money.is_cheap(cost) {
                             best[0] = best[0].max(saved);
@@ -207,6 +212,14 @@ fn main() {
                         budget: money.budget,
                         ..Goal::set_by(best)
                     };
+                    let met = |only_cheap: bool| {
+                        tried.iter().any(|(cost, after)| {
+                            (!only_cheap || money.is_cheap(*cost))
+                                && Standing::new(&goal, *cost, before, after).is_met()
+                        })
+                    };
+                    meets[0] += usize::from(met(true));
+                    meets[1] += usize::from(met(false));
                     (goal, best)
                 })
                 .collect();
@@ -220,10 +233,12 @@ fn main() {
                 demands[0].trips.len()
             );
             println!(
-                "Asked for: {}; a cheap single measure saves {}, any {}\n",
+                "Asked for: {}; a cheap single measure saves {}, any {}. A cheap one meets it on {} days, any on {}.\n",
                 list(&|one| one.0.saving),
                 list(&|one| one.1[0]),
-                list(&|one| one.1[1])
+                list(&|one| one.1[1]),
+                meets[0],
+                meets[1]
             );
             println!(
                 "| Engineer | cost | lost each | cars | bicycles | arrived | saved, own seed | saved, other seeds | better on | goal |"
