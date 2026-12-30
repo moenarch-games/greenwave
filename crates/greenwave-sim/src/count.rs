@@ -132,7 +132,7 @@ impl Counts {
                             .turns
                             .iter()
                             .map(|turn| &network.turns[*turn])
-                            .filter(|turn| !turn.cycles)
+                            .filter(|turn| turn.for_cars())
                             .map(|turn| (turn.to, turn.way >= Way::Left))
                             .collect();
                         to.sort_unstable();
@@ -175,7 +175,7 @@ impl Counts {
             let turns = &place.movements[index].turns;
             let lefts = turns.iter().map(|turn| &network.turns[*turn]);
             let mut towards: Vec<usize> = lefts
-                .filter(|turn| turn.way >= Way::Left && !turn.cycles)
+                .filter(|turn| turn.way >= Way::Left && turn.for_cars())
                 .flat_map(|turn| &turn.conflicts)
                 .map(|conflict| network.turns[conflict.with].movement)
                 .filter(|other| {

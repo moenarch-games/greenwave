@@ -1,8 +1,9 @@
 //! From an OpenStreetMap file to the game's own network. Tags are read in `tags`, junctions are
-//! put together in `graph`, houses in `land`; what leaves here is a [`Plain`] and names no tag.
+//! put together in `graph`, houses in `land`, bus lines in `lines`; what leaves here is a [`Plain`] and names no tag.
 
 mod graph;
 mod land;
+mod lines;
 mod scenery;
 mod tags;
 
@@ -134,17 +135,18 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<Plain, String> {
     }
     land::settle(&elements, &ground, &mut plain);
     // On the same ground, or the houses would stand beside their roads. Without it the game is only
-    // plainer.
+    // plainer, and without buses.
     drop(elements);
     if let Some(elements) = everything(bytes) {
         let ground = ground.with(&elements);
+        lines::find(&elements, &ground, &mut plain);
         scenery::look(&elements, &ground, &mut plain);
     }
     plain.name = name.to_owned();
     Ok(plain)
 }
 
-/// All there is in the file, for the picture.
+/// All there is in the file, for its bus lines and the picture.
 fn everything(bytes: &[u8]) -> Option<OsmElements> {
     read_osm_elements(ReadOsmOptions {
         input: bytes,

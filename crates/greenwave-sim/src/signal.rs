@@ -183,7 +183,7 @@ pub(crate) fn lanes(network: &Network, junction: JunctionId, movement: usize) ->
     let mut lanes: Vec<usize> = place.movements[movement]
         .turns
         .iter()
-        .filter(|turn| !network.turns[**turn].cycles)
+        .filter(|turn| network.turns[**turn].for_cars())
         .map(|turn| network.turns[*turn].from_lane)
         .collect();
     lanes.sort_unstable();

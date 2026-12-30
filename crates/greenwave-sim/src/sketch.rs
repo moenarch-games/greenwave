@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use glam::DVec2;
 use serde::Deserialize;
 
+use crate::bus::{Line, Service, Stop};
 use crate::count::Counts;
 use crate::geometry::{cut, length};
 use crate::network::{
@@ -31,6 +32,31 @@ pub struct Sketch {
     #[serde(default)]
     pub signs: Vec<Signs>,
     pub streams: Vec<Stream>,
+    #[serde(default)]
+    pub buses: Vec<Buses>,
+}
+
+/// A bus line in one direction.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Buses {
+    pub line: String,
+    /// The junctions it passes, from one end of the place to another.
+    pub along: Vec<JunctionId>,
+    pub stops: Vec<Halt>,
+    /// Minutes between two buses.
+    pub every: f64,
+    /// How many ride in it as it comes, and how many get on at each stop.
+    pub riders: [f64; 2],
+}
+
+/// Where a bus stops: on the way to a junction it passes, so many metres before the road's end.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Halt {
+    pub name: String,
+    pub to: JunctionId,
+    pub before: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -233,9 +259,45 @@ impl Sketch {
                 out: find(&|link| link.to),
             });
         }
+        for buses in &self.buses {
+            let line = buses.lay(&plain)?;
+            plain.lines.push(line);
+        }
         plain.settle();
         crate::scenery::invent(&mut plain);
         Ok(plain)
+    }
+}
+
+impl Buses {
+    fn lay(&self, plain: &Plain) -> Result<Line, String> {
+        let name = &self.line;
+        let way: Vec<LinkId> = self
+            .along
+            .windows(2)
+            .map(|ends| {
+                let is_it = |link: &Link| link.from == ends[0] && link.to == ends[1];
+                let found = plain.links.iter().position(is_it);
+                found.ok_or_else(|| format!("line {name} has no road to {}", ends[1]))
+            })
+            .collect::<Result<_, _>>()?;
+        let stops = self.stops.iter().map(|halt| {
+            let leg = way.iter().position(|link| plain.links[*link].to == halt.to);
+            let leg = leg.ok_or_else(|| format!("line {name} does not go to {}", halt.to))?;
+            let at = plain.links[way[leg]].length - halt.before;
+            let name = halt.name.clone();
+            Ok(Stop { name, leg, at })
+        });
+        Ok(Line {
+            name: name.clone(),
+            service: Service::City,
+            stops: stops.collect::<Result<_, String>>()?,
+            way,
+            every: Some(60.0 * self.every),
+            hours: None,
+            share: 1,
+            riders: Some(self.riders),
+        })
     }
 }
 

@@ -34,13 +34,15 @@ enum Cause {
     Light,
     Room,
     Lane,
+    /// A bus stands at its stop, and he is in it or behind it.
+    Stop,
     /// Bends, getting going, the queue as it moves.
     Else,
     /// Waits for the road to have room before he sets out.
     Outside,
 }
 
-const CAUSES: [(Cause, &str); 13] = [
+const CAUSES: [(Cause, &str); 14] = [
     (
         Cause::LeftElsewhere,
         "behind one who waits to turn left, going elsewhere",
@@ -64,6 +66,7 @@ const CAUSES: [(Cause, &str); 13] = [
     (Cause::Light, "red"),
     (Cause::Room, "no room behind the junction"),
     (Cause::Lane, "in the wrong lane"),
+    (Cause::Stop, "a bus at its stop"),
     (Cause::Else, "bends, getting going, the queue as it moves"),
     (Cause::Outside, "no room to set out"),
 ];
@@ -77,7 +80,7 @@ fn wants(world: &World, me: &Vehicle) -> Option<TurnId> {
     let next = me.route.get(me.leg + 1)?;
     let turns = network.onward[me.route[me.leg]].iter().flatten().copied();
     turns
-        .filter(|turn| network.turns[*turn].cycles == me.kind.is_bicycle())
+        .filter(|turn| network.turns[*turn].takes(me.kind))
         .find(|turn| network.turns[*turn].to == *next)
 }
 
@@ -106,6 +109,9 @@ fn cause(world: &World, trip: usize) -> Cause {
         }
     }
     let one = vehicle(root);
+    if one.bound == Bound::Stop {
+        return Cause::Stop;
+    }
     if one.waits_at.is_none() && one.bound != Bound::Line {
         return Cause::Else;
     }
