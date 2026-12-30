@@ -38,6 +38,11 @@ What works today is described in the [README](../../README.md).
   Q39.i8: where the map gives no frequency for a line, the game invents one and marks it as invented.
   The figures themselves, how many ride, and what waiting at a stop counts were not put to the owner
   and stay open with the milestone that builds the buses.
+- **D10.i12** (owner, 2026-12-30): The models live in this repository, with the recipes that build them. The owner had
+  said of Household: "I think we shouldn't commit models to asset-tooling anymore, because it will bloat the repo. We
+  should let the models be in household or create special kits and push them to moenarch-games, if we are dealing with
+  shared assets." Asked whether the existing kits that only one game uses should move into that game, the owner
+  answered "Yes". asset-tooling stays the tool.
 
 ## Questions
 

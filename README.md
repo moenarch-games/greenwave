@@ -238,7 +238,7 @@ From before there were buses, at places of their own:
 ## Building it
 
 ```sh
-scripts/fetch-kits.sh                               # the models, once
+scripts/pack-kits.sh                               # the models, once
 cargo run --release -p greenwave-client             # play
 cargo run --release -p greenwave-client -- my.osm   # play your own place
 scripts/build-web.sh                                # the page, into web/dist
@@ -255,8 +255,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 the game were taken on 2026-12-28; [their README](crates/greenwave-sim/districts/README.md) says
 where. The font is Barlow Semi Condensed, under the SIL Open Font License.
 
-Models and surfaces are [asset-tooling](https://github.com/moritzbrantner/asset-tooling)'s road vehicles and
-street kit. The cars, the van and the lorry are adapted from the Free Low Poly Vehicles Pack by Rgsdev,
+Models and surfaces are the road vehicles and the street kit, made in Blender by the recipes in [`kits/`](kits/README.md). The cars, the van and the lorry are adapted from the Free Low Poly Vehicles Pack by Rgsdev,
 the bicycle from Quaternius' LowPoly Public Transport, both CC0.
 
 The game is built on [render-engine](https://github.com/moritzbrantner/render-engine),

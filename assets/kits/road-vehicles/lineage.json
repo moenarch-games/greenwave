@@ -1,0 +1,26 @@
+{
+  "recipe": {
+    "script": "kits/recipes/road_vehicles.py",
+    "sha256": "e609c4a73e484ee238251e5778fcd43b2db94340fa0f730d7e72832e912dfc53",
+    "blenderVersion": "5.3.0",
+    "sources": {
+      "common": {
+        "script": "adapters/blender/kit_common.py",
+        "sha256": "073bff957d67bc536a9225d12b30d0ec3b54d30bab00c41d9a8ed5bb6035292a"
+      },
+      "base": {
+        "script": "adapters/blender/railway_kit.py",
+        "sha256": "a71a5becd94dc4a7a7b49a553717644b8d280ed615c07a66b89b5393157b6d18"
+      }
+    }
+  },
+  "release": "road-vehicles",
+  "descriptor": {
+    "schemaVersion": 1,
+    "kind": "road-vehicles-descriptor",
+    "mediaType": "application/json",
+    "sha256": "b12d708dc76fc34aa0a4482c5134fd1c3283253e33a859079abee20af09ed2f8",
+    "byteLength": 26564,
+    "metadata": {}
+  }
+}

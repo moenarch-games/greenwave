@@ -8,7 +8,7 @@ on:
       - "crates/**"
       - "web/**"
       - "assets/**"
-      - "scripts/fetch-kits.sh"
+      - "scripts/pack-kits.sh"
       - "scripts/build-web.sh"
       - "scripts/*webgl*"
       - "Cargo.toml"

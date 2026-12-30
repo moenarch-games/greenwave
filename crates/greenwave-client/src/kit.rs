@@ -1,5 +1,5 @@
-//! The models and surfaces, by the names asset-tooling gives them in two of its releases: the road
-//! vehicles and the street kit. `scripts/fetch-kits.sh` fetches both.
+//! The models and surfaces, by the names of the two kits in `assets/kits/` (`kits/README.md`): the road
+//! vehicles and the street kit. `scripts/pack-kits.sh` packs both.
 use std::collections::BTreeMap;
 
 use glam::{DVec3, Vec3};
@@ -12,7 +12,7 @@ use render_engine_kits::texture::Encoding;
 use crate::camera;
 
 pub const VEHICLES: &str = "road-vehicles.kit.tar";
-pub const STREET: &str = "street.kit.tar";
+pub const STREET: &str = "street-kit.kit.tar";
 
 /// The archives of the two releases.
 pub struct Archives {
@@ -342,7 +342,7 @@ impl Kit {
     }
 }
 
-/// The files of a tar archive as asset-tooling packs them (ustar: regular files, short names).
+/// The files of a tar archive as `scripts/pack-kits.sh` packs them (ustar, short names).
 fn unpack(tar: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, String> {
     const BLOCK: usize = 512;
     let text = |field: &[u8]| {
@@ -388,7 +388,7 @@ pub fn read() -> Result<Archives, String> {
             .into_iter()
             .chain([std::path::Path::new(FETCHED).join(name)])
             .find_map(|path| std::fs::read(path).ok())
-            .ok_or_else(|| "the models are missing: run scripts/fetch-kits.sh".to_owned())
+            .ok_or_else(|| "the models are missing: run scripts/pack-kits.sh".to_owned())
     };
     Ok(Archives {
         vehicles: find(VEHICLES)?,

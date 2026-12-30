@@ -20,7 +20,7 @@ A traffic engineering game for desktop and browser, played on places read from O
 - `engineer` has the scripted engineers that tests and tools use. They play through the same plans and prices as anyone.
 - The simulation is deterministic: a fixed tick, no clock, no ambient randomness, `libm` for transcendental functions (`crates/greenwave-sim/clippy.toml` refuses the standard library's). `scripts/cross-build-hashes.sh` checks that native and `wasm32` agree.
 - In the client, `game` is the game as the player holds it, `hud` the panels, `view` the picture, `app` the window, `stage` image files and `clicks.json`, the places `scripts/check-web.mjs` clicks with the figures it must find.
-- `view` is made of `ground`, `streets`, `houses` and `traffic`, whose meshes are made in `mold`. `kit` reads the models and surfaces from two releases of asset-tooling, `road-vehicles` and `street-kit`, by their names; `assets/kits.pin.json` pins them by hash and `scripts/fetch-kits.sh` puts them in `target/`. Models and textures are made there, never here.
+- `view` is made of `ground`, `streets`, `houses` and `traffic`, whose meshes are made in `mold`. `kit` reads the models and surfaces from the two kits in `assets/kits/`, `road-vehicles` and `street-kit`, by their names; `scripts/pack-kits.sh` packs them into `target/`. Their recipes are in `kits/` (`kits/README.md` says how to change one), and asset-tooling is the tool that runs them.
 - The picture serves the traffic: queues, lights and signs must be told apart from any height. Houses have their real height down in the streets and are drawn lower the farther the camera is.
 - The browser draws with WebGPU, or mirrors the render world into render-engine's WebGL 2 lane (`gpu/webgl.rs`, `web/webgl.js`). `scripts/fetch-webgl.sh` pins that lane to the revision of render-engine in `Cargo.toml`; raise both together.
 - Reusable rendering, reading of map files, audio, input and settings belong in their own repositories, pinned by commit in `Cargo.toml`. Report what they lack there; keep a workaround here small and name its issue.
@@ -31,7 +31,7 @@ A traffic engineering game for desktop and browser, played on places read from O
 
 Before a push, run here:
 
-- `scripts/fetch-kits.sh` once, and after the pins change: the client and its tests need the models
+- `scripts/pack-kits.sh` once, and after a model changes: the client and its tests need the models
 - `cargo fmt --all -- --check`
 - `cargo clippy` and `cargo test --locked` for what changed: `-p greenwave-sim` or `-p greenwave-client`, and a test's name where one covers it
 

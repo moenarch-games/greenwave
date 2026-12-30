@@ -17,12 +17,12 @@ if [[ "$have" != "$wanted" ]]; then
   fi
 fi
 
-scripts/fetch-kits.sh
+scripts/pack-kits.sh
 cargo build -p greenwave-client --lib --target wasm32-unknown-unknown --release --locked
 rm -rf web/dist
 "$bindgen" --target web --no-typescript --remove-name-section --out-dir web/dist \
   target/wasm32-unknown-unknown/release/greenwave_client.wasm
-cp web/index.html target/road-vehicles.kit.tar target/street.kit.tar web/dist/
+cp web/index.html target/road-vehicles.kit.tar target/street-kit.kit.tar web/dist/
 mkdir -p web/dist/fonts
 cp crates/greenwave-client/assets/fonts/* web/dist/fonts/
 scripts/fetch-webgl.sh
