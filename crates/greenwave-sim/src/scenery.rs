@@ -181,16 +181,22 @@ pub fn invent(plain: &mut Plain) {
                 let [wide, deep] = [scatter.between(10.0, 16.0), scatter.between(9.0, 12.0)];
                 let at = middle + out * (edge + scatter.between(3.0, 7.0) + deep / 2.0);
                 let is_built = scatter.unit() < 1.15 - near / VILLAGE;
+                let (ahead, back) = (to * wide / 2.0, out * deep / 2.0);
+                let ring = [
+                    at - ahead - back,
+                    at + ahead - back,
+                    at + ahead + back,
+                    at - ahead + back,
+                ];
+                // Another road may run askew past a corner of it.
+                let is_beside = |corner: &DVec2| {
+                    let mut roads = links.iter();
+                    roads.all(|link| nearest(&link.path, *corner).0 > link.kerb + 2.5)
+                };
                 let is_free = room(at) > deep / 2.0 + 3.5
+                    && ring.iter().all(is_beside)
                     && houses.iter().all(|other| other.distance(at) > 19.0);
                 if is_built && is_free {
-                    let (ahead, back) = (to * wide / 2.0, out * deep / 2.0);
-                    let ring = [
-                        at - ahead - back,
-                        at + ahead - back,
-                        at + ahead + back,
-                        at - ahead + back,
-                    ];
                     let is_shop = is_middle && scatter.unit() < 0.3;
                     let floors = if is_middle {
                         scatter.between(2.6, 4.4).round()
