@@ -241,3 +241,6 @@ What works today is described in the [README](../../README.md).
   and never takes another way, however long the queue; markings that would leave it no way are refused.
   Nobody leaves his car because the bus got faster, so the game says nothing about the best reason to
   give buses room. Recommended: keep both; people who choose how they travel are the larger step of Q5.i1.
+- **Q45.i9** Should one be able to build bays, so that a bus stops beside the road? Interim: no. Buses that never
+  stop cost drivers at most 4 seconds each less than buses that stop in the lane, at the three places of the game, and
+  a bay makes the bus wait to get back in. Recommended: leave them out until a place is found where it matters.

@@ -140,9 +140,28 @@ a crossing road.
 Signals show their phase on the post and on the stop line, signs follow the plan, brake lamps and
 indicators what a driver does.
 
+## What buses do
+
+The three places of the game as they are found, three days each, with buses as often as the game makes up
+(`cargo run --release -p greenwave-sim --example buses`). Seconds lost by each, morning / midday / evening:
+
+| | People in buses | By car, no buses | By car, with buses | By bus | Everybody, no buses | Everybody, with buses |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hammer Straße | 37 / 26 / 34 % | 96 / 47 / 130 | 103 / 49 / 138 | 63 / 39 / 56 | 84 / 46 / 109 | 79 / 45 / 95 |
+| Kolde-Ring | 64 / 42 / 53 % | 103 / 37 / 62 | 103 / 39 / 66 | 29 / 26 / 27 | 91 / 37 / 57 | 51 / 33 / 43 |
+| Eberstadt | 19 / 10 / 13 % | 141 / 64 / 343 | 165 / 67 / 336 | 179 / 66 / 420 | 147 / 68 / 303 | 171 / 69 / 319 |
+
+- **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 64 % of the
+  people. Half as many buses would still carry 11 to 50 % in the morning.
+- **A bus that stops in the road holds up few.** Drivers lose 0.1 to 3.1 hours behind buses out of 8 to 165.
+  With buses that never stop they lose at most 4 seconds less. So there are no bays to build.
+- **Riders lose their time where drivers do**, at red lights and in queues. What helps them has to
+  bring the bus past those.
+
 ## What plans are worth
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
+These figures are from before there were buses.
 Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules were
 made at the first three places; the other five were looked at only once they were done.
 
