@@ -358,7 +358,7 @@ fn shuts(district: &Arc<District>, demand: &Arc<Demand>, goal: &Goal) -> Plan {
 fn through(network: &Network, came: &[u32], link: LinkId) -> u32 {
     let turns = network.onward[link].iter().flatten();
     turns
-        .filter(|turn| !network.turns[**turn].cycles)
+        .filter(|turn| network.turns[**turn].for_cars())
         .map(|turn| came[*turn])
         .sum()
 }

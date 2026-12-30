@@ -70,7 +70,8 @@ pub struct Goal {
     pub budget: u32,
     /// By how much of what they lost as imported people are to lose less.
     pub saving: f64,
-    /// By how much of it neither those who drive nor those who ride may lose more.
+    /// By how much of it neither those who drive nor those who cycle nor those who go by bus may
+    /// lose more.
     pub grace: f64,
 }
 
@@ -127,6 +128,7 @@ pub struct Standing {
     pub all_arrive: bool,
     pub spares_motors: bool,
     pub spares_bicycles: bool,
+    pub spares_riders: bool,
 }
 
 impl Standing {
@@ -141,6 +143,7 @@ impl Standing {
             all_arrive: after.all().arrived_share() >= before.all().arrived_share() - 0.01,
             spares_motors: spares(before.motors().lost(), after.motors().lost()),
             spares_bicycles: spares(before.kinds[2].lost(), after.kinds[2].lost()),
+            spares_riders: spares(before.kinds[3].lost(), after.kinds[3].lost()),
         }
     }
 
@@ -151,5 +154,6 @@ impl Standing {
             && self.all_arrive
             && self.spares_motors
             && self.spares_bicycles
+            && self.spares_riders
     }
 }

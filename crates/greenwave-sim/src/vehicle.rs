@@ -14,6 +14,7 @@ pub enum Kind {
     Car,
     Lorry,
     Bicycle,
+    Bus,
 }
 
 /// What a kind of vehicle is and can do.
@@ -30,8 +31,8 @@ struct Able {
     wakes: u32,
 }
 
-/// Cars, lorries and bicycles, as [`Kind`] numbers them. Interim: Q15.i2 in the decision atlas.
-const ABLE: [Able; 3] = [
+/// As [`Kind`] numbers them. Interim: Q15.i2 in the decision atlas.
+const ABLE: [Able; 4] = [
     Able {
         length: 4.6,
         gap: 2.0,
@@ -68,10 +69,26 @@ const ABLE: [Able; 3] = [
         sideways: 2.0,
         wakes: 0,
     },
+    // People stand in it, so it brakes gently.
+    Able {
+        length: 12.0,
+        gap: 2.5,
+        fastest: 23.0,
+        pull: 1.0,
+        fades: 28.0,
+        ease: 1.2,
+        need: 4.5,
+        headway: 1.5,
+        sideways: 1.4,
+        wakes: 2,
+    },
 ];
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Car, Self::Lorry, Self::Bicycle];
+    /// How many there are.
+    pub const COUNT: usize = 4;
+
+    pub const ALL: [Self; Self::COUNT] = [Self::Car, Self::Lorry, Self::Bicycle, Self::Bus];
 
     fn able(self) -> &'static Able {
         &ABLE[self as usize]
@@ -79,7 +96,7 @@ impl Kind {
 
     #[must_use]
     pub fn name(self) -> &'static str {
-        ["Cars", "Lorries", "Bicycles"][self as usize]
+        ["Cars", "Lorries", "Bicycles", "Buses"][self as usize]
     }
 
     #[must_use]
@@ -198,6 +215,8 @@ pub enum Bound {
     Behind,
     /// The line it has to stop at.
     Line,
+    /// Its own bus stop.
+    Stop,
 }
 
 impl Bound {
@@ -212,11 +231,12 @@ impl Bound {
             Self::Look => "looking who goes first",
             Self::Behind => "others before it",
             Self::Line => "the line to stop at",
+            Self::Stop => "its stop",
         }
     }
 
     /// How many there are.
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 8;
 
     /// All that slow somebody, as [`crate::measure::Strain::held`] numbers them.
     pub const ALL: [Self; Self::COUNT] = [
@@ -227,6 +247,7 @@ impl Bound {
         Self::Look,
         Self::Behind,
         Self::Line,
+        Self::Stop,
     ];
 }
 
@@ -247,10 +268,12 @@ pub enum Cause {
     Lane,
     /// A bicycle rides ahead.
     Bicycle,
+    /// A bus stands at its stop.
+    Bus,
 }
 
 impl Cause {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
 
     /// All of them, as [`crate::measure::Strain::behind`] numbers them.
     pub const ALL: [Self; Self::COUNT] = [
@@ -262,6 +285,7 @@ impl Cause {
         Self::Full,
         Self::Lane,
         Self::Bicycle,
+        Self::Bus,
     ];
 }
 

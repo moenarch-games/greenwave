@@ -37,7 +37,7 @@ colour the road behind them yellow, orange and red.
 2. **Click a ring.** The panel at the right shows the signals' phases: who has green together, for
    how long, and how long people stood for it in the hour. Give more green where more stand. The
    map goes on with your change at once, and the hour is played again behind it; *before* and *now*
-   then tell what it was worth, for cars, lorries and bicycles apart.
+   then tell what it was worth, for cars, lorries, bicycles and those who go by bus apart.
 3. **Choose the phases**: roads that face each other together, left turns apart, or one road after
    the other. Between two phases nobody goes for five seconds, so fewer phases let more through,
    until those who turn left find no gap. Signals can be switched off only at small junctions: where a
@@ -52,7 +52,7 @@ colour the road behind them yellow, orange and red.
 6. **See what slows people.** `V` changes what the map shows; one view colours each road by what costs
    most time on it: a bend, a turn over the junction, getting going again, the queue, or the line.
    Come near and click somebody on the way: the panel tells his speed, what the road allows, and
-   what is between the two.
+   what is between the two. For a bus it tells its line, its next stop and how many ride in it.
 7. **Click a road** for its limit, how fast it is driven and why not faster, and a junction without signals for its right of way: right before
    left, give way, stop, and which road goes first.
 8. **Mark its lanes anew.** The panel shows the road from kerb to kerb: whose each lane is, where it
@@ -67,7 +67,7 @@ colour the road behind them yellow, orange and red.
    well, or to all who only come through; whoever lives there still gets home. Nobody stays away because
    of it: they take another road, and the queue is there now.
 10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
-   and paid for neither by those who drive nor by those who cycle. What you take back costs nothing. How
+   and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus. What you take back costs nothing. How
    much is asked for depends on the place and the hour, for your own files as well: when you begin, the
    game tries four things anybody would do without looking twice, and asks for something halfway between
    what the best cheap one saves and what the best one saves for all the money.
@@ -101,6 +101,17 @@ has waited for long at a side road. Bicycles are slower, need less room, may use
 cars may not, and share the lane with cars where they have none of their own; a car passes them
 where the lane beside is free.
 
+**Buses** follow the lines the map has and stop where it says, in the road: whoever drives behind one
+waits. A bus is a dozen metres long, slow to get going, and stands for as long as people get on and
+off. Each of them counts like anybody else, from when he comes to the stop: at a red light a bus of
+forty loses what forty cars would. What they take over waiting and riding if the bus had the
+roads for itself is not lost, so the stops themselves cost nobody anything, and a late bus costs those
+who wait for it. **How often a line runs, and how many ride, is made up**: hardly a map says the first and
+none the second. A line of the town comes every quarter of an hour, one from further away every
+half hour, one for a school twice before it begins; where a map gives an interval, that counts.
+Coaches, night buses and those one has to call are left out. A bus never leaves its line: a closed
+street is open to it, and lanes that would leave it no way are refused.
+
 How wide a road is stands in few maps. Where it does not, the game takes the lanes there are, each as
 wide as usual for its road, and the cars parked beside them, and the panel says so. In lanes narrower
 than three metres nobody drives over 40 km/h.
@@ -109,9 +120,9 @@ How tight a bend is follows from the drawn line, which is smoothed first: where 
 two or three points, its speed is a guess. Turning over a junction is a tight bend like any other.
 Hills are not in the file, so a lorry climbs as fast as it rolls.
 
-It cannot show: accidents, people on foot and the green they need, parking, buses, one car
+It cannot show: accidents, people on foot and the green they need, parking, trams, a full bus, one car
 overtaking another through the oncoming lane, impatience, or people who give up a trip because of
-the queue. A map file says neither how signals are timed nor where people go, nor how many: the
+the queue or leave the car because the bus got faster. A map file says neither how signals are timed nor where people go, nor how many: the
 signals are timed for an average day by the size of the roads and the buildings, and there is as
 much traffic as the busiest of them can just bear. These are guesses, so the figures compare your
 plans with each other and tell nothing about the real place.
@@ -129,9 +140,28 @@ a crossing road.
 Signals show their phase on the post and on the stop line, signs follow the plan, brake lamps and
 indicators what a driver does.
 
+## What buses do
+
+The three places of the game as they are found, three days each, with buses as often as the game makes up
+(`cargo run --release -p greenwave-sim --example buses`). Seconds lost by each, morning / midday / evening:
+
+| | People in buses | By car, no buses | By car, with buses | By bus | Everybody, no buses | Everybody, with buses |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hammer Straße | 37 / 26 / 34 % | 96 / 47 / 130 | 103 / 49 / 138 | 63 / 39 / 56 | 84 / 46 / 109 | 79 / 45 / 95 |
+| Kolde-Ring | 64 / 42 / 53 % | 103 / 37 / 62 | 103 / 39 / 66 | 29 / 26 / 27 | 91 / 37 / 57 | 51 / 33 / 43 |
+| Eberstadt | 19 / 10 / 13 % | 141 / 64 / 343 | 165 / 67 / 336 | 179 / 66 / 420 | 147 / 68 / 303 | 171 / 69 / 319 |
+
+- **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 64 % of the
+  people. Half as many buses would still carry 11 to 50 % in the morning.
+- **A bus that stops in the road holds up few.** Drivers lose 0.1 to 3.1 hours behind buses out of 8 to 165.
+  With buses that never stop they lose at most 4 seconds less. So there are no bays to build.
+- **Riders lose their time where drivers do**, at red lights and in queues. What helps them has to
+  bring the bus past those.
+
 ## What plans are worth
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
+These figures are from before there were buses.
 Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules were
 made at the first three places; the other five were looked at only once they were done.
 

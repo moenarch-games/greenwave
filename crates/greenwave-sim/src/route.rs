@@ -6,24 +6,35 @@ use std::collections::BinaryHeap;
 use crate::network::{Class, LinkId, Network};
 use crate::vehicle::{DT, Kind};
 
-/// Which links follow each other for cars and for bicycles, and what each costs, in seconds.
+/// Which links follow each other for each kind of vehicle, and what each costs, in seconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chart {
-    /// By link, for cars and lorries and for bicycles.
-    onward: [Vec<Vec<LinkId>>; 2],
+    /// By link, for cars and lorries, for bicycles and for buses.
+    onward: [Vec<Vec<LinkId>>; 3],
 }
 
 /// Seconds a turn costs before anybody is in the way, for choosing between ways.
 const TURN: f64 = 3.0;
 
+/// Which of them a kind of vehicle goes by.
+fn list(kind: Kind) -> usize {
+    match kind {
+        Kind::Car | Kind::Lorry => 0,
+        Kind::Bicycle => 1,
+        Kind::Bus => 2,
+    }
+}
+
 impl Chart {
     #[must_use]
     pub fn new(network: &Network) -> Self {
-        let mut onward = [(); 2].map(|()| vec![Vec::new(); network.links().len()]);
+        let mut onward = [(); 3].map(|()| vec![Vec::new(); network.links().len()]);
         for turn in &network.turns {
-            let next: &mut Vec<LinkId> = &mut onward[usize::from(turn.cycles)][turn.from];
-            if !next.contains(&turn.to) {
-                next.push(turn.to);
+            for kind in [Kind::Car, Kind::Bicycle, Kind::Bus] {
+                let next: &mut Vec<LinkId> = &mut onward[list(kind)][turn.from];
+                if turn.takes(kind) && !next.contains(&turn.to) {
+                    next.push(turn.to);
+                }
             }
         }
         for next in onward.iter_mut().flatten() {
@@ -41,7 +52,7 @@ impl Chart {
         to: LinkId,
         cost: &[f64],
     ) -> Option<(Vec<LinkId>, f64)> {
-        let onward = &self.onward[usize::from(kind.is_bicycle())];
+        let onward = &self.onward[list(kind)];
         // Whole milliseconds, so that sums do not depend on their order.
         let price = |link: LinkId| ((cost[link] + TURN) * 1000.0) as u64;
         let mut best = vec![u64::MAX; onward.len()];
@@ -77,7 +88,7 @@ impl Chart {
     /// The links somebody can get to from `from` at all.
     #[must_use]
     pub fn reaches(&self, kind: Kind, from: LinkId) -> Vec<bool> {
-        let onward = &self.onward[usize::from(kind.is_bicycle())];
+        let onward = &self.onward[list(kind)];
         let mut seen = vec![false; onward.len()];
         let mut open = vec![from];
         seen[from] = true;
@@ -95,7 +106,7 @@ impl Chart {
     /// the link before each.
     #[must_use]
     pub fn tree(&self, kind: Kind, from: LinkId, cost: &[f64]) -> (Vec<LinkId>, Vec<LinkId>) {
-        let onward = &self.onward[usize::from(kind.is_bicycle())];
+        let onward = &self.onward[list(kind)];
         let price = |link: LinkId| ((cost[link] + TURN) * 1000.0) as u64;
         let mut best = vec![u64::MAX; onward.len()];
         let mut before = vec![usize::MAX; onward.len()];
@@ -146,10 +157,15 @@ struct Cap {
     most: f64,
 }
 
+/// So near to the place where it halts a bus stands.
+pub const HALTS: f64 = 0.8;
+
 /// A way with nobody else on it and every light green.
 pub struct Alone {
     kind: Kind,
     caps: Vec<Cap>,
+    /// Metres from the beginning to each link of the way.
+    begins: Vec<f64>,
     long: f64,
 }
 
@@ -163,10 +179,12 @@ impl Alone {
         limit: impl Fn(LinkId) -> f64,
     ) -> Self {
         let mut caps = Vec::new();
+        let mut begins = Vec::new();
         let mut run = 0.0;
         for (index, id) in way.iter().enumerate() {
             let link = network.link(*id);
             let most = limit(*id).min(kind.fastest()).max(1.0);
+            begins.push(run);
             caps.push(Cap {
                 begin: run,
                 end: run + link.length,
@@ -182,7 +200,7 @@ impl Alone {
                 let turns = network.onward[*id].iter().flatten();
                 turns
                     .map(|turn| &network.turns[*turn])
-                    .find(|turn| turn.to == *next && turn.cycles == kind.is_bicycle())
+                    .find(|turn| turn.to == *next && turn.takes(kind))
             });
             if let Some(turn) = turn {
                 caps.push(Cap {
@@ -197,6 +215,7 @@ impl Alone {
         Self {
             kind,
             caps,
+            begins,
             long: run,
         }
     }
@@ -207,9 +226,25 @@ impl Alone {
         self.long
     }
 
+    /// Metres from there to where the link at `leg` of the way begins.
+    #[must_use]
+    pub fn begins(&self, leg: usize) -> f64 {
+        self.begins[leg]
+    }
+
     /// Seconds from `begin` to `end`, both in metres along the way, setting out at `speed`.
     #[must_use]
     pub fn seconds(&self, begin: f64, end: f64, speed: f64) -> f64 {
+        self.drives(begin, end, speed, false)
+    }
+
+    /// The same if one stands still in the end.
+    #[must_use]
+    pub fn halts(&self, begin: f64, end: f64, speed: f64) -> f64 {
+        self.drives(begin, end - HALTS, speed, true)
+    }
+
+    fn drives(&self, begin: f64, end: f64, speed: f64, halts: bool) -> f64 {
         let (mut at, mut speed, mut ticks) = (begin, speed, 0_u32);
         while at < end && ticks < 20_000 {
             let mut most = speed + self.kind.pull(speed) * DT;
@@ -223,6 +258,9 @@ impl Alone {
                 } else if at < cap.end {
                     most = most.min(cap.most.max(speed - self.kind.need() * DT));
                 }
+            }
+            if halts {
+                most = most.min(self.kind.slows(speed, end + HALTS - at, 0.0));
             }
             speed = most;
             at += speed * DT;

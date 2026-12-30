@@ -192,7 +192,9 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
         return 0.0;
     };
     let world = &session.world;
-    let panel = Area::new(12.0, 66.0, LEFT, 326.0);
+    let has_buses = !world.demand.runs.is_empty();
+    let more = if has_buses { 3.0 * LINE } else { 0.0 };
+    let panel = Area::new(12.0, 66.0, LEFT, 326.0 + more);
     ui.panel(panel);
     let mut area = panel.inset(12.0);
     let heading = |ui: &mut Ui, area: &mut Area, text: &str, columns: [&str; 3]| {
@@ -209,11 +211,14 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
         ["on the way", "arrived", "lost each"],
     );
     let report = world.report();
-    let mut going = [0_usize; 3];
+    let mut going = [0_usize; Kind::COUNT];
     for one in world.vehicles.iter().flatten() {
         going[one.kind as usize] += 1;
     }
-    for kind in [Kind::Car, Kind::Lorry, Kind::Bicycle] {
+    let riders = report.of(Kind::Bus);
+    going[Kind::Bus as usize] = (riders.due - riders.arrived) as usize;
+    let kinds = Kind::ALL.into_iter();
+    for kind in kinds.filter(|kind| *kind != Kind::Bus || has_buses) {
         let fared = report.of(kind);
         let mut row = area.row(LINE);
         ui.text(
@@ -261,13 +266,17 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     heading(ui, &mut area, "", columns);
     let judged = [&game.imported, &game.before, &game.now];
     type Figure = fn(&Report) -> Fared;
-    let rows: [(&str, Figure); 4] = [
+    let rows: [(&str, Figure); 5] = [
         ("Cars", |report| report.kinds[0]),
         ("Lorries", |report| report.kinds[1]),
         ("Bicycles", |report| report.kinds[2]),
+        ("Bus riders", |report| report.kinds[3]),
         ("All", Report::all),
     ];
     for (name, figure) in rows {
+        if name == "Bus riders" && !has_buses {
+            continue;
+        }
         let mut row = area.row(LINE);
         let first = game
             .imported
@@ -297,6 +306,15 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
         ui.text(row.right(68.0), &text, 15.0, PAPER, Align::Right);
     }
     ui.text(row, "Arrived", 15.0, PAPER, Align::Left);
+    if has_buses {
+        let known = world.district.network.plain.lines.iter();
+        let text = if known.clone().all(|line| line.every.is_some()) {
+            "Buses come as often as the place says"
+        } else {
+            "How often buses come and who rides is made up"
+        };
+        ui.text(area.row(LINE), text, 13.0, FADED, Align::Left);
+    }
     area.row(6.0);
     if game.is_judging() {
         let mut row = area.row(LINE);
@@ -322,6 +340,7 @@ fn plural(kind: Kind) -> &'static str {
         Kind::Car => "Cars",
         Kind::Lorry => "Lorries",
         Kind::Bicycle => "Bicycles",
+        Kind::Bus => "Bus riders",
     }
 }
 
@@ -818,7 +837,12 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
     let link = network.link(id);
     let limit = world.plan.limit(&district, id);
     let to = network.name(link.to);
-    let about = format!("{:.0} m, towards {to}", link.length);
+    let mut about = format!("{:.0} m, towards {to}", link.length);
+    let buses = network.lines_on(id);
+    if !buses.is_empty() {
+        about = format!("{about}; bus {}", buses.join(", "));
+    }
+    let about = shortened(ui, &about, 14.0, 300.0);
     let bend = network.bends[id]
         .iter()
         .map(|bend| bend.radius)
@@ -833,7 +857,7 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         let strain = &now.verdict.strain;
         let (stood, longest, full) = (strain.stood[id], strain.longest[id], strain.full[id]);
         let text = format!(
-            "Stood here: drivers {:.0} min, cyclists {:.0} min",
+            "Stood here: in cars and buses {:.0} min, cyclists {:.0} min",
             stood[0] / 60.0,
             stood[1] / 60.0
         );
@@ -917,6 +941,7 @@ fn waited_for(behind: &[f64; Cause::COUNT]) -> Option<String> {
         Cause::Full => "those with no room to go on",
         Cause::Lane => "somebody in the wrong lane",
         Cause::Bicycle => "bicycles",
+        Cause::Bus => "a bus at its stop",
     };
     (minutes >= 1.0).then(|| format!("Lost behind {whom}: {minutes:.0} min"))
 }
@@ -1247,13 +1272,21 @@ fn vehicle_panel(ui: &mut Ui, game: &mut Game, trip: usize) {
     };
     let network = &world.district.network;
     let link = me.route[me.leg];
-    let name = ["A car", "A lorry", "Somebody on a bicycle"][me.kind as usize];
+    let bus = world.demand.trips[trip].run.map(|run| {
+        let line = &network.plain.lines[world.demand.runs[run].line];
+        (line, line.stops.get(world.errands[run].next))
+    });
+    let name = match bus {
+        Some((line, _)) => format!("Bus {}", line.name),
+        None => ["A car", "A lorry", "Somebody on a bicycle"][me.kind as usize].into(),
+    };
     let about = format!("on {}", road_name(network, link));
     let (speed, limit) = (me.speed * 3.6, world.plan.limit(&world.district, link));
     let most = f64::from(limit).min(me.kind.fastest() * 3.6);
     let why = if me.speed < 0.5 {
         match me.bound {
             Bound::Line => "It stands at the line.".into(),
+            Bound::Stop => "It stands at a stop.".into(),
             Bound::Behind => "It stands behind others.".into(),
             _ => "It is about to go.".into(),
         }
@@ -1266,7 +1299,7 @@ fn vehicle_panel(ui: &mut Ui, game: &mut Game, trip: usize) {
     };
     let begun = world.courses[trip].begun.unwrap_or(world.tick);
     let under_way = (world.tick - begun) as f64 / TICKS_PER_SECOND as f64;
-    let (area, closed) = side_panel(ui, 156.0, name, &about);
+    let (area, closed) = side_panel(ui, if bus.is_some() { 198.0 } else { 156.0 }, &name, &about);
     let mut area = area;
     if closed {
         game.choose(Chosen::Nothing);
@@ -1278,6 +1311,15 @@ fn vehicle_panel(ui: &mut Ui, game: &mut Game, trip: usize) {
     bar.size.y = 7.0;
     ui.bar(bar, (speed / most) as f32, BRASS);
     ui.text(area.row(LINE), &why, 14.0, PAPER, Align::Left);
+    if let Some((_, stop)) = bus {
+        let text = format!("{} people in it", world.people(me));
+        ui.text(area.row(LINE), &text, 14.0, PAPER, Align::Left);
+        let text = stop.map_or("No more stops here".into(), |stop| {
+            format!("Next stop: {}", stop.name)
+        });
+        let text = shortened(ui, &text, 14.0, area.size.x);
+        ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
+    }
     let text = format!("On the way for {}", time(under_way));
     ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
 }
@@ -1291,12 +1333,13 @@ fn causes(ui: &mut Ui) {
         (Bound::Gaining, "starting"),
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
+        (Bound::Stop, "a stop"),
     ];
-    let area = Area::new(LEFT + 24.0, 66.0, 540.0, 30.0);
+    let area = Area::new(LEFT + 24.0, 66.0, 610.0, 30.0);
     ui.panel(area);
     let mut row = area.inset(6.0);
     for (cause, name) in all {
-        let mut part = row.column(88.0);
+        let mut part = row.column(85.0);
         let mut dot = part.column(16.0);
         dot.at += Vec2::new(1.0, 5.0);
         dot.size = Vec2::splat(9.0);

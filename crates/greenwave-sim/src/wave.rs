@@ -54,7 +54,7 @@ pub fn approaches(district: &District, plan: &Plan, to: JunctionId) -> Vec<Appro
                 .turns
                 .iter()
                 .map(|turn| &network.turns[*turn])
-                .filter(|turn| turn.to == first && !turn.cycles && turn.way == Way::Through)
+                .filter(|turn| turn.to == first && turn.for_cars() && turn.way == Way::Through)
                 .map(|turn| turn.from)
                 .min_by_key(|link| (network.link(*link).class, *link));
             let Some(before) = before.filter(|link| !links.contains(link)) else {
@@ -76,7 +76,7 @@ pub fn road(district: &District, plan: &Plan, over: &Approach) -> Vec<Approach> 
         let from = one.links[one.links.len() - 1];
         network.onward[from].iter().flatten().any(|turn| {
             let turn = &network.turns[*turn];
-            turn.to == next.links[0] && turn.way == Way::Through && !turn.cycles
+            turn.to == next.links[0] && turn.way == Way::Through && turn.for_cars()
         })
     };
     let class = |one: &Approach| {
@@ -228,7 +228,7 @@ impl Approach {
             .turns
             .iter()
             .map(|turn| &network.turns[*turn])
-            .filter(|turn| turn.to == self.links[0] && !turn.cycles)
+            .filter(|turn| turn.to == self.links[0] && turn.for_cars())
             .min_by_key(|turn| {
                 (
                     turn.way != Way::Through,

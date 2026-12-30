@@ -245,6 +245,42 @@ impl Stage {
                     self.look(self.at(worst), 62.0, 0.7, 0.62);
                 }
             }
+            "bus" => {
+                self.begin("hammer-strasse")?;
+                self.game.finish_trials();
+                self.run(2_000);
+                // The next that stands at a stop with somebody behind it.
+                for _ in 0..1_200 {
+                    self.run(1);
+                    let world = &self.game.session.as_ref().ok_or("no session")?.world;
+                    let mut buses = world.vehicles.iter().flatten();
+                    let found = buses.find(|me| {
+                        let mut others = world.vehicles.iter().flatten();
+                        world.calls_here(me)
+                            && others.any(|other| world.before(other.trip) == Some(me.trip))
+                    });
+                    if let Some((trip, at)) = found.map(|me| (me.trip, world.position(me).0)) {
+                        self.game.choose(Chosen::Vehicle(trip));
+                        self.look(at, 95.0, 0.6, 0.65);
+                        return Ok(());
+                    }
+                }
+                return Err("no bus stops".into());
+            }
+            "bus-lane" => {
+                self.begin("eberstadt")?;
+                self.game.finish_trials();
+                self.run(2_400);
+                let session = self.game.session.as_ref().ok_or("no session")?;
+                let links = session.world.district.network.links();
+                let link = (0..links.len())
+                    .filter(|link| links[*link].bus_lanes().next().is_some())
+                    .max_by(|a, b| links[*a].length.total_cmp(&links[*b].length))
+                    .ok_or("no bus lane")?;
+                let at = links[link].place(0, links[link].length / 2.0).0;
+                self.game.choose(Chosen::Road(link));
+                self.look(at, 140.0, 0.4, 0.8);
+            }
             "junction" | "changed" | "losses" | "slow" | "close" | "vehicle" | "road" => {
                 self.begin("kolde-ring")?;
                 self.game.finish_trials();
@@ -428,7 +464,9 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 26] = [
+const PICTURES: [&str; 28] = [
+    "bus",
+    "bus-lane",
     "title",
     "lesson",
     "lesson-passed",

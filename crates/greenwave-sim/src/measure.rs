@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::network::{LinkId, Network};
 use crate::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND, Vehicle};
-use crate::world::World;
+use crate::world::{Course, World};
 
-/// How one kind of vehicle fared.
+/// How those fared who took one kind of vehicle. Of a bus its riders count, not itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Fared {
     /// How many wanted to set out by now, and how many have arrived.
@@ -42,7 +42,7 @@ impl Fared {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Report {
     /// By [`Kind`].
-    pub kinds: [Fared; 3],
+    pub kinds: [Fared; Kind::COUNT],
 }
 
 impl Report {
@@ -59,6 +59,9 @@ impl Report {
         {
             if trip.due >= world.tick {
                 break;
+            }
+            if trip.run.is_some() {
+                continue;
             }
             let fared = &mut report.kinds[trip.kind as usize];
             fared.due += 1;
@@ -77,7 +80,56 @@ impl Report {
                 fared.empty += trip.empty * (gone / all).clamp(0.0, 1.0);
             }
         }
+        report.kinds[Kind::Bus as usize] = Self::riders(world);
         report
+    }
+
+    /// How those fared who go by bus, from when they are at the stop: whoever waits longer than he
+    /// would if the bus had the roads for itself loses that time too.
+    fn riders(world: &World) -> Fared {
+        let seconds = |ticks: u64| ticks as f64 / TICKS_PER_SECOND as f64;
+        let network = &world.district.network;
+        // How far those have come who sit in a bus, by the length of its links.
+        let mut come = vec![0.0; world.demand.riders.len()];
+        for me in world.vehicles.iter().flatten() {
+            if let Some(run) = world.demand.trips[me.trip].run {
+                for rider in &world.errands[run].aboard {
+                    come[*rider] = me.done + me.at;
+                }
+            }
+        }
+        let places: Vec<Vec<f64>> = (network.plain.lines.iter())
+            .map(|line| {
+                let stops = line.stops.iter();
+                let stops = stops.map(|stop| line.before(network, stop.leg) + stop.at);
+                stops
+                    .chain([line.before(network, line.way.len())])
+                    .collect()
+            })
+            .collect();
+        let mut fared = Fared::default();
+        for ((rider, course), at) in world.demand.riders.iter().zip(&world.rides).zip(come) {
+            if rider.due >= world.tick {
+                continue;
+            }
+            fared.due += 1;
+            fared.taken += seconds(course.ended.unwrap_or(world.tick) - rider.due);
+            fared.empty += match course {
+                Course { ended: Some(_), .. } => {
+                    fared.arrived += 1;
+                    rider.waits + rider.rides
+                }
+                Course { begun: Some(_), .. } => {
+                    let places = &places[rider.line];
+                    let on = rider.on.map_or(0.0, |stop| places[stop]);
+                    let off = places[rider.off.unwrap_or(places.len() - 1)];
+                    let share = (at - on) / (off - on).max(1.0);
+                    rider.waits + rider.rides * share.clamp(0.0, 1.0)
+                }
+                _ => rider.waits.min(seconds(world.tick - rider.due)),
+            };
+        }
+        fared
     }
 
     #[must_use]
@@ -97,6 +149,7 @@ impl Report {
     pub fn all(&self) -> Fared {
         let mut all = self.motors();
         all.add(&self.kinds[2]);
+        all.add(&self.kinds[3]);
         all
     }
 }
@@ -104,7 +157,8 @@ impl Report {
 /// Where the network strains, summed over the hour.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Strain {
-    /// Vehicle seconds stood on each link: in cars and lorries, and on bicycles.
+    /// Seconds people stood on each link: in cars, lorries and buses, and on bicycles. A bus counts
+    /// by those who ride in it, and not while it is at its stop.
     pub stood: Vec<[f64; 2]>,
     /// The same by movement of the junction it leads to.
     pub movements: Vec<Vec<f64>>,

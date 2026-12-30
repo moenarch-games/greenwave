@@ -78,17 +78,22 @@ const AFTER: f64 = 130.0;
 
 fn alone(district: &Arc<District>) {
     let network = &district.network;
-    let mut passed: [[Vec<f64>; 2]; 3] = Default::default();
-    let mut waited: [Vec<f64>; 3] = Default::default();
-    let mut gains: [[Vec<f64>; 2]; 3] = Default::default();
+    let mut passed: [[Vec<f64>; 2]; Kind::COUNT] = Default::default();
+    let mut waited: [Vec<f64>; Kind::COUNT] = Default::default();
+    let mut gains: [[Vec<f64>; 2]; Kind::COUNT] = Default::default();
+    // Buses keep to their lines and stops.
     for (kind, seed) in Kind::ALL
         .into_iter()
+        .filter(|kind| *kind != Kind::Bus)
         .flat_map(|kind| (1..=3).map(move |seed| (kind, seed)))
     {
         let mut demand = Demand::new(district, Hour::Midday, seed, 1.0);
         // One every twenty seconds, all of a kind.
         let mut next = 0;
         demand.trips.retain_mut(|trip| {
+            if trip.kind == Kind::Bus {
+                return false;
+            }
             let fits = trip.kind.is_bicycle() == kind.is_bicycle() && trip.due >= next;
             if fits {
                 next = trip.due + 20 * TICKS_PER_SECOND;
@@ -138,7 +143,7 @@ fn alone(district: &Arc<District>) {
                             .iter()
                             .flatten()
                             .map(|turn| &network.turns[*turn])
-                            .find(|turn| turn.to == link && turn.cycles == kind.is_bicycle());
+                            .find(|turn| turn.to == link && turn.takes(kind));
                         if let Some(turn) = turn
                             && turn.way == Way::Through
                         {
@@ -233,7 +238,7 @@ fn greens(district: &Arc<District>, volume: f64, only_straight: bool) {
                 for lane in network.link(link).car_lanes() {
                     let turns = &network.onward[link][lane];
                     let green = turns.iter().any(|turn| {
-                        !network.turns[*turn].cycles && world.light(*turn) == Some(Light::Green)
+                        network.turns[*turn].for_cars() && world.light(*turn) == Some(Light::Green)
                     });
                     let key = (link, lane);
                     let list = &world.on_lane[network.lane(link, lane)];

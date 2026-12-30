@@ -110,7 +110,7 @@ impl District {
         controls: Vec<Control>,
     ) -> Self {
         Self {
-            hash: network.hash(),
+            hash: network.hash_with_lines(),
             chart,
             counts,
             traffic,
@@ -357,10 +357,13 @@ pub fn main_road(network: &Network, junction: JunctionId) -> BTreeSet<LinkId> {
 pub fn yields(network: &Network, control: &Control, a: &Turn, b: &Turn) -> bool {
     let first = |turn: &Turn| (turn.from, turn.from_lane, turn.to, turn.to_lane);
     if a.from == b.from {
-        return match (a.cycles, b.cycles) {
+        return match ((a.cycles, a.buses), (b.cycles, b.buses)) {
             // A car that turns lets the bicycles beside it go on; one that turns left lets the cars.
-            (false, true) => a.way == Way::Right && b.way != Way::Left,
-            (true, false) => !(b.way == Way::Right && a.way != Way::Left),
+            ((false, _), (true, _)) => a.way == Way::Right && b.way != Way::Left,
+            ((true, _), (false, _)) => !(b.way == Way::Right && a.way != Way::Left),
+            // A bus comes out of its lane before the cars.
+            ((_, false), (_, true)) => b.way != Way::Left,
+            ((_, true), (_, false)) => a.way == Way::Left,
             _ => first(a) > first(b),
         };
     }
@@ -414,6 +417,8 @@ impl Shut {
             Kind::Lorry => true,
             Kind::Car => self >= Self::Motors,
             Kind::Bicycle => self == Self::All,
+            // Its line goes there, whatever the sign says.
+            Kind::Bus => false,
         }
     }
 
@@ -944,6 +949,9 @@ fn allows(found: &Network, link: LinkId, lanes: &[Lane]) -> Result<(), String> {
 /// Refuses lanes by which somebody could no longer get to where he goes.
 fn still_reaches(old: &District, new: &District) -> Result<(), String> {
     let (before, after) = (&old.network, &new.network);
+    if let Some(line) = after.plain.lines.iter().find(|line| !line.is_open(after)) {
+        return Err(format!("the buses of line {} go that way", line.name));
+    }
     for kind in [Kind::Car, Kind::Bicycle] {
         let closes =
             |link: &LinkId| before.link(*link).takes(kind) && !after.link(*link).takes(kind);

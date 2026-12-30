@@ -41,6 +41,8 @@ const COATS: [u32; 8] = [
     0x1fa3a3, 0xe07a1f, 0x7a4fb0, 0xd23f6a, 0xe6c229, 0x2f6fb5, 0xd9d9d2, 0x5b8f3a,
 ];
 const IVORY: u32 = 0xe9dcb4;
+/// All of one company.
+const BUSES: u32 = 0xc8402c;
 
 /// Where the parts of a vehicle have got to, from one picture to the next.
 #[derive(Clone, Copy, Debug)]
@@ -194,6 +196,7 @@ impl Traffic {
         let (name, tint) = match me.kind {
             Kind::Car => look(me.trip),
             Kind::Lorry => ("tractor", pick(&TRACTORS, chance(me.trip as u64, 63))),
+            Kind::Bus => ("bus", rgb(BUSES)),
             Kind::Bicycle => ("", pick(&COATS, chance(me.trip as u64, 64))),
         };
         let body = (!name.is_empty()).then(|| kit.body(name));

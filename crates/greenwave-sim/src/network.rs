@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
+use crate::bus::Line;
 use crate::geometry::{self, Bend, along, bend, crossing, heading, length, side};
 use crate::hash::Hasher;
 use crate::scenery::{Building, Scenery};
@@ -33,7 +34,7 @@ pub enum Use {
     Traffic,
     /// Bicycles alone: a lane, or a track beside the carriageway.
     Bicycles,
-    /// Buses, which the game does not run yet, and bicycles.
+    /// Buses, and bicycles where they have nothing of their own.
     Buses,
 }
 
@@ -203,13 +204,27 @@ impl Link {
         !self.lanes.is_empty()
     }
 
+    /// The lanes for buses alone.
+    pub fn bus_lanes(&self) -> impl DoubleEndedIterator<Item = usize> + Clone + '_ {
+        (0..self.lanes.len()).filter(|lane| self.lanes[*lane].of == Use::Buses)
+    }
+
+    /// The lanes somebody with an engine may use from the one end to the other, from the kerb.
+    pub fn lanes_for(&self, kind: Kind) -> impl DoubleEndedIterator<Item = usize> + Clone + '_ {
+        (0..self.lanes.len()).filter(move |lane| {
+            let lane = &self.lanes[*lane];
+            let is_own = lane.of == Use::Buses && kind == Kind::Bus;
+            lane.short.is_none() && (lane.of == Use::Traffic || is_own)
+        })
+    }
+
     /// Whether this kind of vehicle may go this way.
     #[must_use]
     pub fn takes(&self, kind: Kind) -> bool {
         if kind.is_bicycle() {
             self.cycle_lane().is_some()
         } else {
-            self.for_cars()
+            self.lanes_for(kind).next().is_some()
         }
     }
 
@@ -287,8 +302,10 @@ pub struct Turn {
     pub to: LinkId,
     pub to_lane: usize,
     pub way: Way,
-    /// For bicycles alone; the others are for cars alone.
+    /// For bicycles alone.
     pub cycles: bool,
+    /// For buses alone, out of a lane of their own.
+    pub buses: bool,
     pub path: Vec<DVec2>,
     pub length: f64,
     /// The radius of its bend; without end where it goes straight on.
@@ -296,6 +313,23 @@ pub struct Turn {
     /// Which of its junction's movements it belongs to.
     pub movement: usize,
     pub conflicts: Vec<Conflict>,
+}
+
+impl Turn {
+    /// Whether everybody with an engine may take it.
+    #[must_use]
+    pub fn for_cars(&self) -> bool {
+        !self.cycles && !self.buses
+    }
+
+    #[must_use]
+    pub fn takes(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Bicycle => self.cycles,
+            Kind::Bus => !self.cycles,
+            Kind::Car | Kind::Lorry => self.for_cars(),
+        }
+    }
 }
 
 /// What a signal head at a junction speaks to: all who come from one road and turn alike.
@@ -360,6 +394,8 @@ pub struct Plain {
     /// The junctions that have signals.
     pub signals: BTreeSet<JunctionId>,
     pub gates: Vec<Gate>,
+    #[serde(default)]
+    pub lines: Vec<Line>,
     pub buildings: Vec<Building>,
     #[serde(default)]
     pub scenery: Scenery,
@@ -512,7 +548,18 @@ impl Network {
         self.first_lane[link] + lane
     }
 
-    /// What tells one network from another.
+    /// The names of the bus lines that go along a link.
+    #[must_use]
+    pub fn lines_on(&self, link: LinkId) -> Vec<&str> {
+        let lines = self.plain.lines.iter();
+        let on_it = lines.filter(|line| line.way.contains(&link));
+        let mut names: Vec<&str> = on_it.map(|line| line.name.as_str()).collect();
+        names.dedup();
+        names
+    }
+
+    /// What tells one network from another. Its bus lines and the turns that only buses take are
+    /// left out, for the signals a place is found with follow from it.
     #[must_use]
     pub fn hash(&self) -> u64 {
         let mut hasher = Hasher::default();
@@ -530,12 +577,32 @@ impl Network {
             hasher.real(link.homes);
             hasher.real(link.jobs);
         }
-        for turn in &self.turns {
+        for turn in self.turns.iter().filter(|turn| !turn.buses) {
             hasher.word(turn.from_lane as u64);
             hasher.word(turn.to_lane as u64);
             hasher.real(turn.length);
             hasher.real(turn.radius.min(1e9));
-            hasher.word(turn.conflicts.len() as u64);
+            let others = turn.conflicts.iter();
+            let others = others.filter(|other| !self.turns[other.with].buses);
+            hasher.word(others.count() as u64);
+        }
+        hasher.finish()
+    }
+
+    /// The same with its bus lines, which a save depends on as well.
+    #[must_use]
+    pub fn hash_with_lines(&self) -> u64 {
+        let mut hasher = Hasher::default();
+        hasher.word(self.hash());
+        for line in &self.plain.lines {
+            hasher.word(line.way.len() as u64);
+            for link in &line.way {
+                hasher.word(*link as u64);
+            }
+            for stop in &line.stops {
+                hasher.word(stop.leg as u64);
+                hasher.real(stop.at);
+            }
         }
         hasher.finish()
     }
@@ -559,28 +626,30 @@ impl Network {
             .collect();
         if link.for_cars() && !cars.is_empty() {
             for (lane, to, to_lane, way) in lanes_onward(link, &cars, links) {
-                found.push((lane, to, to_lane, way, false));
+                found.push((lane, to, to_lane, way, Use::Traffic));
             }
         }
         if let Some(lane) = link.cycle_lane() {
             for &(angle, to) in &exits {
                 if let Some(to_lane) = links[to].cycle_lane() {
-                    found.push((lane, to, to_lane, way_of(angle, &exits), true));
+                    found.push((lane, to, to_lane, way_of(angle, &exits), Use::Bicycles));
                 }
             }
         }
+
+        found.extend(buses_onward(link, &exits, links));
 
         // A signal can speak to those turning left apart from the rest only if they have a lane.
         let own_left = link.car_lanes().any(|lane| {
             let mut ways = found
                 .iter()
-                .filter(|(at, .., cycles)| *at == lane && !cycles)
+                .filter(|(at, .., of)| *at == lane && *of == Use::Traffic)
                 .map(|(_, _, _, way, _)| *way)
                 .peekable();
             ways.peek().is_some() && ways.all(|way| way >= Way::Left)
         });
         let junction = link.to;
-        for (from_lane, to, to_lane, way, cycles) in found {
+        for (from_lane, to, to_lane, way, of) in found {
             let (start, out) =
                 self.plain.links[from].place(from_lane, link_end(&self.plain.links[from]));
             let (end, into) = self.plain.links[to].place(to_lane, 0.0);
@@ -600,7 +669,7 @@ impl Network {
             } else {
                 geometry::fillet(angle, room).max(length / angle)
             };
-            let left = own_left && way >= Way::Left && !cycles;
+            let left = own_left && way >= Way::Left && of == Use::Traffic;
             let id = self.turns.len();
             let movements = &mut self.junctions[junction].movements;
             let movement = movements
@@ -624,7 +693,8 @@ impl Network {
                 to,
                 to_lane,
                 way,
-                cycles,
+                cycles: of == Use::Bicycles,
+                buses: of == Use::Buses,
                 path,
                 length,
                 radius,
@@ -669,6 +739,33 @@ impl Network {
 
 fn link_end(link: &Link) -> f64 {
     link.length
+}
+
+/// Where buses go on from a lane of their own: straight on, and to a side where no lane for cars
+/// lies between; else they have to change lanes before. As [`lanes_onward`].
+fn buses_onward(
+    link: &Link,
+    exits: &[(f64, LinkId)],
+    links: &[Link],
+) -> Vec<(usize, LinkId, usize, Way, Use)> {
+    let mut found = Vec::new();
+    for lane in link.bus_lanes() {
+        let cars = |lanes: &[Lane]| lanes.iter().any(|lane| lane.of == Use::Traffic);
+        for (angle, to) in exits {
+            let way = way_of(*angle, exits);
+            let is_open = match way {
+                Way::Through => true,
+                Way::Right => !cars(&link.lanes[..lane]),
+                Way::Left | Way::Back => !cars(&link.lanes[lane + 1..]),
+            };
+            let road = &links[*to];
+            let there = road.bus_lanes().next().or_else(|| road.full_lanes().next());
+            if let Some(there) = there.filter(|_| is_open) {
+                found.push((lane, *to, there, way, Use::Buses));
+            }
+        }
+    }
+    found
 }
 
 fn way_of(angle: f64, exits: &[(f64, LinkId)]) -> Way {
@@ -807,7 +904,7 @@ impl Network {
         for turn in &self.onward[link][lane] {
             let turn = &self.turns[*turn];
             match turn.way {
-                _ if turn.cycles => {}
+                _ if !turn.for_cars() => {}
                 Way::Right => arrows.right = true,
                 Way::Through => arrows.through = true,
                 Way::Left | Way::Back => arrows.left = true,

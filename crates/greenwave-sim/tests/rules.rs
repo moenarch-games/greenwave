@@ -124,7 +124,7 @@ fn a_file_becomes_two_crossings_with_signals() {
     let turns = network.junctions[first]
         .turns
         .iter()
-        .filter(|turn| !network.turns[**turn].cycles);
+        .filter(|turn| network.turns[**turn].for_cars());
     assert_eq!(turns.count(), 12);
     assert_eq!(network.plain.gates.len(), 6);
 }
@@ -224,7 +224,9 @@ fn cars_and_bicycles_hold_each_other_up() {
 fn alone_on_the_road_nobody_loses_much() {
     let bundled = &DISTRICTS[0];
     let district = bundled.open();
-    let mut demand = (*bundled.demand(&district, Hour::Midday, 1)).clone();
+    let mut demand = (*bundled.demand(&district, Hour::Midday, 1))
+        .clone()
+        .without_buses();
     // One every minute.
     let mut next = 0;
     demand.trips.retain(|trip| {

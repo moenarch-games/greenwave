@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
+use crate::bus::{Rider, Run, Timetable};
 use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
 use crate::network::{Class, LinkId, Network};
@@ -45,7 +46,7 @@ impl Hour {
     }
 
     /// How much more leads into town than out of it.
-    fn tide(self) -> f64 {
+    pub(crate) fn tide(self) -> f64 {
         [0.35, 0.0, -0.35][self as usize]
     }
 
@@ -72,6 +73,8 @@ pub struct Trip {
     pub arrives_at: f64,
     /// Seconds the way takes on empty roads as imported, without a signal or anybody to wait for.
     pub empty: f64,
+    /// For a bus, which of the hour's it is.
+    pub run: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,6 +86,9 @@ pub struct Demand {
     pub end: u64,
     /// In the order they set out.
     pub trips: Vec<Trip>,
+    pub runs: Vec<Run>,
+    /// Who rides the buses.
+    pub riders: Vec<Rider>,
 }
 
 /// A place where trips begin or end.
@@ -118,6 +124,12 @@ impl Demand {
     /// The trips of `hour` in `district`; `volume` makes them more or fewer than usual.
     #[must_use]
     pub fn new(district: &District, hour: Hour, seed: u64, volume: f64) -> Self {
+        Self::with_buses(district, hour, seed, volume, 1.0)
+    }
+
+    /// The same with buses that come more or less often.
+    #[must_use]
+    pub fn with_buses(district: &District, hour: Hour, seed: u64, volume: f64, buses: f64) -> Self {
         let district = district.as_found();
         let network = &district.network;
         let mut trips = Vec::new();
@@ -182,17 +194,12 @@ impl Demand {
                     to: target.link,
                     arrives_at: target.at,
                     empty: empty.max(1.0),
+                    run: None,
                 });
             }
         }
-        trips.sort_by_key(|trip| (trip.due, trip.kind, trip.from, trip.to));
-        Self {
-            hour,
-            seed,
-            span: SPAN,
-            end: END,
-            trips,
-        }
+        let table = Timetable::new(network, hour, seed, SPAN, buses);
+        Self::of(network, hour, seed, [SPAN, END], trips, table)
     }
 
     /// The trips of a place where it is known who goes where: as many as its streams say, one
@@ -242,9 +249,47 @@ impl Demand {
                     to,
                     arrives_at: network.link(to).length,
                     empty: empty.max(1.0),
+                    run: None,
                 }));
             }
         }
+        let table = Timetable::new(network, hour, seed, span, 1.0);
+        Self::of(network, hour, seed, [span, end], trips, table)
+    }
+
+    /// The same people without the buses and those who ride them.
+    #[must_use]
+    pub fn without_buses(mut self) -> Self {
+        self.trips.retain(|trip| trip.run.is_none());
+        self.runs.clear();
+        self.riders.clear();
+        self
+    }
+
+    /// The people of an hour in the order they set out, the buses among them.
+    fn of(
+        network: &Network,
+        hour: Hour,
+        seed: u64,
+        [span, end]: [u64; 2],
+        mut trips: Vec<Trip>,
+        table: Timetable,
+    ) -> Self {
+        let buses = table.runs.iter().zip(&table.due).enumerate();
+        trips.extend(buses.map(|(index, (run, due))| {
+            let way = &network.plain.lines[run.line].way;
+            let to = way[way.len() - 1];
+            Trip {
+                due: *due,
+                kind: Kind::Bus,
+                from: way[0],
+                leaves_at: 0.0,
+                to,
+                arrives_at: network.link(to).length,
+                empty: run.ends,
+                run: Some(index),
+            }
+        }));
         trips.sort_by_key(|trip| (trip.due, trip.kind, trip.from, trip.to));
         Self {
             hour,
@@ -252,6 +297,8 @@ impl Demand {
             span,
             end,
             trips,
+            runs: table.runs,
+            riders: table.riders,
         }
     }
 }
@@ -310,6 +357,16 @@ pub(crate) fn suits(origin: &End, target: &End) -> f64 {
     ahead * same
 }
 
+/// The middle of the district, and where from there town lies: on one side of it, always the same.
+pub(crate) fn town(network: &Network) -> (DVec2, DVec2) {
+    let gates = &network.plain.gates;
+    let places = gates.iter().map(|gate| network.junctions[gate.junction].at);
+    let centre = places.sum::<DVec2>() / gates.len().max(1) as f64;
+    let mut scatter = Scatter::new(network.hash(), 2);
+    let angle = scatter.between(0.0, std::f64::consts::TAU);
+    (centre, DVec2::new(libm::cos(angle), libm::sin(angle)))
+}
+
 /// Where trips begin and where they end, each with how many an hour.
 #[allow(clippy::type_complexity)]
 pub(crate) fn ends(
@@ -318,18 +375,7 @@ pub(crate) fn ends(
     bicycles: bool,
 ) -> (Vec<(End, f64)>, Vec<(End, f64)>) {
     let (mut origins, mut targets) = (Vec::new(), Vec::new());
-    let centre = {
-        let gates = &network.plain.gates;
-        gates
-            .iter()
-            .map(|gate| network.junctions[gate.junction].at)
-            .sum::<DVec2>()
-            / gates.len().max(1) as f64
-    };
-    // Town lies on one side of the district, always the same one.
-    let mut scatter = Scatter::new(network.hash(), 2);
-    let angle = scatter.between(0.0, std::f64::consts::TAU);
-    let town = DVec2::new(libm::cos(angle), libm::sin(angle));
+    let (centre, town) = town(network);
     for gate in &network.plain.gates {
         let place = network.junctions[gate.junction].at;
         let side = libm::cos(bend(town, place - centre));
