@@ -22,8 +22,6 @@ enum What {
     Shut(Shut, bool),
     /// Signals run so, and whether they know of buses.
     Runs(Runs, bool),
-    /// People on foot have green at once, and nobody drives.
-    WalkApart,
     /// Help at a crossing, and whether an island is added.
     Help(Guard, bool),
 }
@@ -45,8 +43,6 @@ impl What {
             Self::Help(Guard::Zebra, false),
             Self::Help(Guard::Zebra, true),
             Self::Help(Guard::Gap, true),
-            Self::Help(Guard::Button, false),
-            Self::WalkApart,
         ];
         marks
             .flatten()
@@ -59,11 +55,9 @@ impl What {
     fn name(self) -> String {
         let (name, whole) = match self {
             Self::Mark(tool, whole) => (tool.name(), whole),
-            Self::WalkApart => ("On foot: green for all at once", false),
             Self::Help(Guard::Zebra, false) => ("On foot: a zebra crossing", false),
             Self::Help(Guard::Zebra, true) => ("On foot: a zebra crossing with an island", false),
-            Self::Help(Guard::Gap, _) => ("On foot: an island", false),
-            Self::Help(Guard::Button, _) => ("On foot: a signal with a button", false),
+            Self::Help(..) => ("On foot: an island", false),
             Self::Shut(Shut::Lorries, whole) => ("Closed to lorries", whole),
             Self::Shut(Shut::Motors, whole) => ("Closed to cars and lorries", whole),
             Self::Shut(Shut::All, whole) => ("Closed to all", whole),
@@ -112,7 +106,7 @@ impl What {
                 let shut = Some(shut);
                 Some(plan.with(district, &Command::SetShut { links, shut }))
             }
-            Self::Runs(..) | Self::WalkApart | Self::Help(..) => None,
+            Self::Runs(..) | Self::Help(..) => None,
         }
     }
 
@@ -143,17 +137,8 @@ impl What {
         Some(Plan::default().with(district, &command))
     }
 
-    /// The plan with it done at `junction`, if a bus comes there or it is for people on foot.
+    /// The plan with it done at `junction`, if a bus comes there.
     fn plan_at(self, district: &Arc<District>, junction: JunctionId) -> Option<Plan> {
-        if self == Self::WalkApart {
-            let Control::Signals(old) = &district.controls[junction] else {
-                return None;
-            };
-            let new = old.with_walk(&district.network, junction, true);
-            let control = Some(Control::Signals(new));
-            let command = Command::SetControl { junction, control };
-            return Plan::default().with(district, &command).ok();
-        }
         let (Self::Runs(runs, buses), Control::Signals(old)) = (self, &district.controls[junction])
         else {
             return None;

@@ -116,8 +116,6 @@ pub enum Step {
     Runs(JunctionId, Runs, bool),
     /// Help for people on foot in the middle of the road from one junction to the next.
     Help(Help, [JunctionId; 2]),
-    /// A green in which everybody on foot walks and nobody drives.
-    WalkApart(JunctionId),
 }
 
 /// The plan of somebody who does this and no more.
@@ -168,16 +166,6 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
                 Command::SetHelp {
                     crossing,
                     help: Some(help),
-                }
-            }
-            Step::WalkApart(junction) => {
-                let Control::Signals(found) = plan.control(marked, junction) else {
-                    return Err(failed("no signals there".into()));
-                };
-                let programme = found.with_walk(&marked.network, junction, true);
-                Command::SetControl {
-                    junction,
-                    control: Some(Control::Signals(programme)),
                 }
             }
             Step::Greens(junction, greens) => {

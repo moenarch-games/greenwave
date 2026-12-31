@@ -442,9 +442,6 @@ fn road_name(network: &Network, link: LinkId) -> String {
 
 /// Who has green in a phase: the sides they come from.
 fn told(network: &Network, junction: JunctionId, green: u64) -> String {
-    if green == 0 {
-        return "Everybody on foot".into();
-    }
     let movements = &network.junctions[junction].movements;
     let mut straight: Vec<&str> = Vec::new();
     let mut left: Vec<&str> = Vec::new();
@@ -523,13 +520,13 @@ fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
     area.row(6.0);
     let mut row = area.row(30.0);
     if is_changed {
-        if ui.button(row.column(88.0), "As found", false) {
+        if ui.button(row.column(110.0), "As found", false) {
             game.set(junction, None);
         }
     } else {
-        ui.disabled(row.column(88.0), "As found");
+        ui.disabled(row.column(110.0), "As found");
     }
-    row.column(6.0);
+    row.column(10.0);
     let arriving = &district.network.junctions[junction].arriving;
     let has_buses = arriving
         .iter()
@@ -537,28 +534,12 @@ fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
     if let Control::Signals(programme) = &control
         && (has_buses || programme.buses)
     {
-        let button = row.column(104.0);
+        let button = row.column(150.0);
         if button.contains(ui.pointer) {
             beside(ui, button.at.y, words::BUSES_FIRST);
         }
         if ui.button(button, "Buses first", programme.buses) {
             game.buses_first(!programme.buses);
-            return;
-        }
-        row.column(6.0);
-    }
-    let walkers = game.session.as_ref();
-    let has_walkers = walkers.is_some_and(|one| !one.world.demand.strolls.is_empty());
-    if let Control::Signals(programme) = &control
-        && (has_walkers || programme.walks_apart())
-    {
-        let button = row.column(128.0);
-        let is_apart = programme.walks_apart();
-        if button.contains(ui.pointer) {
-            beside(ui, button.at.y, words::WALK_APART);
-        }
-        if ui.button(button, "All on foot at once", is_apart) {
-            game.walk_apart(!is_apart);
         }
     }
 }
@@ -1072,6 +1053,10 @@ fn on_foot(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
         ];
         for (guard, island, label, wide) in choices {
             let help = Help { guard, island };
+            // Only where the map has one.
+            if guard == Guard::Button && as_found.guard != guard {
+                continue;
+            }
             let button = row.column(wide);
             row.column(4.0);
             let refused = helps(&district, &world.plan, one, help).err();

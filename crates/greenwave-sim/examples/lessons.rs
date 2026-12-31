@@ -1,7 +1,7 @@
 //! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…] [--do STEPS…]`.
 //! Each lesson is to be passed by those who do what it teaches and failed by those who do not. With `--do`
 //! only the plans given: steps joined by `+`, such as `ShortLeft:1-0+Motors:5-4+0:30/20`,
-//! `Island:1-2` or `0:walk`.
+//! `Island:1-2`.
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -45,9 +45,6 @@ const ENGINEERS: [Engineer; 20] = [
 fn step(text: &str) -> Option<Step> {
     let (what, place) = text.split_once(':')?;
     if let Ok(junction) = what.parse() {
-        if place == "walk" {
-            return Some(Step::WalkApart(junction));
-        }
         // `2:Answers`, or `2:Fixed/buses` where they know of buses.
         let (way, more) = place.split_once('/').unwrap_or((place, ""));
         let runs = Runs::ALL
@@ -66,7 +63,6 @@ fn step(text: &str) -> Option<Step> {
         "Island" => return help(Guard::Gap, true),
         "Zebra" => return help(Guard::Zebra, false),
         "ZebraIsland" => return help(Guard::Zebra, true),
-        "Button" => return help(Guard::Button, false),
         _ => {}
     }
     let shut = Shut::ALL

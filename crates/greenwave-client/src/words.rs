@@ -143,7 +143,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "A gap over the whole road comes seldom when a car passes every four seconds. At a zebra \
                 whoever drives stops instead, and loses a few seconds. It is worth its price where many cross; \
                 in the quiet places the same money helps a handful.",
-        found: "@ZEBRA@",
+        found: "Try it in a district: in Kolde-Ring in the evening: Delpstraße before Huberstraße.",
     },
     Taught {
         id: "island",
@@ -154,7 +154,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "With an island one waits for two short gaps and not for one long one, and nobody has to \
                 stop. A zebra crossing takes from those who drive, and the more so the more people come. An island \
                 takes only room, two metres of it, which most roads do not have.",
-        found: "@ISLAND@",
+        found: "Try it in a district: in Eberstadt at midday: Pfungstädter Straße before Marienburgstraße.",
     },
 ];
 
@@ -203,11 +203,6 @@ pub const BUSES_FIRST: &str = "A bus says that it comes, and its green waits for
      once a cycle at most. Under Pressure it counts as many as ride in it. The cross street gives \
      the time.";
 
-/// What the button does that sets a whole road.
-/// What a phase for people on foot alone does.
-pub const WALK_APART: &str = "All who walk have green at once and nobody drives, so whoever turns finds \
-     nobody in his way. That costs a phase: everybody waits longer for the next green.";
-
 /// What helps people over a road, and whom it costs time.
 #[must_use]
 pub fn help(help: Help) -> &'static str {
@@ -226,12 +221,12 @@ pub fn help(help: Help) -> &'static str {
         }
         (Guard::Zebra, true) => "Whoever drives has to stop, for one half of the road at a time.",
         (Guard::Button, _) => {
-            "A signal that turns red for the road some seconds after somebody has pressed its button, \
-             and not again for twenty seconds."
+            "A signal of its own, which is red for the road after somebody pressed its button."
         }
     }
 }
 
+/// What the button does that sets a whole road.
 pub const WAVE: &str = "A green wave: one cycle for all signals on this road, each turning green \
      as those from the one before arrive. The other direction pays.";
 

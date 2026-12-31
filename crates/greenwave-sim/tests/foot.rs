@@ -5,7 +5,7 @@ use std::sync::Arc;
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::foot::{Guard, Help, Paths, Step};
 use greenwave_sim::network::Control;
-use greenwave_sim::plan::{BUTTON, Command, District, ISLAND, Plan, ZEBRA};
+use greenwave_sim::plan::{Command, District, ISLAND, Plan, ZEBRA};
 use greenwave_sim::scenario::DISTRICTS;
 use greenwave_sim::signal::{Programme, Runs};
 use greenwave_sim::vehicle::Place;
@@ -191,7 +191,6 @@ fn help_costs_what_it_says_and_nothing_once_it_is_taken_back() {
         (Guard::Zebra, false, ZEBRA),
         (Guard::Gap, true, ISLAND),
         (Guard::Zebra, true, ZEBRA + ISLAND),
-        (Guard::Button, false, BUTTON),
     ] {
         let (crossing, plan) = helped(&district, Help { guard, island });
         assert_eq!(plan.cost(&district), cost);
@@ -234,43 +233,4 @@ fn a_zebra_crossing_is_for_narrow_and_slow_roads_without_signals() {
         }
     }
     assert!(refused > 0);
-}
-
-#[test]
-fn green_for_all_on_foot_is_red_for_all_who_drive() {
-    let (district, demand) = kolde();
-    let mut plan = Plan::default();
-    let signals = greenwave_sim::engineer::signals(&district, &plan);
-    for (index, (junction, old)) in signals.iter().enumerate() {
-        let mut new = old.with_walk(&district.network, *junction, true);
-        assert!(new.walks_apart());
-        assert_eq!(
-            new.with_walk(&district.network, *junction, false)
-                .phases
-                .len(),
-            old.phases.len()
-        );
-        new.runs = Runs::ALL[index % 3];
-        let control = Some(Control::Signals(new));
-        let junction = *junction;
-        plan = plan
-            .with(&district, &Command::SetControl { junction, control })
-            .unwrap();
-    }
-    let mut world = World::new(Arc::clone(&district), demand, plan);
-    let mut walked = 0;
-    for _ in 0..3_600 {
-        world.tick();
-        for (junction, _) in &signals {
-            let place = &world.district.network.junctions[*junction];
-            let crossings = &world.district.network.paths.at[*junction];
-            if crossings.iter().any(|id| world.walk(*id) == Some(true)) {
-                walked += 1;
-                let goes =
-                    |turn: &usize| world.light(*turn) == Some(greenwave_sim::signal::Light::Green);
-                assert!(!place.turns.iter().any(goes));
-            }
-        }
-    }
-    assert!(walked > 1_000, "{walked}");
 }

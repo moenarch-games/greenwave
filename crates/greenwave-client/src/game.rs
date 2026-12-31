@@ -428,9 +428,6 @@ impl Game {
         let Some(session) = &self.session else { return };
         let district = &session.world.district;
         let mut programme = district.programme(junction, layout, old.cycle());
-        if old.walks_apart() {
-            programme = programme.with_walk(&district.network, junction, true);
-        }
         programme.offset = old.offset;
         programme.runs = old.runs;
         programme.buses = old.buses;
@@ -542,17 +539,6 @@ impl Game {
     /// Gives people other help at a crossing; none is as it was found.
     pub fn help(&mut self, crossing: CrossingId, help: Option<Help>) {
         self.give(Command::SetHelp { crossing, help });
-    }
-
-    /// Gives people on foot a green at the signals chosen in which nobody drives, or takes it back.
-    pub fn walk_apart(&mut self, apart: bool) {
-        let (Some((junction, old)), Some(session)) = (self.programme(), &self.session) else {
-            return;
-        };
-        let network = &session.world.district.network;
-        let new = old.with_walk(network, junction, apart);
-        self.phase = 0;
-        self.set(junction, Some(Control::Signals(new)));
     }
 
     /// Closes a road, or its whole street, to these, or opens it.

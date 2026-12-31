@@ -49,11 +49,10 @@ pub const NO_LORRIES: u32 = 1_500;
 pub const NO_MOTORS: u32 = 3_000;
 
 /// What helps people over a road: the stripes, lamps and signs of a zebra crossing, an island in the
-/// middle, a signal with a button. Interim, as all about people on foot: Q49.i14 in the decision
+/// middle. Interim, as all about people on foot: Q49.i14 in the decision
 /// atlas.
 pub const ZEBRA: u32 = 6_000;
 pub const ISLAND: u32 = 9_000;
-pub const BUTTON: u32 = 25_000;
 /// Metres an island takes from the road.
 pub const ISLAND_WIDE: f64 = 2.0;
 
@@ -950,14 +949,8 @@ pub fn helps(district: &District, plan: &Plan, at: &Crossing, help: Help) -> Res
                 return Err("people drive too fast there: more than 50 km/h".into());
             }
         }
-        Guard::Button => {
-            if at.junction.is_some() {
-                return Err("right at a junction the signals have to be the junction's".into());
-            }
-            if help.island {
-                return Err("with a signal people go over at once".into());
-            }
-        }
+        // Those there are came with the place.
+        Guard::Button => return Err("another signal would cost more than it is worth".into()),
     }
     if help.island && !at.island {
         if at.halves.len() < 2 {
@@ -986,7 +979,7 @@ pub fn help_price(found: &Crossing, help: Help) -> u32 {
         guard if guard == found.guard => 0,
         Guard::Gap => SIGNS,
         Guard::Zebra => ZEBRA,
-        Guard::Button => BUTTON,
+        Guard::Button => 0,
     };
     let island = match (found.island, help.island) {
         (false, true) => ISLAND,

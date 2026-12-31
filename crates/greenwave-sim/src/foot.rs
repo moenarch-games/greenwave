@@ -587,21 +587,6 @@ impl Paths {
         .fold(0, |bits, (index, _)| bits | 1 << index)
     }
 
-    /// The crossings of a junction that people may use in each of these phases. Where they have one
-    /// for themselves, they go in no other.
-    #[must_use]
-    pub fn opens(&self, network: &Network, junction: JunctionId, phases: &[u64]) -> Vec<u64> {
-        let is_own = phases.contains(&0);
-        let phases = phases.iter().map(|green| {
-            if is_own && *green != 0 {
-                0
-            } else {
-                self.open_with(network, junction, *green)
-            }
-        });
-        phases.collect()
-    }
-
     /// Gives people other help at some crossings.
     pub fn help(&mut self, helps: &Helps) {
         for (id, help) in helps {
@@ -631,7 +616,10 @@ impl Paths {
     #[must_use]
     pub fn least(&self, network: &Network, junction: JunctionId, phases: &[u64]) -> Vec<u32> {
         let mut least = vec![0; phases.len()];
-        let open = self.opens(network, junction, phases);
+        let open: Vec<u64> = phases
+            .iter()
+            .map(|green| self.open_with(network, junction, *green))
+            .collect();
         for (index, id) in self.at[junction].iter().enumerate() {
             let crossing = &self.crossings[*id];
             if crossing.is_free {

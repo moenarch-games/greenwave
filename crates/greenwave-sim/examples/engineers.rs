@@ -44,7 +44,6 @@ const ENGINEERS: [Engineer; 41] = [
     Engineer::BusLanes,
     Engineer::ForBuses,
     Engineer::Crossings,
-    Engineer::WalksApart,
     Engineer::Shuts { times: false },
     Engineer::Shuts { times: true },
     tries(For::All),

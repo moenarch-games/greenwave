@@ -62,11 +62,9 @@ pub enum Engineer {
     CycleLanes,
     /// Lanes for bicycles along the main road, in place of a lane for cars where need be.
     CycleRoad,
-    /// Zebra crossings, islands and signals with a button where people on foot wait longest or go
+    /// Zebra crossings and islands where people on foot wait longest or go
     /// round, as far as the money goes.
     Crossings,
-    /// Green for all on foot at once at every signal, whatever it costs.
-    WalksApart,
     /// Closes the small streets to cars and lorries by which most of them come through, as far as
     /// the money goes, and works the signals' times out again if `times` is set.
     Shuts { times: bool },
@@ -132,7 +130,6 @@ impl Engineer {
             Self::CycleLanes => "cycle lanes where there is room".into(),
             Self::CycleRoad => "cycle lanes along the main road".into(),
             Self::Crossings => "crossings where people wait or go round".into(),
-            Self::WalksApart => "green for all on foot at once, everywhere".into(),
             Self::Shuts { times: false } => "closes the ways through small streets".into(),
             Self::Shuts { times: true } => "closes them, then times worked out".into(),
             Self::Tries { trials, whom } => {
@@ -220,11 +217,6 @@ impl Engineer {
                 return buses_first(district, &strain, goal.budget, runs, Plan::default());
             }
             Self::Crossings => return crossings(district, demand, goal.budget),
-            Self::WalksApart => {
-                for (junction, old) in signals(district, &Plan::default()) {
-                    give(set(junction, old.with_walk(network, junction, true)));
-                }
-            }
             Self::BusLanes => return bus_lanes(district, demand, goal.budget),
             Self::ForBuses => {
                 let plan = bus_lanes(district, demand, goal.budget / 2);
@@ -375,7 +367,7 @@ fn bus_lanes(district: &Arc<District>, demand: &Arc<Demand>, budget: u32) -> Pla
 }
 
 /// What might help people over a road, the cheapest first.
-const HELPS: [Help; 4] = [
+const HELPS: [Help; 3] = [
     Help {
         guard: Guard::Zebra,
         island: false,
@@ -387,10 +379,6 @@ const HELPS: [Help; 4] = [
     Help {
         guard: Guard::Zebra,
         island: true,
-    },
-    Help {
-        guard: Guard::Button,
-        island: false,
     },
 ];
 
@@ -617,16 +605,6 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
                     place,
                 });
             }
-        }
-        if let Some(junction) = at.junction
-            && let Control::Signals(old) = plan.control(district, junction)
-            && !old.walks_apart()
-        {
-            all.push(Idea {
-                commands: vec![set(junction, old.with_walk(network, junction, true))],
-                worth: lost,
-                place,
-            });
         }
     }
     for (link, road) in network.links().iter().enumerate() {
