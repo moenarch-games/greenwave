@@ -14,9 +14,9 @@
       { "at": 0, "first": ["Long Road"] }
     ],
     "streams": [
-      { "from": 1, "to": 2, "cars": 440, "lorries": 20 },
+      { "from": 1, "to": 2, "cars": 560, "lorries": 20 },
       { "from": 2, "to": 1, "cars": 860, "lorries": 20 },
-      { "from": 1, "to": 3, "cars": 230 },
+      { "from": 1, "to": 3, "cars": 260 },
       { "from": 3, "to": 1, "cars": 40 }
     ]
   }

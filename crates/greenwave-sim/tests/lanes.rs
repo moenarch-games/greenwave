@@ -12,8 +12,8 @@ use greenwave_sim::trial::{Verdict, run};
 use greenwave_sim::vehicle::Cause;
 
 /// One long road from west to east, `wide` metres, that a side road leaves to the north. Many come
-/// from the west; some of them turn left there, against as many who come towards them.
-fn place(wide: f64, bicycles: u32, lefts: u32) -> (Arc<District>, Arc<Demand>) {
+/// from the west; some of them turn left there, against those who come towards them.
+fn place(wide: f64, bicycles: u32, [lefts, towards]: [u32; 2]) -> (Arc<District>, Arc<Demand>) {
     let text = format!(
         r#"{{"name": "A road", "junctions": [[-900, 0], [0, 0], [900, 0], [0, 500]],
         "roads": [
@@ -23,7 +23,7 @@ fn place(wide: f64, bicycles: u32, lefts: u32) -> (Arc<District>, Arc<Demand>) {
         "signs": [{{"at": 1, "first": ["Main"]}}],
         "streams": [
           {{"from": 0, "to": 2, "cars": 400, "bicycles": {bicycles}}},
-          {{"from": 2, "to": 0, "cars": 900}},
+          {{"from": 2, "to": 0, "cars": {towards}}},
           {{"from": 0, "to": 3, "cars": {lefts}}}
         ]}}"#
     );
@@ -54,7 +54,7 @@ fn cars(verdict: &Verdict) -> f64 {
 
 #[test]
 fn a_short_lane_lets_the_others_past_those_who_turn_left() {
-    let (district, demand) = place(10.0, 0, 200);
+    let (district, demand) = place(10.0, 0, [250, 1_200]);
     let west = from_the_west(&district);
     let before = run(&district, &demand, Plan::default());
     let plan = marked(&district, Tool::ShortLeft, west).unwrap();
@@ -70,7 +70,7 @@ fn a_short_lane_lets_the_others_past_those_who_turn_left() {
 #[test]
 fn a_cycle_lane_frees_the_cars_where_there_is_room_and_slows_them_where_there_is_not() {
     let lost = |wide: f64| {
-        let (district, demand) = place(wide, 150, 0);
+        let (district, demand) = place(wide, 150, [0, 900]);
         let west = from_the_west(&district);
         let before = run(&district, &demand, Plan::default());
         let plan = marked(&district, Tool::CycleLanes, west).unwrap();
@@ -94,7 +94,7 @@ fn a_cycle_lane_frees_the_cars_where_there_is_room_and_slows_them_where_there_is
 
 #[test]
 fn a_road_is_only_so_wide() {
-    let (district, _) = place(6.5, 0, 0);
+    let (district, _) = place(6.5, 0, [0, 900]);
     let west = from_the_west(&district);
     for tool in [Tool::ShortLeft, Tool::CycleLanes] {
         let why = marked(&district, tool, west).unwrap_err();

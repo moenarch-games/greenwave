@@ -116,7 +116,8 @@ a bend or a turn to the speed it can take it at, comes to a crossing slowly wher
 and no signal says so, keeps a distance it can stop in, changes to the lane its next turn needs (one that ends up in the wrong
 lane takes another way), waits at a red light, gives way by the signs or to
 the right, and enters a junction only when there is room behind it: a queue that reaches back blocks
-the junction before. Slow traffic is polite: everybody lets one in where a lane ends, and whoever
+the junction before. How long a gap somebody needs depends on where he comes from and goes to: to turn right out of a side road
+takes a shorter one than to go straight over or to the left, and whoever is second at the line has to come up to it and look first. Slow traffic is polite: everybody lets one in where a lane ends, and whoever
 has waited for long at a side road. Bicycles are slower, need less room, may use lanes and paths
 cars may not, and share the lane with cars where they have none of their own; a car passes them
 where the lane beside is free.

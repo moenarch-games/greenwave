@@ -27,7 +27,7 @@ use crate::route::{HALTS, empty, unease};
 use crate::signal::{Light, Programme, Runs};
 pub use feet::{Button, Feet, Shows, Walker};
 
-use crate::vehicle::{Bound, Cause, DT, Kind, Place, TICKS_PER_SECOND, Vehicle, turns};
+use crate::vehicle::{Bound, Cause, DT, Kind, Place, TICKS_PER_SECOND, Vehicle, arrives, turns};
 
 /// Ticks between two looks at how long each road takes.
 const LOOK: u64 = 120;
@@ -69,6 +69,12 @@ const STEERS: u32 = 60;
 const MARGIN: f64 = 1.0;
 /// The same where one has to give way: nobody dares into a gap that only just fits.
 const WARY: f64 = 2.5;
+/// How somebody goes through a gap between those who go first, by where he comes from and goes to.
+/// These hold the test junctions ([`crate::yard`]) to the book ([`crate::book`]); no district had a say.
+const ONCOMING: Care = Care::new(1.0, 0.0);
+const RIGHT: Care = Care::new(2.7, 3.3);
+const THROUGH: Care = Care::new(4.0, 4.0);
+const LEFT: Care = Care::new(4.2, 3.8);
 /// Metres of the other lane that must be free to overtake a bicycle.
 const FREE_AHEAD: f64 = 110.0;
 /// Metres before the line within which vehicles are counted, and within which loops see them.
@@ -136,6 +142,13 @@ pub struct World {
     /// Whether one comes to the turn slowly to look, since others may go first and no signal says
     /// whether they come.
     looks: Vec<bool>,
+    /// Whether one on the turn has to let somebody go who may go at the same time. Whoever has red then
+    /// does not count.
+    defers: Vec<bool>,
+    /// How those with an engine give way on the turn to those from other roads.
+    cares: Vec<Care>,
+    /// By lane, the tick at which the last with an engine went over its line.
+    gone: Vec<u64>,
     /// Seconds a link has taken lately; what people know when they choose their way.
     taken: Vec<f64>,
     /// The same with what is only said to some, by [`Kind`].
@@ -148,6 +161,22 @@ pub struct World {
     asked: Vec<(usize, f64)>,
     pub feet: Feet,
     pub strain: Strain,
+}
+
+/// What one who gives way to others leaves between himself and them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Care {
+    /// Seconds from when he is over their way until the next of them is there.
+    spare: f64,
+    /// Seconds after the one before him at which he is over the line at the soonest: he has to come
+    /// up to it and look for himself.
+    after: f64,
+}
+
+impl Care {
+    const fn new(spare: f64, after: f64) -> Self {
+        Self { spare, after }
+    }
 }
 
 /// Why somebody at a junction has to wait.
@@ -263,6 +292,9 @@ impl World {
             limits: vec![0.0; links],
             yielding: vec![Vec::new(); turns],
             looks: vec![false; turns],
+            defers: vec![false; turns],
+            cares: vec![Care::new(WARY, 0.0); turns],
+            gone: vec![0; network.lanes],
             taken: vec![0.0; links],
             cost: [(); Kind::COUNT].map(|()| vec![0.0; links]),
             entered: vec![0; trips],
@@ -348,6 +380,19 @@ impl World {
                 .iter()
                 .map(|conflict| yields(network, control, one, &network.turns[conflict.with]))
                 .collect();
+            let has_green_too = |other: &Turn| match control {
+                Control::Signals(programme) => programme.phases.iter().any(|phase| {
+                    [one.movement, other.movement]
+                        .iter()
+                        .all(|movement| phase.green & (1 << movement) != 0)
+                }),
+                _ => true,
+            };
+            self.defers[*turn] = one
+                .conflicts
+                .iter()
+                .zip(&self.yielding[*turn])
+                .any(|(conflict, yields)| *yields && has_green_too(&network.turns[conflict.with]));
             let is_open = !matches!(control, Control::Signals(_));
             self.looks[*turn] = is_open
                 && one
@@ -357,6 +402,18 @@ impl World {
                     .any(|(conflict, yields)| {
                         *yields && network.turns[conflict.with].from != one.from
                     });
+            let is_first = match control {
+                Control::Signals(_) => true,
+                Control::Priority { major, .. } => major.contains(&one.from),
+                Control::RightFirst => false,
+            };
+            self.cares[*turn] = match one.way {
+                _ if one.cycles => Care::new(WARY, 0.0),
+                _ if is_first => ONCOMING,
+                Way::Right => RIGHT,
+                Way::Through => THROUGH,
+                Way::Left | Way::Back => LEFT,
+            };
         }
     }
 
@@ -1159,7 +1216,9 @@ impl World {
             if me.granted.is_empty() {
                 continue;
             }
-            let keeps = if me.speed < STANDS && me.stood >= GIVES_BACK {
+            // He has seen that he may go and is about to.
+            let is_waking = me.speed == 0.0 && me.woken > 0;
+            let keeps = if me.speed < STANDS && me.stood >= GIVES_BACK && !is_waking {
                 0
             } else {
                 self.keeps(me)
@@ -1255,7 +1314,7 @@ impl World {
                     trip: *trip,
                     turn,
                     ahead,
-                    waits: self.yielding[turn].contains(&true),
+                    waits: self.defers[turn],
                     stood: me.stood,
                     is_let: self.is_let(me, turn),
                 });
@@ -1382,7 +1441,7 @@ impl World {
             trip,
             turn,
             ahead: self.district.network.link(link).length - me.at,
-            waits: self.yielding[turn].contains(&true),
+            waits: self.defers[turn],
             stood: me.stood,
             is_let: self.is_let(me, turn),
         };
@@ -1454,6 +1513,22 @@ impl World {
         if halts && me.stood < 2 {
             return Some(Hold::Halt);
         }
+        if self.looks[ask.turn] && !me.kind.is_bicycle() {
+            // Nobody sees the gap before the one in front of him is gone.
+            let lane = self.district.network.lane(turn.from, turn.from_lane);
+            let mut before = self.on_lane[lane]
+                .iter()
+                .take_while(|other| **other != ask.trip);
+            if before.any(|other| !self.vehicle(*other).kind.is_bicycle()) {
+                return Some(Hold::Behind);
+            }
+            let second = TICKS_PER_SECOND as f64;
+            let there = arrives(me.kind, ask.ahead, me.speed, LOOKS) * second;
+            let soonest = self.gone[lane] as f64 + self.cares[ask.turn].after * second;
+            if self.gone[lane] > 0 && self.tick as f64 + there < soonest {
+                return Some(Hold::Halt);
+            }
+        }
         self.blocker(ask.turn, me).map(Hold::Crossing)
     }
 
@@ -1475,9 +1550,15 @@ impl World {
             for (conflict, yields) in turn.conflicts.iter().zip(&self.yielding[ask.turn]) {
                 let begins = reach(conflict.at);
                 let ends = reach(conflict.at + me.kind.length() + 1.0);
+                let is_beside = network.turns[conflict.with].from == turn.from;
+                let spare = if is_beside {
+                    WARY
+                } else {
+                    self.cares[ask.turn].spare
+                };
                 if let Some(other) = self.taken_by(
                     conflict,
-                    *yields,
+                    yields.then_some(spare),
                     signals.map(|programme| {
                         let movement = network.turns[conflict.with].movement;
                         self.lit(turn.junction, programme, movement) != Light::Green
@@ -1573,11 +1654,12 @@ impl World {
         }
     }
 
-    /// Who is where the paths meet while one is there oneself.
+    /// Who is where the paths meet while one is there oneself. One who gives way leaves some seconds to
+    /// `spare`.
     fn taken_by(
         &self,
         conflict: &Conflict,
-        yields: bool,
+        spare: Option<f64>,
         stops: bool,
         is_courteous: bool,
         begins: f64,
@@ -1605,13 +1687,11 @@ impl World {
             let reach = |metres: f64| turns(them.kind, ahead, metres, them.speed, most);
             let first = reach(conflict.there);
             let last = reach(conflict.there + them.kind.length());
-            let margin = if yields {
-                WARY
-            } else if conflict.merges {
+            let margin = spare.unwrap_or(if conflict.merges {
                 MARGIN + 0.5
             } else {
                 MARGIN
-            };
+            });
             first < ends + margin && last + 0.5 > begins
         };
         for trip in &self.claims[conflict.with] {
@@ -1622,7 +1702,7 @@ impl World {
             }
         }
         // Whoever could not stop at the amber light has the way already.
-        if !yields || stops {
+        if spare.is_none() || stops {
             return None;
         }
         for (place, trip) in self.on_lane[network.lane(other.from, other.from_lane)]
@@ -1637,11 +1717,18 @@ impl World {
             if !them.granted.is_empty() || (is_courteous && them.speed < SLOW) {
                 continue;
             }
-            if place == 0 && them.speed < STANDS && them.stood > PATIENCE {
-                // He is waiting for something else.
-                break;
-            }
             let goes = them.route.get(them.leg + 1) == Some(&other.to) && other.takes(them.kind);
+            if place == 0 && them.speed < STANDS && them.stood > PATIENCE {
+                // He is waiting for something else, unless he goes before all and those who should let
+                // him are what he waits for.
+                let is_kept = matches!(
+                    them.cause,
+                    Cause::Full | Cause::Foot | Cause::Lane | Cause::Bus | Cause::Bicycle
+                );
+                if is_kept || !goes || self.defers[conflict.with] {
+                    break;
+                }
+            }
             if goes && meets(them, ahead) {
                 return Some(*trip);
             }
@@ -2160,6 +2247,9 @@ impl World {
                     self.on_lane[list].retain(|other| *other != trip);
                     self.claims[turn].retain(|other| *other != trip);
                     self.on_turn[turn].push(trip);
+                    if !self.vehicle(trip).kind.is_bicycle() {
+                        self.gone[list] = self.tick;
+                    }
                     let me = self.vehicle_mut(trip);
                     me.came_by = Some(turn);
                     me.at -= long;
