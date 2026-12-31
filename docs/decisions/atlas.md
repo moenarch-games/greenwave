@@ -345,3 +345,16 @@ What works today is described in the [README](../../README.md).
   makes four signals actuated, wherever one plays, and a big place needs more of them before anybody notices. No cheap measure met it anywhere. Interim:
   the same money everywhere. Recommended: let it grow with the number of signals beyond a dozen, measured at places of its own; the
   districts of the game would stay as they are.
+- **Q60.i16** When does the game name a place for a tool? The places named before were the best of hundreds on a few days, and many were
+  luck. Interim: a place is picked on some days and named only if it held on at least 40 others: more than three standard errors from
+  nothing, for all together or for those it is said for, and on day 1 as well, which is the day everybody plays. `--example tools`
+  measures like that by default. What it found is in the README. Recommended: keep it; a tool without such a place is said to have none.
+- **Q61.i16** What about tools without a place in the three districts? On other days no priority road, no short lane for turning left and no
+  limit of 30 km/h saved anybody time anywhere there, and zebra crossings and islands gained only for those on foot, by less than a
+  second in most places. Priority roads and lanes for turning left hold in their lessons, and the lanes in Oldenburg. Interim: the lessons say so
+  in the game, and the tools stay. Recommended: a fourth district where they are worth something, rather than a change of the tools; that
+  is for the owner.
+- **Q62.i16** When is a lesson good? One was passed by its own solution on 3 of 40 days, and others by half of what they teach, or by the
+  opposite. Interim: whoever does what it teaches passes on day 1 and on at least 11 of 12 other days, whoever does half of it not on
+  day 1 and on at most 4 of the 12, whoever does nothing never. Twelve of the fourteen got other traffic, times or goals for that; what they teach is the same.
+  Most are longer now, up to 30 minutes of the clock, and a lesson half played before the change begins again.

@@ -325,8 +325,9 @@ impl Try {
         let days = self.told.len() as f64;
         let mean = self.told.iter().map(|day| day[kind]).sum::<f64>() / days;
         let off = self.told.iter().map(|day| (day[kind] - mean).powi(2));
-        let error = (off.sum::<f64>() / (days - 1.0).max(1.0) / days).sqrt();
-        [mean, error]
+        let error = (off.sum::<f64>() / (days - 1.0) / days).sqrt();
+        // One day alone has no spread, and proves nothing.
+        [mean, if days < 2.0 { f64::INFINITY } else { error }]
     }
 
     fn row(&self) -> String {
