@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
+use crate::foot::{CrossingId, Guard, Help};
 use crate::measure::{Report, Strain};
 use crate::network::{Class, Control, JunctionId, LinkId, Network, Use};
 use crate::plan::{Command, District, Plan, Shut, main_road};
@@ -61,6 +62,11 @@ pub enum Engineer {
     CycleLanes,
     /// Lanes for bicycles along the main road, in place of a lane for cars where need be.
     CycleRoad,
+    /// Zebra crossings, islands and signals with a button where people on foot wait longest or go
+    /// round, as far as the money goes.
+    Crossings,
+    /// Green for all on foot at once at every signal, whatever it costs.
+    WalksApart,
     /// Closes the small streets to cars and lorries by which most of them come through, as far as
     /// the money goes, and works the signals' times out again if `times` is set.
     Shuts { times: bool },
@@ -79,6 +85,8 @@ pub enum For {
     Motors,
     Bicycles,
     Riders,
+    /// Those who go on foot.
+    Walkers,
     /// All together, but nobody who travels one way may pay for the others.
     Fair,
 }
@@ -90,6 +98,7 @@ impl For {
             Self::Motors => "cars",
             Self::Bicycles => "bicycles",
             Self::Riders => "buses",
+            Self::Walkers => "people on foot",
             Self::Fair => "both alike",
         }
     }
@@ -122,6 +131,8 @@ impl Engineer {
             Self::TurnLanes => "lanes for turning left".into(),
             Self::CycleLanes => "cycle lanes where there is room".into(),
             Self::CycleRoad => "cycle lanes along the main road".into(),
+            Self::Crossings => "crossings where people wait or go round".into(),
+            Self::WalksApart => "green for all on foot at once, everywhere".into(),
             Self::Shuts { times: false } => "closes the ways through small streets".into(),
             Self::Shuts { times: true } => "closes them, then times worked out".into(),
             Self::Tries { trials, whom } => {
@@ -207,6 +218,12 @@ impl Engineer {
             Self::BusesFirst(runs) => {
                 let strain = run(district, demand, Plan::default()).strain;
                 return buses_first(district, &strain, goal.budget, runs, Plan::default());
+            }
+            Self::Crossings => return crossings(district, demand, goal.budget),
+            Self::WalksApart => {
+                for (junction, old) in signals(district, &Plan::default()) {
+                    give(set(junction, old.with_walk(network, junction, true)));
+                }
             }
             Self::BusLanes => return bus_lanes(district, demand, goal.budget),
             Self::ForBuses => {
@@ -347,6 +364,60 @@ fn bus_lanes(district: &Arc<District>, demand: &Arc<Demand>, budget: u32) -> Pla
         for tool in [Tool::BusLane, Tool::BusForCars] {
             if let Some(marks) = tool.marks(&there.network, link)
                 && let Ok(next) = plan.with(&there, &paint(marks))
+                && next.cost(district) <= budget
+            {
+                plan = next;
+                break;
+            }
+        }
+    }
+    plan
+}
+
+/// What might help people over a road, the cheapest first.
+const HELPS: [Help; 4] = [
+    Help {
+        guard: Guard::Zebra,
+        island: false,
+    },
+    Help {
+        guard: Guard::Gap,
+        island: true,
+    },
+    Help {
+        guard: Guard::Zebra,
+        island: true,
+    },
+    Help {
+        guard: Guard::Button,
+        island: false,
+    },
+];
+
+/// The crossings at which people on foot lose more than a minute in the hour, by waiting or by
+/// going round, and how much; the worst first.
+fn missed(strain: &Strain) -> Vec<(CrossingId, f64)> {
+    let lost = strain.crossings.iter().zip(&strain.shunned);
+    let mut all: Vec<(CrossingId, f64)> = lost
+        .map(|(waits, round)| waits[0] + round[0])
+        .enumerate()
+        .filter(|(_, lost)| *lost > 60.0)
+        .collect();
+    all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    all
+}
+
+/// The first help each of these crossings can have that has none, the worst first.
+fn crossings(district: &Arc<District>, demand: &Arc<Demand>, budget: u32) -> Plan {
+    let strain = run(district, demand, Plan::default()).strain;
+    let mut plan = Plan::default();
+    for (crossing, _) in missed(&strain) {
+        if district.network.paths.crossings[crossing].guard != Guard::Gap {
+            continue;
+        }
+        for help in HELPS {
+            let help = Some(help);
+            if let Ok(next) = plan.with(district, &Command::SetHelp { crossing, help })
                 && next.cost(district) <= budget
             {
                 plan = next;
@@ -534,6 +605,30 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
             });
         }
     }
+    for (crossing, lost) in missed(strain) {
+        let at = &network.paths.crossings[crossing];
+        let place = (true, at.halves[0].link);
+        for (rank, help) in HELPS.into_iter().enumerate() {
+            if at.guard == Guard::Gap {
+                let help = Some(help);
+                all.push(Idea {
+                    commands: vec![Command::SetHelp { crossing, help }],
+                    worth: lost / (1 + rank) as f64,
+                    place,
+                });
+            }
+        }
+        if let Some(junction) = at.junction
+            && let Control::Signals(old) = plan.control(district, junction)
+            && !old.walks_apart()
+        {
+            all.push(Idea {
+                commands: vec![set(junction, old.with_walk(network, junction, true))],
+                worth: lost,
+                place,
+            });
+        }
+    }
     for (link, road) in network.links().iter().enumerate() {
         let behind = &strain.behind[link];
         let lefts = behind[Cause::Left as usize] + 0.3 * behind[Cause::Red as usize];
@@ -681,6 +776,7 @@ fn tries(
         For::Motors => report.motors().lost(),
         For::Bicycles => report.kinds[2].lost(),
         For::Riders => report.kinds[3].lost(),
+        For::Walkers => report.on_foot.lost(),
     };
     let mut tried: Vec<Vec<Command>> = Vec::new();
     let mut visits: BTreeMap<(bool, usize), u32> = BTreeMap::new();

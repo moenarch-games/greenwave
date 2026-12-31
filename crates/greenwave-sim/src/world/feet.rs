@@ -233,11 +233,24 @@ impl World {
             let number = self.feet.next;
             self.feet.next += 1;
             let (from, to) = (stroll.from, stroll.to);
-            let Some(way) = self.way_on_foot(from, to, stroll.is_frail()) else {
+            let Some(way) = self.way_on_foot(from, to, Some(stroll.is_frail())) else {
                 continue;
             };
             let paths = &self.district.network.paths;
-            let whole = way.iter().map(|step| paths.metres(*step)).sum();
+            let metres = |way: &[Step]| -> f64 { way.iter().map(|step| paths.metres(*step)).sum() };
+            let whole = metres(&way);
+            if let Some(straight) = self.way_on_foot(from, to, None) {
+                let round = (whole - metres(&straight)) / stroll.pace;
+                for step in straight {
+                    let Step::Over { crossing: id, .. } = step else {
+                        continue;
+                    };
+                    if round > 1.0 && self.is_shunned(&paths.crossings[id], stroll.is_frail()) {
+                        self.strain.shunned[id][0] += round;
+                        self.strain.shunned[id][1] += 1.0;
+                    }
+                }
+            }
             self.feet.courses[number].begun = Some(self.tick);
             self.feet.walkers[number] = Some(Walker {
                 way,
@@ -261,28 +274,35 @@ impl World {
         }
     }
 
-    /// The way that takes least time by what people know of the crossings.
-    fn way_on_foot(&self, from: usize, to: usize, is_frail: bool) -> Option<Vec<Step>> {
+    /// The way that takes least time by what people know of the crossings, for somebody frail or
+    /// somebody else; or, for nobody, if every road could be crossed anywhere.
+    fn way_on_foot(&self, from: usize, to: usize, is_frail: Option<bool>) -> Option<Vec<Step>> {
         let paths = &self.district.network.paths;
         let cost = |id: CrossingId| {
             let crossing = &paths.crossings[id];
             if crossing.is_free {
                 return Some(0.0);
             }
-            let is_helped = crossing.guard != Guard::Gap
-                || crossing
-                    .junction
-                    .is_some_and(|at| !self.feet.opens[at].is_empty());
             let first = self.feet.kerb[id]
                 .iter()
                 .filter_map(|one| self.feet.walkers[*one].as_ref());
             let longest = first.map(|one| one.waited).max().unwrap_or(0);
             let waits = self.feet.waits[id].max(f64::from(longest) * DT);
-            let is_shunned = !crossing.is_open || (is_frail && self.is_hard(crossing));
-            let shuns = if is_shunned && !is_helped { SHUNS } else { 0.0 };
-            Some(waits * PACE + shuns)
+            let is_shunned = is_frail.is_some_and(|frail| self.is_shunned(crossing, frail));
+            Some(waits * PACE + if is_shunned { SHUNS } else { 0.0 })
         };
         paths.way(from, to, cost).map(|(way, _)| way)
+    }
+
+    /// Whether somebody goes a long way round rather than cross there.
+    fn is_shunned(&self, crossing: &Crossing, is_frail: bool) -> bool {
+        let is_helped = crossing.guard != Guard::Gap
+            || crossing
+                .junction
+                .is_some_and(|at| !self.feet.opens[at].is_empty());
+        !is_helped
+            && !crossing.is_free
+            && (!crossing.is_open || (is_frail && self.is_hard(crossing)))
     }
 
     /// Whether one has to cross more than a lane each way at once, or fast traffic.
@@ -397,7 +417,7 @@ impl World {
         };
         let here = paths.crossings[id].ends[usize::from(back)];
         let stroll = &self.demand.strolls[number];
-        let Some(way) = self.way_on_foot(here, stroll.to, stroll.is_frail()) else {
+        let Some(way) = self.way_on_foot(here, stroll.to, Some(stroll.is_frail())) else {
             return;
         };
         if way.first() == Some(&me.way[me.leg]) {
