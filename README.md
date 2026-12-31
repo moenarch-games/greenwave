@@ -158,7 +158,7 @@ of the greens, and cars come only as many as the rest bears:
 
 - **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 64 % of the
   people. Half as many buses would still carry 11 to 50 % in the morning.
-- **A bus that stops in the road holds up few.** Drivers lose 0.1 to 3.1 hours behind buses out of 8 to 165.
+- **A bus that stops in the road holds up few.** Drivers lose 0.1 to 2.5 hours behind buses out of 8 to 150.
   With buses that never stop they lose at most 4 seconds less. So there are no bays to build.
 - **Riders lose their time where drivers do**, at red lights and in queues. What helps them has to
   bring the bus past those.
