@@ -399,3 +399,8 @@ What works today is described in the [README](../../README.md).
   off than signs would, though by the Highway Capacity Manual signs cannot bear what comes. Karlsruher Straße at Pfungstädter Straße and B 426 at Pfungstädter Straße, which stood on the same
   list (Q64.i17), agree with the book in the evening now. The reason was not found: those who turn left there are not it. Interim: left as it is, and nothing the game says rests on it.
   Recommended: look at who goes first there one by one, before anything else is changed in the rules for giving way.
+- **Q71.i19** Do actuated signals still do most of the work (Q40.i8, Q55.i14)? As much as before. Alone, for €24,000, they meet the goal on 48 of 96 days at the first eight
+  places and not on 49, and on 24 of 60 in the five town centres, as before; at the three places of the game on 26 of 36 and not on 24. The gaps of drivers were not
+  what made them strong: they are good because most hours have little traffic, and a signal that waits for nobody loses nothing then. In Kassel in the
+  morning and at midday no plan within the money meets the goal any more. Interim: as it is. Recommended: a busier day to choose (Q13.i1), and more
+  money for places with many signals (Q59.i15); both are for the owner.
