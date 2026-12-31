@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::foot::Stroll;
-use greenwave_sim::plan::{District, Plan};
+use greenwave_sim::plan::Plan;
 use greenwave_sim::sketch::Sketch;
 use greenwave_sim::trial::run;
 
