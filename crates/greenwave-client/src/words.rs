@@ -48,7 +48,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "A priority road keeps its speed, and the few from the side find their gaps. Where all \
                 roads are as busy, right before left is fairer; where the main road has no gaps left, \
                 it takes signals.",
-        found: "The three districts have no place for it: at none of their crossings did it help for sure.",
+        found: "In a district: Kolde-Ring, evening: Sperlichstraße at Von-Stauffenberg-Straße.",
     },
     Taught {
         id: "count",
@@ -133,7 +133,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "The same cars go through the signals as before, so their second lane was only room to \
                 stand in. A bus lane pays where the queue is, not further out, and never where the \
                 signals need every lane: there it takes green from all.",
-        found: "In a district: Eberstadt, morning: Pfungstädter Straße, Görresstraße to Karlsruher Straße.",
+        found: "For riders only: Eberstadt, morning: Pfungstädter Straße, Görresstraße to Karlsruher Straße.",
     },
     Taught {
         id: "zebra",
