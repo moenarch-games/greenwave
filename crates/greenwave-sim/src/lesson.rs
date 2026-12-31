@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use crate::demand::{Demand, Hour};
 use crate::foot::Help;
+use crate::hash::Hasher;
 use crate::network::{Control, JunctionId, LinkId};
 use crate::plan::{Command, District, Plan, Shut};
 use crate::scenario::Goal;
@@ -83,7 +84,14 @@ impl Lesson {
     #[must_use]
     pub fn open(&self) -> Arc<District> {
         let place = self.book().place.open();
-        Arc::new(place.unwrap_or_else(|why| panic!("lesson {}: {why}", self.id)))
+        let mut district = place.unwrap_or_else(|why| panic!("lesson {}: {why}", self.id));
+        // A lesson that was changed is another place: a save knows it by the whole file, for who
+        // drives there and for how long is as much part of the hour as the roads.
+        let mut hasher = Hasher::default();
+        hasher.word(district.hash);
+        hasher.text(self.file);
+        district.hash = hasher.finish();
+        Arc::new(district)
     }
 
     #[must_use]

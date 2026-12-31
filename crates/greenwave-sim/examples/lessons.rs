@@ -1,6 +1,6 @@
-//! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…] [--do STEPS…]`.
+//! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…] [--pupils] [--do STEPS…]`.
 //! Each lesson is to be passed by those who do what it teaches and failed by those who do not. With `--do`
-//! only the plans given: steps joined by `+`, such as `ShortLeft:1-0+Motors:5-4+0:30/20`,
+//! only the plans given, with `--pupils` how many days each pupil passes (`pupil`): steps joined by `+`, such as `ShortLeft:1-0+Motors:5-4+0:30/20`,
 //! `Island:1-2`.
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use greenwave_sim::lesson::{LESSONS, Lesson, Step, plan as does};
 use greenwave_sim::measure::Report;
 use greenwave_sim::network::Control;
 use greenwave_sim::plan::{Plan, Shut};
+use greenwave_sim::pupil::pupils;
 use greenwave_sim::scenario::Standing;
 use greenwave_sim::section::Tool;
 use greenwave_sim::signal::Runs;
@@ -73,6 +74,68 @@ fn step(text: &str) -> Option<Step> {
         .or_else(|| tool.map(|tool| Step::Mark(tool, ends)))
 }
 
+/// On how many days each pupil of a lesson passes it, whose plan is made on the day players have.
+fn count(lesson: &Lesson, days: std::ops::RangeInclusive<u64>) {
+    let (district, goal) = (lesson.open(), lesson.goal());
+    let demands: Vec<_> = days.map(|day| lesson.demand(&district, day)).collect();
+    let found: Vec<Report> = demands
+        .iter()
+        .map(|demand| run(&district, demand, Plan::default()).report)
+        .collect();
+    let nothing = ("nothing", Ok(Plan::default()));
+    let all = pupils(lesson)
+        .iter()
+        .map(|one| (one.name, one.plan(lesson, &district)));
+    for (name, plan) in std::iter::once(nothing).chain(all) {
+        let plan = match plan {
+            Ok(plan) => plan,
+            Err(why) => {
+                println!("| {} | | {name} | {why} |", lesson.id);
+                continue;
+            }
+        };
+        let cost = plan.cost(&district);
+        let standings: Vec<Standing> = demands
+            .iter()
+            .zip(&found)
+            .map(|(demand, before)| {
+                let after = run(&district, demand, plan.clone()).report;
+                Standing::new(&goal, cost, before, &after)
+            })
+            .collect();
+        let passed = standings.iter().filter(|one| one.is_met()).count();
+        let saved = |start: f64, pick: fn(f64, f64) -> f64| {
+            100.0 * standings.iter().map(|one| one.saved).fold(start, pick)
+        };
+        let days = standings.len();
+        let fails = |what: &str, is_so: fn(&Standing) -> bool| {
+            let times = standings.iter().filter(|one| !is_so(one)).count();
+            (times > 0).then(|| format!("{what} {times}"))
+        };
+        let fails: Vec<String> = [
+            fails("money", |one| one.is_affordable),
+            fails("time", |one| one.saves_enough),
+            fails("arrivals", |one| one.all_arrive),
+            fails("drivers", |one| one.spares_motors),
+            fails("cyclists", |one| one.spares_bicycles),
+            fails("riders", |one| one.spares_riders),
+            fails("on foot", |one| one.spares_walkers),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        println!(
+            "| {} | {:.0} % | {name} | € {cost} | {passed} of {days} | {:+.0}, {:+.0}, {:+.0} % | {} |",
+            lesson.id,
+            goal.saving * 100.0,
+            saved(f64::INFINITY, f64::min),
+            saved(0.0, |a, b| a + b) / days as f64,
+            saved(f64::NEG_INFINITY, f64::max),
+            fails.join(", ")
+        );
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut number = || args.next().and_then(|text| text.parse::<u64>().ok());
@@ -85,13 +148,30 @@ fn main() {
             given.push((text.clone(), steps.collect()));
         }
     }
+    let counts = only.iter().position(|word| word == "--pupils");
+    if let Some(at) = counts {
+        only.remove(at);
+    }
     let mut lessons = LESSONS.to_vec();
     if !only.is_empty() {
         lessons.retain(|lesson| only.iter().any(|id| id == lesson.id));
         for path in only.iter().filter(|path| path.ends_with(".json")) {
             let text = std::fs::read_to_string(path).expect("a file");
-            lessons.push(Lesson::draft(path.clone().leak(), text.leak()));
+            // A draft of a lesson there is has its name, so that its pupils know it.
+            let name = std::path::Path::new(path).file_stem().expect("a name");
+            let name = name.to_string_lossy().into_owned();
+            lessons.push(Lesson::draft(name.leak(), text.leak()));
         }
+    }
+    if counts.is_some() {
+        println!(
+            "| Lesson | asks | who | cost | days passed | saved: least, mean, most | fails by |"
+        );
+        println!("| --- | --- | --- | --- | --- | --- | --- |");
+        for lesson in &lessons {
+            count(lesson, first..=last);
+        }
+        return;
     }
     for lesson in &lessons {
         let (district, goal) = (lesson.open(), lesson.goal());

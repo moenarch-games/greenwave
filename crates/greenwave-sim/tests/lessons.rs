@@ -1,171 +1,95 @@
-//! Every lesson is passed by an engineer who does what it teaches, and failed by one who does
-//! nothing or something else that is as cheap.
-use std::sync::Arc;
-
-use greenwave_sim::demand::Demand;
-use greenwave_sim::engineer::Engineer;
+//! Every lesson is passed by whoever does what it teaches, and failed by whoever does nothing, half
+//! of it, or the same in the wrong place. On a single day that may be chance, so it is asked of a dozen.
+//! `examples/lessons --pupils` counts more of them.
 use greenwave_sim::foot::{Guard, Help};
 use greenwave_sim::lesson::{LESSONS, Lesson, Step, plan as does};
-use greenwave_sim::plan::{District, Plan, Shut};
-use greenwave_sim::scenario::{Goal, Standing};
-use greenwave_sim::section::Tool;
-use greenwave_sim::signal::Runs;
+use greenwave_sim::plan::Plan;
+use greenwave_sim::pupil::pupils;
+use greenwave_sim::scenario::Standing;
 use greenwave_sim::trial::run;
 
-fn taught(lesson: &Lesson, district: &Arc<District>, demand: &Arc<Demand>, goal: &Goal) -> Plan {
-    let engineer = match lesson.id {
-        "turn" => return steps(district, &[Step::Mark(Tool::ShortLeft, [1, 0])]),
-        "shut" => {
-            let closed = Step::Shut(Shut::Motors, [5, 6]);
-            return steps(district, &[closed, Step::Greens(0, &[20, 15])]);
-        }
-        "cycle" => return steps(district, &[Step::Mark(Tool::CycleForCars, [2, 3])]),
-        "bus" => return steps(district, &[knows(0), knows(1)]),
-        "lane" => return steps(district, &[AT_THE_QUEUE, Step::Greens(3, &[30, 26])]),
-        "zebra" => return steps(district, &[Step::Help(ZEBRA, [0, 1])]),
-        "island" => return steps(district, &[Step::Help(ISLAND, [0, 1])]),
-        "stop" => Engineer::Looks { trials: 20 },
-        "bend" => Engineer::Looks { trials: 20 },
-        "first" => Engineer::Signed,
-        "count" => Engineer::WorkedOut,
-        "wave" => Engineer::Wave,
-        "night" => Engineer::RunsAll(Runs::Answers),
-        "full" => Engineer::RunsAll(Runs::Pressure),
-        id => panic!("nobody has tried lesson {id}"),
-    };
-    engineer.plan(district, demand, goal)
-}
+/// Days on which no lesson was tuned.
+const DAYS: std::ops::RangeInclusive<u64> = 901..=912;
 
-/// Fixed signals that know of buses.
-const fn knows(junction: usize) -> Step {
-    Step::Runs(junction, Runs::Fixed, true)
-}
-
-const ZEBRA: Help = Help {
-    guard: Guard::Zebra,
-    island: false,
-};
-const ISLAND: Help = Help {
-    guard: Guard::Gap,
-    island: true,
-};
-
-const AT_THE_QUEUE: Step = Step::Mark(Tool::BusForCars, [1, 2]);
-
-fn steps(district: &Arc<District>, steps: &[Step]) -> Plan {
-    does(district, steps).expect("a plan")
-}
-
-#[test]
-fn whoever_does_what_a_lesson_teaches_passes_and_whoever_does_nothing_does_not() {
-    for lesson in &LESSONS {
-        let (district, goal) = (lesson.open(), lesson.goal());
-        let demand = lesson.demand(&district, 1);
+fn check(lesson: &Lesson) {
+    let (district, goal, id) = (lesson.open(), lesson.goal(), lesson.id);
+    let passes = |day: u64, plans: &[Plan]| -> Vec<bool> {
+        let demand = lesson.demand(&district, day);
         let before = run(&district, &demand, Plan::default()).report;
         assert!(!Standing::new(&goal, 0, &before, &before).is_met());
-        let plan = taught(lesson, &district, &demand, &goal);
-        let after = run(&district, &demand, plan.clone()).report;
-        let standing = Standing::new(&goal, plan.cost(&district), &before, &after);
-        assert!(standing.is_met(), "{}: {standing:?}", lesson.id);
+        let one = |plan: &Plan| {
+            let after = run(&district, &demand, plan.clone()).report;
+            let standing = Standing::new(&goal, plan.cost(&district), &before, &after);
+            assert!(standing.is_affordable, "{id}: somebody is only too dear");
+            standing.is_met()
+        };
+        plans.iter().map(one).collect()
+    };
+    let pupils = pupils(lesson);
+    assert!(
+        pupils.len() > 1 && pupils[0].is_right,
+        "{id}: who tries it?"
+    );
+    let plans: Vec<Plan> = pupils
+        .iter()
+        .map(|one| one.plan(lesson, &district).expect("a plan"))
+        .collect();
+    // Everybody plays the first day, so on that one nothing may be left to chance.
+    let first = passes(1, &plans);
+    let mut passed = vec![0; plans.len()];
+    for day in DAYS {
+        for (sum, is_met) in passed.iter_mut().zip(passes(day, &plans)) {
+            *sum += usize::from(is_met);
+        }
+    }
+    let days = DAYS.count();
+    for ((one, first), passed) in pupils.iter().zip(first).zip(passed) {
+        let name = one.name;
+        assert_eq!(first, one.is_right, "{id}, {name}, on the day players have");
+        let is_so = if one.is_right {
+            passed + 1 >= days
+        } else {
+            passed * 3 <= days
+        };
+        assert!(is_so, "{id}, {name}: passes on {passed} of {days} days");
     }
 }
 
-/// Its lesson takes both: the closure alone moves the queue, the times alone leave it where it is.
-#[test]
-fn closing_a_street_alone_only_moves_its_queue() {
-    let lesson = Lesson::find("shut").expect("a lesson");
-    let (district, goal) = (lesson.open(), lesson.goal());
-    let demand = lesson.demand(&district, 1);
-    let before = run(&district, &demand, Plan::default()).report;
-    let closed = Step::Shut(Shut::Motors, [5, 6]);
-    let times = Step::Greens(0, &[20, 15]);
-    for half in [closed, times] {
-        let plan = steps(&district, &[half]);
-        let after = run(&district, &demand, plan.clone()).report;
-        let standing = Standing::new(&goal, plan.cost(&district), &before, &after);
-        assert!(!standing.is_met(), "{half:?}: {standing:?}");
-    }
+/// A test for each, so that they run beside each other.
+macro_rules! each {
+    ($($id:ident)*) => {
+        $(#[test]
+        fn $id() {
+            check(Lesson::find(stringify!($id)).expect("a lesson"));
+        })*
+
+        #[test]
+        fn every_lesson_is_tried() {
+            assert_eq!(LESSONS.map(|lesson| lesson.id), [$(stringify!($id)),*]);
+        }
+    };
 }
 
-/// The same marking on another stretch of the same road, where the queue needs both lanes.
-#[test]
-fn a_cycle_lane_where_cars_queue_does_not_pass_its_lesson() {
-    let lesson = Lesson::find("cycle").expect("a lesson");
-    let (district, goal) = (lesson.open(), lesson.goal());
-    let demand = lesson.demand(&district, 1);
-    let before = run(&district, &demand, Plan::default()).report;
-    let near = Step::Mark(Tool::CycleForCars, [0, 2]);
-    let far = Step::Mark(Tool::CycleForCars, [2, 3]);
-    let before_it = Step::Mark(Tool::CycleForCars, [1, 0]);
-    for wrong in [&[near][..], &[before_it], &[before_it, near, far]] {
-        let plan = steps(&district, wrong);
-        let after = run(&district, &demand, plan.clone()).report;
-        let standing = Standing::new(&goal, plan.cost(&district), &before, &after);
-        assert!(!standing.is_met(), "{wrong:?}: {standing:?}");
-        assert!(standing.is_affordable, "{wrong:?} is only too dear");
-    }
-}
+each!(stop bend first count wave night full turn cycle shut bus lane zebra island);
 
-/// Whether these steps pass a lesson, and whether the budget bears them.
-fn passes(id: &str, does: &[Step]) -> [bool; 2] {
+fn is_affordable(id: &str, steps: &[Step]) -> bool {
     let lesson = Lesson::find(id).expect("a lesson");
     let (district, goal) = (lesson.open(), lesson.goal());
-    let demand = lesson.demand(&district, 1);
-    let before = run(&district, &demand, Plan::default()).report;
-    let plan = steps(&district, does);
-    let after = run(&district, &demand, plan.clone()).report;
-    let standing = Standing::new(&goal, plan.cost(&district), &before, &after);
-    println!("{does:?}: {standing:?}");
-    [standing.is_met(), standing.is_affordable]
+    does(&district, steps).expect("a plan").cost(&district) <= goal.budget
 }
 
+/// What would pass without a choice is too dear.
 #[test]
-fn a_bus_let_through_one_signal_waits_at_the_next() {
-    for one in [0, 1] {
-        assert_eq!(passes("bus", &[knows(one)]), [false, true]);
-    }
-    // Nor does more green for its road, or a shorter round.
-    for greens in [[46, 22], [30, 12]] {
-        let greens: &'static [u32] = Box::leak(Box::new(greens));
-        let both = [0, 1].map(|junction| Step::Greens(junction, greens));
-        assert_eq!(passes("bus", &both), [false, true]);
-    }
-}
-
-#[test]
-fn a_bus_lane_is_to_be_where_the_queue_is_and_the_signals_set_for_who_is_left() {
-    let further_out = Step::Mark(Tool::BusForCars, [0, 1]);
-    let times = Step::Greens(3, &[30, 26]);
-    for half in [
-        &[AT_THE_QUEUE][..],
-        &[times],
-        &[further_out],
-        &[further_out, times],
-        &[knows(3)],
-    ] {
-        assert_eq!(passes("lane", half), [false, true], "{half:?}");
-    }
-}
-
-#[test]
-fn a_zebra_crossing_is_to_be_where_many_cross() {
-    for quiet in [[1, 3], [2, 0]] {
-        assert_eq!(passes("zebra", &[Step::Help(ZEBRA, quiet)]), [false, true]);
-    }
-    let everywhere = [[0, 1], [1, 3]].map(|road| Step::Help(ZEBRA, road));
-    assert!(!passes("zebra", &everywhere)[1]);
-}
-
-/// Whoever drives there pays for a zebra crossing, and both together cost too much.
-#[test]
-fn where_many_drive_and_many_walk_half_a_road_at_a_time_costs_nobody_time() {
-    assert_eq!(
-        passes("island", &[Step::Help(ZEBRA, [0, 1])]),
-        [false, true]
-    );
-    let both = Help {
+fn there_is_no_money_for_help_everywhere() {
+    let zebra = Help {
         guard: Guard::Zebra,
-        island: true,
+        island: false,
     };
-    assert!(!passes("island", &[Step::Help(both, [0, 1])])[1]);
+    let both = Help {
+        island: true,
+        ..zebra
+    };
+    let everywhere = [[0, 1], [1, 3]].map(|road| Step::Help(zebra, road));
+    assert!(!is_affordable("zebra", &everywhere));
+    assert!(!is_affordable("island", &[Step::Help(both, [0, 1])]));
 }

@@ -1,8 +1,8 @@
 {
   "hour": "Morning",
-  "minutes": 12,
-  "judged": 16,
-  "goal": { "budget": 6000, "saving": 0.5, "grace": 0.05 },
+  "minutes": 16,
+  "judged": 20,
+  "goal": { "budget": 6000, "saving": 0.59, "grace": 0.05 },
   "place": {
     "name": "The way to school across Linden Street",
     "junctions": [[0, 0], [-560, 0], [420, 0], [0, -560], [-260, 0], [0, -260], [-161, -161], [-351, -351], [-61, -61]],

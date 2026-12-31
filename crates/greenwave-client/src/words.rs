@@ -14,7 +14,8 @@ pub struct Taught {
     pub name: &'static str,
     pub before: &'static str,
     pub after: &'static str,
-    /// Where a district of the game has a place for it (`--example places`).
+    /// Where a district of the game has a place for it, or that none has: only what held on forty days
+    /// on which it was not picked (`--example tools -- … --at`).
     pub found: &'static str,
 }
 
@@ -27,7 +28,7 @@ pub const LESSONS: [Taught; 14] = [
                  Mill Road stop less often.",
         after: "The first cars of a green are slow, those behind them flow, one every two seconds. \
                 Long greens on a busy road waste fewer starts.",
-        found: "Try it in a district: in Hammer Straße in the evening: Weseler Straße at Geiststraße.",
+        found: "In a district: Hammer Straße, evening: Weseler Straße at Geiststraße, 10 s more for Weseler Straße.",
     },
     Taught {
         id: "bend",
@@ -37,7 +38,7 @@ pub const LESSONS: [Taught; 14] = [
                  share the green out again.",
         after: "A turn is a tight bend: whoever takes it is slow, and so are all behind. A road that \
                 turns needs more green than one that goes straight on.",
-        found: "Try it in a district: in Kolde-Ring: from Sperlichstraße into Weseler Straße.",
+        found: "In a district: Kolde-Ring, in the morning only: from Sperlichstraße into Weseler Straße.",
     },
     Taught {
         id: "first",
@@ -47,16 +48,16 @@ pub const LESSONS: [Taught; 14] = [
         after: "A priority road keeps its speed, and the few from the side find their gaps. Where all \
                 roads are as busy, right before left is fairer; where the main road has no gaps left, \
                 it takes signals.",
-        found: "Try it in a district: in Kolde-Ring, a little: Sperlichstraße at Dunantstraße.",
+        found: "The three districts have no place for it: at none of their crossings did it help for sure.",
     },
     Taught {
         id: "count",
         name: "Count, then set",
-        before: "Two crossings with the same times and very different traffic. Click each and press \
-                 Work out: it counts who came from where and shares the green out by that.",
+        before: "Two crossings, and at each the long green is for the road where few come at this hour. Click \
+                 each and press Work out: it counts who came from where and shares the green out by that.",
         after: "The cycle follows from how full the crossing is, the greens from who comes. Another \
                 hour has other people: times that are right in the morning are wrong in the evening.",
-        found: "Try it in a district: in Hammer Straße: every signal, most of all in the evening.",
+        found: "In a district: Eberstadt, morning: Pfungstädter Straße at B 426. One signal, and most gain.",
     },
     Taught {
         id: "wave",
@@ -65,7 +66,7 @@ pub const LESSONS: [Taught; 14] = [
                  the last signals in the east and press Wave beside those from the west.",
         after: "Each signal now turns green as those from the one before arrive. Those who come the \
                 other way pay for it: a wave is worth it where one direction has most of the traffic.",
-        found: "Try it in a district: in Hammer Straße: from Goebenstraße to Geiststraße.",
+        found: "In a district: Hammer Straße, midday: Hafenstraße, Friedrich-Ebert-Straße to Von-Steuben-Straße.",
     },
     Taught {
         id: "night",
@@ -74,7 +75,7 @@ pub const LESSONS: [Taught; 14] = [
                  Click it and let the signals see who comes.",
         after: "Actuated signals skip whoever is not there and stay green while somebody comes. When \
                 every road is full there is nothing to skip, and they are no better than good times.",
-        found: "Try it in a district: in every district at midday; try Weseler Straße at Sperlichstraße.",
+        found: "In a district: all of them at midday, most of all Kolde-Ring: Weseler Straße at Sperlichstraße.",
     },
     Taught {
         id: "full",
@@ -83,7 +84,7 @@ pub const LESSONS: [Taught; 14] = [
                  worth nothing. Click the crossings and let the queues decide: Pressure.",
         after: "Max pressure gives green to whoever has most behind him and room before him, so the \
                 short road does not fill up. Where roads are long it changes too often.",
-        found: "Try it in a district: in Kolde-Ring in the morning: Weseler Straße at Sperlichstraße.",
+        found: "In a district: Kolde-Ring, morning: Weseler Straße at Sperlichstraße.",
     },
     Taught {
         id: "turn",
@@ -92,7 +93,7 @@ pub const LESSONS: [Taught; 14] = [
                  Click Long Road west of the junction: it is wide enough for a short lane beside.",
         after: "Whoever has to wait now waits beside the others. Here the road had room for that; elsewhere \
                 it takes parked cars' places, or there is none. Where few turn left it is wasted money.",
-        found: "Try it in a district: in Hammer Straße in the morning: Hammer Straße before Jägerstraße.",
+        found: "The three districts have no place for it: on none of their roads did it help for sure.",
     },
     Taught {
         id: "cycle",
@@ -101,7 +102,7 @@ pub const LESSONS: [Taught; 14] = [
                  lane into town that could be theirs. Click its stretches: not everywhere is it to spare.",
         after: "On the long stretch the second lane was only comfort, and cars and bicycles gain. Before \
                 the signals both lanes are full: taken there, the queue pays for the whole street.",
-        found: "Try it in a district: in Eberstadt in the evening: Ostendstraße, then Karlsruher Straße.",
+        found: "In a district: Eberstadt, midday: the whole of B 426. Not Karlsruher Straße in the evening.",
     },
     Taught {
         id: "shut",
@@ -110,18 +111,18 @@ pub const LESSONS: [Taught; 14] = [
                  Close it to cars, and see where they are then. Closing alone will not do.",
         after: "The cars did not vanish: they came to the signals, which had green for fewer. A closed \
                 street moves its traffic, and whoever closes it has to make room on the other road.",
-        found: "Try it in a district: in Eberstadt in the evening: Ostendstraße before Eberstädter Straße.",
+        found: "In a district: Eberstadt, morning: Pfungstädter Straße before B 426, closed to lorries.",
     },
     Taught {
         id: "bus",
         name: "Forty at a red light",
-        before: "Few drive along Hospital Road, so it has little green. But every four minutes a bus comes each way \
+        before: "Few drive along Hospital Road, so it has little green. But every three minutes a bus comes each way \
                  with some fifty people in it, and all of them wait at both crossings. Click the signals \
                  and let them know of the buses.",
         after: "The green waits a few seconds for a bus or comes early, and the cross street gets them \
                 back afterwards. One signal alone sends the bus to the next red light. Where the \
                 cross street is full, those seconds are missing there.",
-        found: "Try it in a district: in Hammer Straße in the morning: Hammer Straße at Goebenstraße.",
+        found: "In a district: Hammer Straße, evening: Weseler Straße at Geiststraße.",
     },
     Taught {
         id: "lane",
@@ -132,7 +133,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "The same cars go through the signals as before, so their second lane was only room to \
                 stand in. A bus lane pays where the queue is, not further out, and never where the \
                 signals need every lane: there it takes green from all.",
-        found: "Try it in a district: in Hammer Straße in the morning: Weseler Straße before Brunnenstraße.",
+        found: "In a district: Eberstadt, morning: Pfungstädter Straße, Görresstraße to Karlsruher Straße.",
     },
     Taught {
         id: "zebra",
@@ -143,7 +144,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "A gap over the whole road comes seldom when a car passes every four seconds. At a zebra \
                 whoever drives stops instead, and loses a few seconds. It is worth its price where many cross; \
                 in the quiet places the same money helps a handful.",
-        found: "Try it in a district: in Kolde-Ring in the morning: Scharnhorststraße before Offenbergstraße.",
+        found: "For those on foot only: Hammer Straße, evening: Geiststraße before Goebenstraße, in the middle.",
     },
     Taught {
         id: "island",
@@ -154,7 +155,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "With an island one waits for two short gaps and not for one long one, and nobody has to \
                 stop. A zebra crossing takes from those who drive, and the more so the more people come. An island \
                 takes only room, two metres of it, which most roads do not have.",
-        found: "Try it in a district: in Eberstadt at midday: Pfungstädter Straße before Marienburgstraße.",
+        found: "For those on foot only, a little: Eberstadt, midday: Pfungstädter Straße before Marienburgstraße.",
     },
 ];
 
@@ -322,5 +323,13 @@ mod tests {
         let words: Vec<&str> = LESSONS.iter().map(|one| one.id).collect();
         let lessons = greenwave_sim::lesson::LESSONS.map(|lesson| lesson.id);
         assert_eq!(words, lessons);
+    }
+
+    #[test]
+    fn where_a_place_is_found_leaves_room_for_the_next_lesson() {
+        for one in LESSONS {
+            let long = one.found.chars().count();
+            assert!(long <= 100, "{}: {long} letters are too many lines", one.id);
+        }
     }
 }

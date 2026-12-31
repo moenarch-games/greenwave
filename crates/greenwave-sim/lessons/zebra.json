@@ -1,8 +1,8 @@
 {
   "hour": "Midday",
-  "minutes": 12,
-  "judged": 16,
-  "goal": { "budget": 6000, "saving": 0.6, "grace": 1.5 },
+  "minutes": 20,
+  "judged": 24,
+  "goal": { "budget": 6000, "saving": 0.5, "grace": 1.5 },
   "place": {
     "name": "Two ways over Church Street",
     "junctions": [[0, 0], [300, 0], [-340, 0], [640, 0], [0, 240], [300, -240]],
