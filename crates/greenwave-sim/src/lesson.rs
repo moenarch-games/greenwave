@@ -24,7 +24,7 @@ pub struct Lesson {
 }
 
 /// In the order they are taught.
-pub const LESSONS: [Lesson; 12] = [
+pub const LESSONS: [Lesson; 14] = [
     lesson("stop", include_str!("../lessons/stop.json")),
     lesson("bend", include_str!("../lessons/bend.json")),
     lesson("first", include_str!("../lessons/first.json")),
@@ -37,6 +37,8 @@ pub const LESSONS: [Lesson; 12] = [
     lesson("shut", include_str!("../lessons/shut.json")),
     lesson("bus", include_str!("../lessons/bus.json")),
     lesson("lane", include_str!("../lessons/lane.json")),
+    lesson("zebra", include_str!("../lessons/zebra.json")),
+    lesson("island", include_str!("../lessons/island.json")),
 ];
 
 const fn lesson(id: &'static str, file: &'static str) -> Lesson {

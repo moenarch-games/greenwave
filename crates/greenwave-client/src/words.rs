@@ -18,7 +18,7 @@ pub struct Taught {
     pub found: &'static str,
 }
 
-pub const LESSONS: [Taught; 12] = [
+pub const LESSONS: [Taught; 14] = [
     Taught {
         id: "stop",
         name: "What a stop costs",
@@ -133,6 +133,28 @@ pub const LESSONS: [Taught; 12] = [
                 stand in. A bus lane pays where the queue is, not further out, and never where the \
                 signals need every lane: there it takes green from all.",
         found: "Try it in a district: in Hammer Straße in the morning: Weseler Straße before Brunnenstraße.",
+    },
+    Taught {
+        id: "zebra",
+        name: "Who stops for whom",
+        before: "People on foot want to get over Church Street at three places, and there is money for one zebra \
+                 crossing. Click the road, then *On foot*: it says how many cross and how long each of them \
+                 waits for a gap.",
+        after: "A gap over the whole road comes seldom when a car passes every four seconds. At a zebra \
+                whoever drives stops instead, and loses a few seconds. It is worth its price where many cross; \
+                in the quiet places the same money helps a handful.",
+        found: "@ZEBRA@",
+    },
+    Taught {
+        id: "island",
+        name: "Half a road at a time",
+        before: "From the stop to the school three hundred people an hour cross School Road each way, and a car comes \
+                 every three seconds. A zebra crossing would let them over, but then the cars hardly ever \
+                 go. The road is wide. Click it, then *On foot*.",
+        after: "With an island one waits for two short gaps and not for one long one, and nobody has to \
+                stop. A zebra crossing takes from those who drive, and the more so the more people come. An island \
+                takes only room, two metres of it, which most roads do not have.",
+        found: "@ISLAND@",
     },
 ];
 

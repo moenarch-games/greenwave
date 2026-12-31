@@ -1856,8 +1856,8 @@ fn title(ui: &mut Ui, game: &mut Game, options: &Options) {
     );
     learn.row(4.0);
     for (index, (lesson, taught)) in LESSONS.iter().zip(&words::LESSONS).enumerate() {
-        let mut row = learn.row(35.0);
-        row.size.y = 30.0;
+        let mut row = learn.row(30.0);
+        row.size.y = 26.0;
         let label = format!("{}. {}", index + 1, taught.name);
         if ui.button(row, &label, false) {
             game.learn(lesson);
