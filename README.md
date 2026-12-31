@@ -147,13 +147,14 @@ indicators what a driver does.
 ## What buses do
 
 The three places of the game as they are found, three days each, with buses as often as the game makes up
-(`cargo run --release -p greenwave-sim --example buses`). Seconds lost by each, morning / midday / evening:
+(`cargo run --release -p greenwave-sim --example buses`). Seconds lost by each, morning / midday / evening. The buses fill part
+of the greens, and cars come only as many as the rest bears:
 
 | | People in buses | By car, no buses | By car, with buses | By bus | Everybody, no buses | Everybody, with buses |
 | --- | --- | --- | --- | --- | --- | --- |
-| Hammer Straße | 37 / 26 / 34 % | 96 / 47 / 130 | 103 / 49 / 138 | 63 / 39 / 56 | 84 / 46 / 109 | 79 / 45 / 95 |
-| Kolde-Ring | 64 / 42 / 53 % | 103 / 37 / 62 | 103 / 39 / 66 | 29 / 26 / 27 | 91 / 37 / 57 | 51 / 33 / 43 |
-| Eberstadt | 19 / 10 / 13 % | 141 / 64 / 343 | 165 / 67 / 336 | 179 / 66 / 420 | 147 / 68 / 303 | 171 / 69 / 319 |
+| Hammer Straße | 38 / 28 / 35 % | 91 / 45 / 104 | 98 / 47 / 118 | 54 / 38 / 54 | 79 / 45 / 89 | 73 / 44 / 83 |
+| Kolde-Ring | 65 / 43 / 53 % | 104 / 38 / 59 | 109 / 39 / 62 | 29 / 26 / 25 | 91 / 37 / 55 | 52 / 33 / 40 |
+| Eberstadt | 19 / 10 / 14 % | 142 / 61 / 305 | 159 / 62 / 311 | 158 / 65 / 391 | 144 / 66 / 272 | 160 / 66 / 290 |
 
 - **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 64 % of the
   people. Half as many buses would still carry 11 to 50 % in the morning.
@@ -167,14 +168,13 @@ less than before. The places were picked on two days, the figures are from four 
 
 | | Where | All | By car | By bus |
 | --- | --- | --- | --- | --- |
-| Buses first, €5,000 | Hammer Straße at Goebenstraße, morning | −8 | −9 | −10 |
-| | Kardinal-von-Galen-Ring at Kolde-Ring, midday | −1 | +1 | −4 |
-| | Weseler Straße at Sperlichstraße, midday | +3 | +12 | −7 |
-| | Weseler Straße at Sperlichstraße, morning | **+26** | **+94** | −1 |
-| Bus lane for a car lane | Weseler Straße before Brunnenstraße, morning, €2,141 | −5 | −6 | −6 |
-| | the same, evening | −2 | −4 | −2 |
-| | Kolde-Ring, any of 37 stretches, midday | 0 to +4 | 0 to +3 | 0 to +6 |
-| | Weseler Straße before Geiststraße, evening, €1,806 | **+43** | **+28** | **+86** |
+| Buses first, €5,000 | Hammer Straße at Goebenstraße, morning | −2 | 0 | −6 |
+| | Kardinal-von-Galen-Ring at Kolde-Ring, midday | −1 | +1 | −3 |
+| | Weseler Straße at Sperlichstraße, midday | +3 | +10 | −5 |
+| | Weseler Straße at Sperlichstraße, morning | **+22** | **+87** | −3 |
+| Bus lane for a car lane | Weseler Straße before Brunnenstraße, evening, €2,141 | −2 | −3 | −1 |
+| | Kolde-Ring, any of 37 stretches, midday | 0 to +2 | 0 to +2 | 0 to +3 |
+| | Weseler Straße before Geiststraße, evening, €1,806 | **+30** | **+22** | **+57** |
 
 - **Buses first** helps riders at most signals they come to. Where the cross street is full it takes from many
   cars what it gives to a few buses. An actuated signal gives most of that by itself.
@@ -188,34 +188,34 @@ less than before. The places were picked on two days, the figures are from four 
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
 Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules for buses were
-made at the first three places; the other five were looked at only once they were done.
+made at the first three places; the other five were looked at only once they were done, and once more
+when the buses began to count for how many cars there are, by which nothing was tuned.
 
 | | Actuated, for €24,000 | Times worked out | Buses first, for €30,000 at most | Actuated, then tries 60 times | Pressure everywhere |
 | --- | --- | --- | --- | --- | --- |
-| Hammer Straße | 25 / 27 / 36 % | 9 / 21 / 26 % | −1 / 7 / 14 % | 8 / 16 / 32 % | 26 / 54 / 55 % |
-| Kolde-Ring | 42 / 42 / 26 % | 16 / 10 / 0 % | −35 / 6 / −7 % | 33 / 31 / 13 % | 48 / 50 / 20 % |
-| Eberstadt | 24 / 18 / 6 % | 18 / 4 / −5 % | 17 / 4 / 4 % | 26 / 7 / 5 % | 53 / 34 / −18 % |
-| Wiesbaden | 27 / 31 / 31 % | 12 / 22 / 0 % | 20 / 5 / 25 % | 29 / 29 / 35 % | 51 / 56 / 32 % |
-| Aachen | 36 / 41 / 24 % | 7 / 8 / −26 % | 20 / 33 / 35 % | 46 / 38 / 53 % | 61 / 72 / 67 % |
-| Lübeck | 14 / 9 / 1 % | 20 / 28 / 27 % | 13 / 11 / 17 % | −7 / 26 / 38 % | 40 / 57 / 30 % |
-| Trier | 24 / 25 / 14 % | 29 / 3 / 19 % | 17 / 3 / −17 % | 49 / 19 / 33 % | 1 / 51 / 28 % |
-| Regensburg | 41 / 25 / 21 % | 45 / 31 / 16 % | 20 / 16 / 20 % | 45 / 35 / 21 % | 65 / 54 / 25 % |
+| Hammer Straße | 29 / 27 / 39 % | 18 / 20 / 29 % | 4 / 7 / 15 % | 21 / 18 / 31 % | 40 / 57 / 54 % |
+| Kolde-Ring | 45 / 41 / 27 % | 27 / 9 / 3 % | −34 / 8 / −15 % | 42 / 28 / 11 % | 54 / 49 / 21 % |
+| Eberstadt | 21 / 17 / 7 % | 15 / −3 / 6 % | 19 / 1 / 5 % | 27 / 6 / 6 % | 54 / 32 / −15 % |
+| Wiesbaden | 31 / 26 / 35 % | 9 / 15 / 5 % | 10 / 5 / 28 % | 22 / 26 / 18 % | 26 / 57 / 46 % |
+| Aachen | 18 / 25 / 17 % | −16 / 14 / −182 % | 17 / 25 / 16 % | 14 / 26 / 15 % | 48 / 64 / 39 % |
+| Lübeck | 19 / 17 / 29 % | 24 / 29 / 36 % | 16 / 12 / 27 % | 17 / 32 / 33 % | 54 / 61 / 56 % |
+| Trier | 22 / 26 / 30 % | −2 / 2 / −3 % | 3 / 7 / 2 % | 21 / 12 / 5 % | 18 / 53 / 26 % |
+| Regensburg | 4 / 27 / 22 % | 34 / 28 / −2 % | 14 / 12 / 14 % | 67 / 31 / 15 % | 67 / 54 / 23 % |
 
 **The goal** asks for about a quarter less time lost. Of 96 days at the eight places, no measure the goal is set
-by met it for a third of the money or less, and in each hour some plan within the budget met it, on 89 of the
-96 days in all. Cheap plans that are not among those measures sometimes do: two phases everywhere, for €8,000, met it on
-7 of 8 rush-hour days in Aachen.
+by met it for a third of the money or less, and in each hour some plan within the budget met it, on 93 of the
+96 days in all. Cheap plans that are not among those measures seldom do: whoever looked at the queues 40 times met it for
+€6,500 on 3 of 4 mornings in Wiesbaden.
 
-- **Buses first** at fixed signals lets riders lose less in every hour at the five new places but one, and saves time
-  for everybody in the same 14 of 15 hours. In 9 of them those who drive lose more.
-- **Bus lanes** laid by rule, wherever riders stand longest, make 13 of these 15 hours worse, by up to 96 %.
-- **For buses or for cars?** At midday the two plans pull apart at all five new places. In Lübeck, seconds lost by car and by
-  bus: as found 85 and 74, the best plan for cars 76 and 49, the best for buses 92 and 40. In the rush hour they do so
-  in only 3 of 10 hours: where buses are most of what stands in the queue, what helps them helps all.
-- **In the middle of a town** 48 to 77 % of the people are in buses, by the made-up timetable. In Aachen 220 buses
-  come in forty minutes and double what everybody loses there. That is more than these streets are likely to
-  have: the traffic of cars fills the signals as if there were no buses, and the buses come on top.
-- **Actuated** signals are still a sure use of the money. Alone they meet the goal on 59 of the 96 days.
+- **Buses first** at fixed signals lets riders lose less in all 15 hours at the five new places, and saves time
+  for everybody in all of them. In 11 of them those who drive lose more.
+- **Bus lanes** laid by rule, wherever riders stand longest, make 12 of these 15 hours worse, by up to 108 %.
+- **For buses or for cars?** The two plans pull apart in 9 of these 15 hours. In Lübeck at midday, seconds lost by
+  car and by bus: as found 71 and 61, the best plan for cars 59 and 45, the best for buses 77 and 39.
+- **In the middle of a town** 47 to 79 % of the people are in buses, by the made-up timetable. In Aachen 220 buses
+  come in forty minutes and add a fifth to a third to what everybody loses there. They doubled it while the cars filled the
+  signals as if there were no buses.
+- **Actuated** signals are still a sure use of the money. Alone they meet the goal on 77 of the 96 days.
   No tool for the roads replaces good signals; it adds to them.
 - **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
   a short road behind them, and harms where many junctions are full at once.
