@@ -39,11 +39,13 @@ colour the road behind them yellow, orange and red.
 2. **Click a ring.** The panel at the right shows the signals' phases: who has green together, for
    how long, and how long people stood for it in the hour. Give more green where more stand. The
    map goes on with your change at once, and the hour is played again behind it; *before* and *now*
-   then tell what it was worth, for cars, lorries, bicycles and those who go by bus apart.
+   then tell what it was worth, for cars, lorries, bicycles, those who go by bus and those on foot apart.
 3. **Choose the phases**: roads that face each other together, left turns apart, or one road after
    the other. Between two phases nobody goes for five seconds, so fewer phases let more through,
-   until those who turn left find no gap. Signals can be switched off only at small junctions: where a
-   road has more than one lane in a direction, people on foot need them.
+   until those who turn left find no gap. People on foot walk with the phase that lets nobody drive
+   straight over their way, and no green is shorter than the slowest of them needs: the panel says how
+   long that is. Signals can be switched off only at small junctions: where a road has more than one lane
+   in a direction they stay, for old people and children, whom the figures alone would not protect.
 4. **Choose how signals are run.** *Fixed* goes by the clock. *Work out* shares the clock's times out
    by who came. *Actuated* signals see who comes: they stay green while somebody does and leave out
    whoever is not there. *Pressure* gives green to the phase with most before it and least room taken
@@ -71,7 +73,8 @@ colour the road behind them yellow, orange and red.
    well, or to all who only come through; whoever lives there still gets home. Nobody stays away because
    of it: they take another road, and the queue is there now.
 10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
-   and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus. What you take back costs nothing. How
+   and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus,
+   not by those on foot. What you take back costs nothing. How
    much is asked for depends on the place and the hour, for your own files as well: when you begin, the
    game tries five things anybody would do without looking twice, and asks for something halfway between
    what the best cheap one saves and what the best one saves for all the money.
@@ -116,6 +119,16 @@ half hour, one for a school twice before it begins; where a map gives an interva
 Coaches, night buses and those one has to call are left out. A bus never leaves its line: a closed
 street is open to it, and lanes that would leave it no way are refused.
 
+**People on foot** walk on both sides of every road that allows it, from house to house, seldom more
+than a kilometre, and into the district and out of it, by the way they take to be fastest. They cross at junctions, where the map has a
+crossing, and in the middle of a long road. At signals they wait for their green, and whoever turns
+over their way lets them go. At a zebra crossing whoever drives stops. Elsewhere they wait for a gap over the
+whole road, or over half of it where there is an island. One in five walks slowly: they go round rather
+than cross a wide or a fast road without help. What anybody waits, and what he goes round because of
+the roads, is lost like a driver's time, and each counts as one. **How many walk, and where to, is made
+up**: at the three places of the game they are a sixth to a quarter of all people. Nobody leaves the car
+because the way on foot got better.
+
 How wide a road is stands in few maps. Where it does not, the game takes the lanes there are, each as
 wide as usual for its road, and the cars parked beside them, and the panel says so. In lanes narrower
 than three metres nobody drives over 40 km/h.
@@ -124,7 +137,7 @@ How tight a bend is follows from the drawn line, which is smoothed first: where 
 two or three points, its speed is a guess. Turning over a junction is a tight bend like any other.
 Hills are not in the file, so a lorry climbs as fast as it rolls.
 
-It cannot show: accidents, people on foot and the green they need, parking, trams, a full bus, one car
+It cannot show: accidents, the fear of a wide road, parking, trams, a full bus, one car
 overtaking another through the oncoming lane, impatience, or people who give up a trip because of
 the queue or leave the car because the bus got faster. A map file says neither how signals are timed nor where people go, nor how many: the
 signals are timed for an average day by the size of the roads and the buildings, and there is as
@@ -144,19 +157,46 @@ a crossing road.
 Signals show their phase on the post and on the stop line, signs follow the plan, brake lamps and
 indicators what a driver does.
 
+## What people on foot do
+
+The same places, four days each, signals as found and with one thing done to all of them, whatever it costs
+(`--example feet -- 1 4 4`). Seconds lost by everybody, by those who drive and by those on foot:
+
+| | As found | Every signal actuated | Pressure everywhere | Every signal off, which is not allowed |
+| --- | --- | --- | --- | --- |
+| Hammer Straße, morning | 63, 102, 27 | 40, 58, 29 | 50, 88, 28 | 30, 49, 25 |
+| midday | 38, 48, 19 | 21, 24, 17 | 19, 24, 17 | 13, 15, 13 |
+| evening | 73, 122, 24 | 35, 50, 24 | 36, 54, 24 | 21, 31, 20 |
+| Kolde-Ring, morning | 48, 120, 18 | 27, 50, 17 | 26, 44, 17 | 14, 19, 16 |
+| midday | 28, 39, 14 | 17, 22, 11 | 16, 21, 12 | 9, 8, 11 |
+| evening | 37, 67, 18 | 27, 44, 17 | 32, 64, 17 | 12, 15, 17 |
+| Eberstadt, morning | 134, 156, 31 | 71, 83, 34 | 68, 80, 33 | 56, 64, 25 |
+| midday | 59, 64, 22 | 40, 45, 18 | 40, 45, 18 | 33, 35, 20 |
+| evening | 252, 329, 31 | 221, 291, 41 | 299, 437, 41 | 228, 299, 39 |
+
+- **They are many and lose little**: 16 to 26 % of the people, 3 to 12 % of the time lost. A car waits in a queue,
+  somebody on foot only for the next green. They cost those who drive up to 13 seconds each, who give way to them
+  and wait for their green.
+- **What helps drivers in the rush hour often takes from them.** An actuated signal holds the green while cars come, and
+  they stand meanwhile.
+- **Short cycles are no longer free.** With 50 seconds for all, those on foot lose a little less, and at Kolde-Ring in the morning
+  those who drive 209 seconds and not 120, for the greens cannot be shorter than people need to get across.
+- **Switching signals off would still be the best plan** in eight of nine hours, for time alone. Signals stand for safety as
+  well, which the game does not count, so it keeps them wherever a road has more than one lane in a direction.
+
 ## What buses do
 
 The three places of the game as they are found, three days each, with buses as often as the game makes up
-(`cargo run --release -p greenwave-sim --example buses`). Seconds lost by each, morning / midday / evening. The buses fill part
-of the greens, and cars come only as many as the rest bears:
+(`cargo run --release -p greenwave-sim --example buses`). Seconds lost by each, morning / midday / evening, everybody with those on foot; the first column is of
+those who do not walk. The buses fill part of the greens, and cars come only as many as the rest bears:
 
 | | People in buses | By car, no buses | By car, with buses | By bus | Everybody, no buses | Everybody, with buses |
 | --- | --- | --- | --- | --- | --- | --- |
-| Hammer Straße | 38 / 28 / 35 % | 91 / 45 / 104 | 98 / 47 / 118 | 54 / 38 / 54 | 79 / 45 / 89 | 73 / 44 / 83 |
-| Kolde-Ring | 65 / 43 / 53 % | 104 / 38 / 59 | 109 / 39 / 62 | 29 / 26 / 25 | 91 / 37 / 55 | 52 / 33 / 40 |
-| Eberstadt | 19 / 10 / 14 % | 142 / 61 / 305 | 159 / 62 / 311 | 158 / 65 / 391 | 144 / 66 / 272 | 160 / 66 / 290 |
+| Hammer Straße | 38 / 28 / 35 % | 95 / 46 / 110 | 103 / 48 / 123 | 57 / 38 / 59 | 62 / 37 / 72 | 64 / 38 / 74 |
+| Kolde-Ring | 65 / 43 / 53 % | 119 / 38 / 68 | 124 / 39 / 68 | 29 / 26 / 25 | 71 / 30 / 46 | 49 / 29 / 37 |
+| Eberstadt | 19 / 10 / 14 % | 153 / 63 / 318 | 160 / 65 / 331 | 163 / 76 / 526 | 124 / 57 / 219 | 134 / 60 / 257 |
 
-- **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 64 % of the
+- **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 65 % of the
   people. Half as many buses would still carry 11 to 50 % in the morning.
 - **A bus that stops in the road holds up few.** Drivers lose 0.1 to 2.5 hours behind buses out of 8 to 150.
   With buses that never stop they lose at most 4 seconds less. So there are no bays to build.
@@ -164,7 +204,8 @@ of the greens, and cars come only as many as the rest bears:
   bring the bus past those.
 
 **What serves them** (`--example tools -- 3 6 4 --only bus`): each tool alone at one place, seconds lost by each more or
-less than before. The places were picked on two days, the figures are from four others.
+less than before. The places were picked on two days, the figures are from four others, and from before there were
+people on foot.
 
 | | Where | All | By car | By bus |
 | --- | --- | --- | --- | --- |
@@ -188,35 +229,37 @@ less than before. The places were picked on two days, the figures are from four 
 
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
 Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules for buses were
-made at the first three places; the other five were looked at only once they were done, and once more
-when the buses began to count for how many cars there are, by which nothing was tuned.
+made at the first three places; the other five were looked at only once they were done, and again
+when buses began to count for how many cars there are and when people on foot came, by which nothing was tuned.
 
 | | Actuated, for €24,000 | Times worked out | Buses first, for €30,000 at most | Actuated, then tries 60 times | Pressure everywhere |
 | --- | --- | --- | --- | --- | --- |
-| Hammer Straße | 29 / 27 / 39 % | 18 / 20 / 29 % | 4 / 7 / 15 % | 21 / 18 / 31 % | 40 / 57 / 54 % |
-| Kolde-Ring | 45 / 41 / 27 % | 27 / 9 / 3 % | −34 / 8 / −15 % | 42 / 28 / 11 % | 54 / 49 / 21 % |
-| Eberstadt | 21 / 17 / 7 % | 15 / −3 / 6 % | 19 / 1 / 5 % | 27 / 6 / 6 % | 54 / 32 / −15 % |
-| Wiesbaden | 31 / 26 / 35 % | 9 / 15 / 5 % | 10 / 5 / 28 % | 22 / 26 / 18 % | 26 / 57 / 46 % |
-| Aachen | 18 / 25 / 17 % | −16 / 14 / −182 % | 17 / 25 / 16 % | 14 / 26 / 15 % | 48 / 64 / 39 % |
-| Lübeck | 19 / 17 / 29 % | 24 / 29 / 36 % | 16 / 12 / 27 % | 17 / 32 / 33 % | 54 / 61 / 56 % |
-| Trier | 22 / 26 / 30 % | −2 / 2 / −3 % | 3 / 7 / 2 % | 21 / 12 / 5 % | 18 / 53 / 26 % |
-| Regensburg | 4 / 27 / 22 % | 34 / 28 / −2 % | 14 / 12 / 14 % | 67 / 31 / 15 % | 67 / 54 / 23 % |
+| Hammer Straße | 26 / 21 / 36 % | 14 / 12 / 26 % | −1 / 8 / 19 % | 13 / 20 / 29 % | 20 / 50 / 49 % |
+| Kolde-Ring | 40 / 36 / 24 % | 19 / 5 / −1 % | −35 / 5 / −18 % | 37 / 28 / 9 % | 46 / 43 / 14 % |
+| Eberstadt | 18 / 15 / 5 % | 6 / −9 / 3 % | −19 / 2 / 2 % | 19 / 11 / 13 % | 49 / 33 / −20 % |
+| Wiesbaden | 28 / 23 / 28 % | 11 / 17 / −11 % | 11 / 4 / 22 % | 11 / 20 / 20 % | 46 / 51 / 26 % |
+| Aachen | 17 / 18 / 12 % | −34 / −14 / −276 % | 5 / 18 / 12 % | 11 / 15 / 12 % | 41 / 56 / 37 % |
+| Lübeck | 18 / 16 / 20 % | 25 / 25 / 26 % | 14 / 12 / 19 % | 29 / 10 / 22 % | 46 / 56 / 48 % |
+| Trier | 8 / 20 / 23 % | 10 / 5 / 20 % | 9 / 3 / 1 % | 31 / 9 / 26 % | −16 / 38 / 37 % |
+| Regensburg | 46 / 29 / 18 % | 37 / 27 / −35 % | 19 / 15 / 13 % | 50 / 30 / 15 % | 61 / 50 / 27 % |
 
-**The goal** asks for about a quarter less time lost. Of 96 days at the eight places, no measure the goal is set
-by met it for a third of the money or less, and in each hour some plan within the budget met it, on 93 of the
-96 days in all. Cheap plans that are not among those measures seldom do: whoever looked at the queues 40 times met it for
-€6,500 on 3 of 4 mornings in Wiesbaden.
+**The goal** asks for a fifth less time lost on the average, and that no group pays: neither those who drive, nor
+cyclists, nor riders, nor those on foot may lose over 5 % more. Of 96 days at the eight places, no measure the goal
+is set by met it for a third of the money or less. In each of the 24 hours some plan within the budget met it, the best of each on
+84 of the 96 days; at Eberstadt in the evening on one of four only. A few cheap plans that look closely meet it too: at
+Wiesbaden in the evening whoever looked at the queues 40 times, for €8,000 on 3 of 4 days.
 
+- **Actuated** signals alone are no longer a sure use of the money. Before there were people on foot they met the goal on 77 of the 96
+  days, now on 49. They still save time for everybody together, but in 12 of the 16 rush hours those on foot lose over 5 % more, up
+  to 42 %, for the green stays with the cars as long as they come. At midday they hardly do. Then some of the money has to go elsewhere:
+  to times worked out, to shorter greens, to buses.
 - **Buses first** at fixed signals lets riders lose less in all 15 hours at the five new places, and saves time
-  for everybody in all of them. In 11 of them those who drive lose more.
-- **Bus lanes** laid by rule, wherever riders stand longest, make 12 of these 15 hours worse, by up to 108 %.
-- **For buses or for cars?** The two plans pull apart in 9 of these 15 hours. In Lübeck at midday, seconds lost by
-  car and by bus: as found 71 and 61, the best plan for cars 59 and 45, the best for buses 77 and 39.
-- **In the middle of a town** 47 to 79 % of the people are in buses, by the made-up timetable. In Aachen 220 buses
-  come in forty minutes and add a fifth to a third to what everybody loses there. They doubled it while the cars filled the
-  signals as if there were no buses.
-- **Actuated** signals are still a sure use of the money. Alone they meet the goal on 77 of the 96 days.
-  No tool for the roads replaces good signals; it adds to them.
+  for everybody in 14 of them. In 9 of them those who drive lose more.
+- **Bus lanes** laid by rule, wherever riders stand longest, make 11 of these 15 hours worse, by up to 68 %.
+- **For buses or for cars?** The two plans pull apart in 8 of these 15 hours. In Lübeck at midday, seconds lost by
+  car and by bus: as found 71 and 62, the best plan for cars 63 and 44, the best for buses 71 and 39.
+- **In the middle of a town** 47 to 79 % of those who do not walk are in buses, by the made-up timetable. In Aachen 220 buses
+  come in forty minutes. What everybody loses, those on foot with them, is 112 s with the buses in the morning and 63 without.
 - **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
   a short road behind them, and harms where many junctions are full at once.
 

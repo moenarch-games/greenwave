@@ -2,6 +2,7 @@
 
 use geo_io_osm::OsmTags;
 
+use crate::foot::Guard;
 use crate::network::{Arrows, Class, Lane, Room, Sign, Use};
 
 /// One direction of a way: nothing if nobody may drive or ride there.
@@ -22,6 +23,8 @@ pub struct Road {
     pub room: Room,
     pub there: Option<Course>,
     pub back: Option<Course>,
+    /// Whether there is a pavement, or people walk on the road itself.
+    pub walking: bool,
 }
 
 impl Road {
@@ -145,6 +148,7 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
             },
             there: (oneway >= 0).then(|| course.clone()),
             back: (oneway <= 0).then_some(course),
+            walking: get("foot") != Some("no"),
         });
     }
 
@@ -279,7 +283,64 @@ pub fn road(tags: &OsmTags) -> Option<Road> {
         room: room(tags, class, one_way, &lanes),
         there,
         back,
+        walking: is_walked(tags, class),
     })
+}
+
+/// Whether people walk along a road for cars: on its pavement, or on it where it is slow. Maps often
+/// say that nobody walks on a road because its pavement is drawn beside it.
+fn is_walked(tags: &OsmTags, class: Class) -> bool {
+    let get = |key: &str| tags.get(key).map(String::as_str);
+    let sides = [
+        "sidewalk",
+        "sidewalk:both",
+        "sidewalk:left",
+        "sidewalk:right",
+    ];
+    let has = |words: &[&str]| {
+        sides
+            .iter()
+            .any(|key| get(key).is_some_and(|one| words.contains(&one)))
+    };
+    if has(&["both", "left", "right", "yes", "separate"]) {
+        return true;
+    }
+    let is_fast = speed(get("maxspeed")).is_some_and(|limit| limit > 50.0);
+    match get("foot") {
+        Some("yes" | "designated" | "permissive" | "use_sidepath") => true,
+        Some("no" | "private") => false,
+        _ => {
+            class > Class::Trunk
+                && get("motorroad") != Some("yes")
+                && !(is_fast && has(&["no", "none"]))
+        }
+    }
+}
+
+/// What helps people to cross at a node, and whether there is an island in the middle; none where
+/// the map only says that a path meets the road.
+pub fn crossing(tags: &OsmTags) -> Option<(Guard, bool)> {
+    let get = |key: &str| tags.get(key).map(String::as_str);
+    let is_place = get("highway") == Some("crossing")
+        || (is_signal(tags) && (get("crossing").is_some() || is_for_walkers(tags)));
+    if !is_place || get("crossing") == Some("no") {
+        return None;
+    }
+    let is_zebra = matches!(get("crossing"), Some("zebra"))
+        || matches!(get("crossing:markings"), Some("zebra"))
+        || matches!(get("crossing_ref"), Some("zebra"));
+    let guard = if is_signal(tags)
+        || get("crossing") == Some("traffic_signals")
+        || get("crossing:signals") == Some("yes")
+    {
+        Guard::Button
+    } else if is_zebra {
+        Guard::Zebra
+    } else {
+        Guard::Gap
+    };
+    let island = get("crossing:island") == Some("yes") || get("traffic_calming") == Some("island");
+    Some((guard, island))
 }
 
 /// How wide a road with these lanes is. Few maps say it: else it is guessed from what the road is

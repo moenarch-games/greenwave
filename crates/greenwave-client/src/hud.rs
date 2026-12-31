@@ -10,7 +10,7 @@ use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Arrows, Class, Control, JunctionId, LinkId, Network, Use};
 use greenwave_sim::plan::{Shut, keeps_signals, main_road, price};
 use greenwave_sim::section::Tool;
-use greenwave_sim::signal::{Layout, Light, Programme, Runs};
+use greenwave_sim::signal::{self, Layout, Light, Programme, Runs};
 use greenwave_sim::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave;
 
@@ -193,7 +193,9 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     };
     let world = &session.world;
     let has_buses = !world.demand.runs.is_empty();
-    let more = if has_buses { 3.0 * LINE } else { 0.0 };
+    let has_walkers = !world.demand.strolls.is_empty();
+    // Two rows of figures for each, and a line that says where they come from.
+    let more = f32::from(u8::from(has_buses) + u8::from(has_walkers)) * 3.0 * LINE;
     let panel = Area::new(12.0, 66.0, LEFT, 326.0 + more);
     ui.panel(panel);
     let mut area = panel.inset(12.0);
@@ -218,8 +220,15 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     let riders = report.of(Kind::Bus);
     going[Kind::Bus as usize] = (riders.due - riders.arrived) as usize;
     let kinds = Kind::ALL.into_iter();
-    for kind in kinds.filter(|kind| *kind != Kind::Bus || has_buses) {
-        let fared = report.of(kind);
+    let kinds = kinds.filter(|kind| *kind != Kind::Bus || has_buses);
+    let mut lines: Vec<(&str, &Fared, usize)> = kinds
+        .map(|kind| (plural(kind), report.of(kind), going[kind as usize]))
+        .collect();
+    if has_walkers {
+        let walks = world.feet.walkers.iter().flatten().count();
+        lines.push(("On foot", &report.on_foot, walks));
+    }
+    for (name, fared, going) in lines {
         let mut row = area.row(LINE);
         ui.text(
             row.right(68.0),
@@ -237,12 +246,12 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
         );
         ui.text(
             row.right(68.0),
-            &going[kind as usize].to_string(),
+            &going.to_string(),
             15.0,
             PAPER,
             Align::Right,
         );
-        ui.text(row, plural(kind), 15.0, PAPER, Align::Left);
+        ui.text(row, name, 15.0, PAPER, Align::Left);
     }
     let waiting = world.waiting();
     let line = if waiting > 0 {
@@ -266,15 +275,16 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     heading(ui, &mut area, "", columns);
     let judged = [&game.imported, &game.before, &game.now];
     type Figure = fn(&Report) -> Fared;
-    let rows: [(&str, Figure); 5] = [
+    let rows: [(&str, Figure); 6] = [
         ("Cars", |report| report.kinds[0]),
         ("Lorries", |report| report.kinds[1]),
         ("Bicycles", |report| report.kinds[2]),
         ("Bus riders", |report| report.kinds[3]),
+        ("On foot", |report| report.on_foot),
         ("All", Report::all),
     ];
     for (name, figure) in rows {
-        if name == "Bus riders" && !has_buses {
+        if (name == "Bus riders" && !has_buses) || (name == "On foot" && !has_walkers) {
             continue;
         }
         let mut row = area.row(LINE);
@@ -313,6 +323,10 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
         } else {
             "How often buses come and who rides is made up"
         };
+        ui.text(area.row(LINE), text, 13.0, FADED, Align::Left);
+    }
+    if has_walkers {
+        let text = "Who walks, and where to, is a guess";
         ui.text(area.row(LINE), text, 13.0, FADED, Align::Left);
     }
     area.row(6.0);
@@ -374,6 +388,10 @@ fn verdict(game: &Game) -> (String, u32) {
         "Not good: it is paid for by those who cycle."
     } else if !standing.spares_motors {
         "Not good: it is paid for by those who drive."
+    } else if !standing.spares_riders {
+        "Not good: it is paid for by those who go by bus."
+    } else if !standing.spares_walkers {
+        "Not good: it is paid for by those who walk."
     } else if !standing.saves_enough {
         "Not enough saved yet."
     } else {
@@ -586,6 +604,7 @@ fn signals(
     let stood = game
         .alike()
         .map(|now| &now.verdict.strain.movements[junction]);
+    let least = signal::least(network, junction, &programme.greens());
     for (index, phase) in programme.phases.iter().enumerate() {
         let mut row = area.row(24.0);
         let light = (0..place.movements.len())
@@ -636,7 +655,16 @@ fn signals(
                 .map(|(_, seconds)| seconds)
                 .sum();
             let text = format!("stood {:.0} min in the hour", sum / 60.0);
-            ui.text(row, &text, 13.0, FADED, Align::Left);
+            ui.text(row.column(170.0), &text, 13.0, FADED, Align::Left);
+        }
+        if !world.demand.strolls.is_empty() && least[index] > *signal::GREEN.start() {
+            let text = format!("on foot {} s to get across", least[index]);
+            let color = if phase.seconds == least[index] {
+                PAPER
+            } else {
+                FADED
+            };
+            ui.text(row, &text, 13.0, color, Align::Left);
         }
     }
     if let Some((phase, by)) = change {
@@ -648,7 +676,6 @@ fn signals(
         clocked(ui, game, area, junction, programme);
     }
     area.row(4.0);
-    let Some(session) = &game.session else { return };
     let paid = price(&district.controls[junction], &Control::RightFirst);
     let row = area.row(28.0);
     if let Some(lanes) = keeps_signals(network, junction) {
@@ -656,7 +683,6 @@ fn signals(
         ui.text(row, &text, 14.0, FADED, Align::Left);
         return;
     }
-    let _ = session;
     let label = format!("Switch the signals off: {}", euros(paid));
     if ui.button(row, &label, false) {
         let major = main_road(network, junction);
@@ -961,6 +987,7 @@ fn waited_for(behind: &[f64; Cause::COUNT]) -> Option<String> {
         Cause::Lane => "somebody in the wrong lane",
         Cause::Bicycle => "bicycles",
         Cause::Bus => "a bus at its stop",
+        Cause::Foot => "people who cross on foot",
     };
     (minutes >= 1.0).then(|| format!("Lost behind {whom}: {minutes:.0} min"))
 }
@@ -1308,6 +1335,7 @@ fn vehicle_panel(ui: &mut Ui, game: &mut Game, trip: usize) {
         match me.bound {
             Bound::Line => "It stands at the line.".into(),
             Bound::Stop => "It stands at a stop.".into(),
+            Bound::Foot => "It lets people cross.".into(),
             Bound::Behind => "It stands behind others.".into(),
             _ => "It is about to go.".into(),
         }
@@ -1355,6 +1383,7 @@ fn causes(ui: &mut Ui) {
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
         (Bound::Stop, "a stop"),
+        (Bound::Foot, "walkers"),
     ];
     // Each as wide as its words, so that all of it ends before the panel at the right.
     let wide = all.map(|(_, name)| 24.0 + ui.width(name, 13.0));
@@ -1745,7 +1774,7 @@ fn title(ui: &mut Ui, game: &mut Game, options: &Options) {
 }
 
 fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options) {
-    let mut area = middle(ui, 720.0, 684.0);
+    let mut area = middle(ui, 720.0, 684.0 + LINE);
     let mut head = area.row(34.0);
     if ui.button(head.right(80.0), "Close", true) {
         game.page = Page::Play;
@@ -1770,20 +1799,21 @@ fn help(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options
         ),
         "cycle may pay for it. What you take back costs nothing. In a district it is more than any cheap single".into(),
         "measure saves there; the game tries a few behind the map when you begin.".into(),
-        String::new(),
         "White rings are junctions with signals. A longer cycle lets more through but makes everybody wait".into(),
         "longer; between two phases nobody goes for five seconds. Where few turn left, let them go together".into(),
         "with those they cross; where many do, they need a phase of their own.".into(),
         "A queue that reaches back to the last junction blocks it. Less green there can then be better.".into(),
         "Signals close together work as one: with the same cycle, begun the right time apart, those the one".into(),
         "lets go find the next one green. That suits one direction, and cars and bicycles differ in speed.".into(),
+        "People on foot cross beside those who go straight on, and who turns lets them go. The slowest set how".into(),
+        "short a green can be. Without a light they wait for a gap, and one in five avoids wide and fast roads.".into(),
         "Every stop costs time beyond the waiting: a car needs nine seconds to be at 50 km/h, a lorry over".into(),
         "twenty. Bends and turns are driven slowly, and all behind wait along. Ask the map what slows people.".into(),
         "A lower limit costs time on an empty road, but shortens the gaps that others need to get in.".into(),
         "Bicycles without a lane of their own ride among the cars, and cars wait for room to pass them.".into(),
         "A road is only so wide: click one and see who has which part of it. What a lane gives to some it".into(),
         "takes from others, and after a change the hour begins again, for roads are marked at night.".into(),
-        "A map does not know how signals are timed: what you find is a guess, and so is where people go.".into(),
+        "A map does not know how signals are timed: what you find is a guess, and so is who drives and walks where.".into(),
         String::new(),
         "Drag the map to move it, drag with the right button to turn it, scroll to come nearer.".into(),
         format!(

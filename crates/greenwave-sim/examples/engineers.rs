@@ -254,9 +254,9 @@ fn main() {
                 meets[1]
             );
             println!(
-                "| Engineer | cost | lost each | cars | bicycles | riders | arrived | saved, own seed | saved, other seeds | better on | goal |"
+                "| Engineer | cost | lost each | cars | bicycles | riders | on foot | arrived | saved, own seed | saved, other seeds | better on | goal |"
             );
-            println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+            println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
             for (engineer, (plan, reports)) in engineers.iter().zip(&found) {
                 let cost = plan.cost(&district);
                 let mean = |of: &dyn Fn(&Report) -> f64| {
@@ -281,13 +281,14 @@ fn main() {
                     })
                     .count();
                 println!(
-                    "| {} | € {} | {:.0} s | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
+                    "| {} | € {} | {:.0} s | {:.0} s | {:.0} s | {:.0} s | {:.0} s | {:.1} % | {:+.0} % | {:+.0} % ± {:.0} | {}/{} | {met}/{} |",
                     engineer.name(),
                     cost,
                     mean(&|report| report.all().lost()),
                     mean(&|report| report.motors().lost()),
                     mean(&|report| report.kinds[2].lost()),
                     mean(&|report| report.kinds[3].lost()),
+                    mean(&|report| report.on_foot.lost()),
                     100.0 * mean(&|report| report.all().arrived_share()),
                     100.0 * saved[0],
                     100.0 * other,

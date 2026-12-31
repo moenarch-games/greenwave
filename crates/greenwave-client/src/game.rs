@@ -1039,6 +1039,12 @@ impl Game {
         ]
     }
 
+    /// How much of the next tick has gone by already.
+    #[must_use]
+    pub fn share(&self) -> f64 {
+        self.owed.clamp(0.0, 1.0)
+    }
+
     // For the picture.
 
     /// Where to draw a trip's vehicle, between the last two ticks.
@@ -1046,7 +1052,7 @@ impl Game {
     pub fn place(&self, trip: usize) -> Option<(DVec2, DVec2)> {
         let world = &self.session.as_ref()?.world;
         let now = world.position(world.vehicles[trip].as_ref()?);
-        let share = self.owed.clamp(0.0, 1.0);
+        let share = self.share();
         let Some(Some(before)) = self.last_places.get(trip) else {
             return Some(now);
         };
@@ -1187,6 +1193,7 @@ pub fn color_of(cause: Bound) -> u32 {
         Bound::Behind => 0xf0702a,
         Bound::Line => 0xd7261e,
         Bound::Stop => 0xd45fa8,
+        Bound::Foot => 0x8fd14f,
     }
 }
 

@@ -247,7 +247,7 @@ fn carried(
             if other.phases.is_empty() {
                 return first_signs(new, junction);
             }
-            other = other.stretched(programme.cycle());
+            other = other.stretched(new, junction, programme.cycle());
             other.offset = programme.offset % other.cycle().max(1);
             other.runs = programme.runs;
             other.buses = programme.buses;
@@ -332,7 +332,9 @@ fn first_signs(network: &Network, junction: JunctionId) -> Control {
     }
 }
 
-/// The lanes to cross at once on foot, where these are too many without signals.
+/// The lanes to cross at once on foot, where these are too many without signals. The time people
+/// lose does not say so: signals are there for more than time, and the game counts no accidents.
+/// Interim: Q12.i1 in the decision atlas.
 #[must_use]
 pub fn keeps_signals(network: &Network, junction: JunctionId) -> Option<usize> {
     let place = &network.junctions[junction];

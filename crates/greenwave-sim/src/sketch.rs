@@ -71,6 +71,9 @@ pub struct Road {
     /// Whether bicycles may ride here.
     #[serde(default = "yes")]
     pub cycling: bool,
+    /// Whether people walk along it.
+    #[serde(default)]
+    pub walking: bool,
     /// Metres from kerb to kerb; as much as its lanes take if it is not said.
     #[serde(default)]
     pub wide: Option<f64>,
@@ -346,6 +349,7 @@ impl Road {
                 opposite,
                 ring: false,
                 cycling: self.cycling,
+                walking: self.walking,
                 sign: None,
                 homes: 0.0,
                 jobs: 0.0,

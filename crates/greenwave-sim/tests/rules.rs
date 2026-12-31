@@ -9,7 +9,7 @@ use greenwave_sim::network::{Control, JunctionId, Network};
 use greenwave_sim::plan::{Command, District, Plan, RETIME, SIGNALS_OFF, keeps_signals};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS};
-use greenwave_sim::signal::Programme;
+use greenwave_sim::signal::{self, Programme};
 use greenwave_sim::trial::run;
 use greenwave_sim::vehicle::{Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave::approaches;
@@ -104,7 +104,8 @@ fn shared(old: &Programme, network: &Network, junction: JunctionId, share: f64) 
         })
         .collect();
     let greens = programme.phases.iter().map(|phase| phase.seconds).sum();
-    programme.share(&weights, greens);
+    let least = signal::least(network, junction, &programme.greens());
+    programme.share(&weights, greens, &least);
     programme
 }
 
@@ -226,7 +227,8 @@ fn alone_on_the_road_nobody_loses_much() {
     let district = bundled.open();
     let mut demand = (*bundled.demand(&district, Hour::Midday, 1))
         .clone()
-        .without_buses();
+        .without_buses()
+        .without_walkers();
     // One every minute.
     let mut next = 0;
     demand.trips.retain(|trip| {
@@ -396,7 +398,10 @@ fn whatever_signals_were_found_can_be_changed() {
             let Control::Signals(programme) = control else {
                 continue;
             };
-            let command = set(junction, programme.stretched(100));
+            let command = set(
+                junction,
+                programme.stretched(&district.network, junction, 100),
+            );
             Plan::default()
                 .with(&district, &command)
                 .unwrap_or_else(|why| panic!("{}: {why}", district.network.name(junction)));

@@ -217,6 +217,8 @@ pub enum Bound {
     Line,
     /// Its own bus stop.
     Stop,
+    /// People who cross the road.
+    Foot,
 }
 
 impl Bound {
@@ -232,11 +234,12 @@ impl Bound {
             Self::Behind => "others before it",
             Self::Line => "the line to stop at",
             Self::Stop => "its stop",
+            Self::Foot => "people on foot",
         }
     }
 
     /// How many there are.
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
 
     /// All that slow somebody, as [`crate::measure::Strain::held`] numbers them.
     pub const ALL: [Self; Self::COUNT] = [
@@ -248,6 +251,7 @@ impl Bound {
         Self::Behind,
         Self::Line,
         Self::Stop,
+        Self::Foot,
     ];
 }
 
@@ -270,10 +274,12 @@ pub enum Cause {
     Bicycle,
     /// A bus stands at its stop.
     Bus,
+    /// People cross the road on foot.
+    Foot,
 }
 
 impl Cause {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 10;
 
     /// All of them, as [`crate::measure::Strain::behind`] numbers them.
     pub const ALL: [Self; Self::COUNT] = [
@@ -286,6 +292,7 @@ impl Cause {
         Self::Lane,
         Self::Bicycle,
         Self::Bus,
+        Self::Foot,
     ];
 }
 

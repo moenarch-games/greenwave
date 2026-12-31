@@ -43,6 +43,8 @@ impl Fared {
 pub struct Report {
     /// By [`Kind`].
     pub kinds: [Fared; Kind::COUNT],
+    /// Those who walk all the way.
+    pub on_foot: Fared,
 }
 
 impl Report {
@@ -81,6 +83,7 @@ impl Report {
             }
         }
         report.kinds[Kind::Bus as usize] = Self::riders(world);
+        report.on_foot = world.walkers_fared();
         report
     }
 
@@ -150,6 +153,7 @@ impl Report {
         let mut all = self.motors();
         all.add(&self.kinds[2]);
         all.add(&self.kinds[3]);
+        all.add(&self.on_foot);
         all
     }
 }
@@ -178,6 +182,8 @@ pub struct Strain {
     pub held: Vec<[f64; Bound::COUNT]>,
     /// Seconds they lost behind others, by what these waited for ([`Cause::ALL`]).
     pub behind: Vec<[f64; Cause::COUNT]>,
+    /// Seconds people waited on foot at each crossing, and how many went over it.
+    pub crossings: Vec<[f64; 2]>,
 }
 
 impl Strain {
@@ -198,6 +204,7 @@ impl Strain {
             driven: vec![[0.0; 2]; links],
             held: vec![[0.0; Bound::COUNT]; links],
             behind: vec![[0.0; Cause::COUNT]; links],
+            crossings: vec![[0.0; 2]; network.paths.crossings.len()],
         }
     }
 
