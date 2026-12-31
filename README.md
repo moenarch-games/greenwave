@@ -337,18 +337,18 @@ Wiesbaden in the evening whoever looked at the queues 40 times, for €8,000 on 
 Single measures by rule, at places of their own, each on 15 days it was not planned for. The ± is by how much one day differs from
 another:
 
-- **Lanes for turning left** wherever they fit save 11 % ± 4 in Oldenburg in the evening. In Osnabrück they lose 19 % ± 9 in the
-  morning and 9 % ± 4 in the evening: a lane for few takes room from many.
-- **A green wave** saves 7 % ± 5 in Oldenburg in the evening for €6,000, on 14 of 15 days, and with the lanes for turning left 17 % ± 5.
-  In Ulm in the evening it is worth nothing: 1 % ± 4, better on 9 of 15 days. Along Hammer Straße from Goebenstraße to Geiststraße
-  it is good for those who drive along it and for nobody else: on 20 days they lost 50 s at midday and not 71, those who came
-  against it 70 and not 55, and everybody together as much as before.
+- **Lanes for turning left** wherever they fit save 6 % ± 4 in Oldenburg in the evening. In Osnabrück they lose 23 % ± 9 in the
+  evening and in Ulm 9 % ± 8: a lane for few takes room from many.
+- **A green wave** saves 7 % ± 6 in Oldenburg in the evening for €6,000, on 14 of 15 days, and with the lanes for turning left 15 % ± 4.
+  In Ulm in the evening it is worth nothing: 1 % ± 8, better on 8 of 15 days. Along Hammer Straße from Goebenstraße to Geiststraße
+  it is good for those who drive along it and for nobody else: on 20 days they lost 49 s at midday and not 69, those who came
+  against it 69 and not 54, and everybody together as much as before.
 - **Cycle lanes** make cars and bicycles faster where a lane is to spare. Along the main road of Eberstadt in the evening they save
-  17 % ± 7, and the bicycles pay: they lose 248 s instead of 166. The goal was met on 3 of 16 days. One stretch alone, on 40 days, with
+  21 % ± 8, on each of 15 days, and the bicycles pay: they lose 312 s instead of 243. The goal was met on one day of 16. One stretch alone, on 40 days, with
   the standard error: taken from the cars on Pfungstädter Straße before Industriestraße in the evening (€1,772), the lane saves everybody
-  26.1 ± 3.5 s, though not the bicycles; on the long stretch of Karlsruher Straße (link 169) it costs 69.7 ± 3.3 s.
-- **Closing the small streets** to those who cut through makes nearly every hour worse: by 24 % ± 8 in Ulm, 14 % ± 7 in
-  Oldenburg, 22 to 31 % ± 11 in Osnabrück, 5 % ± 6 in Eberstadt.
+  13.0 ± 2.3 s, though not on day 1; on the long stretch of Karlsruher Straße (link 169) it costs 73.6 ± 3.6 s.
+- **Closing the small streets** to those who cut through makes nearly every hour worse: by 17 to 22 % ± 8 in Ulm, 18 % ± 8 in
+  Oldenburg in the morning and more than twice as bad in the evening, 9 and 51 % in Osnabrück, 2 to 8 % ± 15 in Eberstadt.
 - **For whom?** Oldenburg in the morning, seconds lost by cars and by bicycles, before there were buses: as found 122 and 109. The
   best plan for cars leaves 101 and 104, the best for bicycles 128 and 64, one for both alike 115 and 65.
 - A cycle of 120 seconds, left turns always apart, or 30 km/h on every road make nearly every hour
