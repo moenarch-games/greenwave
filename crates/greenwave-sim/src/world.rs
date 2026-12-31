@@ -71,10 +71,10 @@ const MARGIN: f64 = 1.0;
 const WARY: f64 = 2.5;
 /// How somebody goes through a gap between those who go first, by where he comes from and goes to.
 /// These hold the test junctions ([`crate::yard`]) to the book ([`crate::book`]); no district had a say.
-const ONCOMING: Care = Care::new(2.5, 0.0);
-const RIGHT: Care = Care::new(2.5, 0.0);
-const THROUGH: Care = Care::new(2.5, 0.0);
-const LEFT: Care = Care::new(2.5, 0.0);
+const ONCOMING: Care = Care::new(1.0, 0.0);
+const RIGHT: Care = Care::new(2.5, 3.3);
+const THROUGH: Care = Care::new(3.8, 4.0);
+const LEFT: Care = Care::new(3.8, 3.5);
 /// Metres of the other lane that must be free to overtake a bicycle.
 const FREE_AHEAD: f64 = 110.0;
 /// Metres before the line within which vehicles are counted, and within which loops see them.
@@ -1495,10 +1495,17 @@ impl World {
             return Some(Hold::Halt);
         }
         if self.looks[ask.turn] && !me.kind.is_bicycle() {
+            // Nobody sees the gap before the one in front of him is gone.
             let lane = self.district.network.lane(turn.from, turn.from_lane);
-            let there = arrives(me.kind, ask.ahead, me.speed, LOOKS) * TICKS_PER_SECOND as f64;
-            let soonest =
-                self.gone[lane] as f64 + self.cares[ask.turn].after * TICKS_PER_SECOND as f64;
+            let mut before = self.on_lane[lane]
+                .iter()
+                .take_while(|other| **other != ask.trip);
+            if before.any(|other| !self.vehicle(*other).kind.is_bicycle()) {
+                return Some(Hold::Behind);
+            }
+            let second = TICKS_PER_SECOND as f64;
+            let there = arrives(me.kind, ask.ahead, me.speed, LOOKS) * second;
+            let soonest = self.gone[lane] as f64 + self.cares[ask.turn].after * second;
             if self.gone[lane] > 0 && self.tick as f64 + there < soonest {
                 return Some(Hold::Halt);
             }
@@ -1691,11 +1698,18 @@ impl World {
             if !them.granted.is_empty() || (is_courteous && them.speed < SLOW) {
                 continue;
             }
-            if place == 0 && them.speed < STANDS && them.stood > PATIENCE {
-                // He is waiting for something else.
-                break;
-            }
             let goes = them.route.get(them.leg + 1) == Some(&other.to) && other.takes(them.kind);
+            if place == 0 && them.speed < STANDS && them.stood > PATIENCE {
+                // He is waiting for something else, unless he goes before all and those who should let
+                // him are what he waits for.
+                let is_kept = matches!(
+                    them.cause,
+                    Cause::Full | Cause::Foot | Cause::Lane | Cause::Bus | Cause::Bicycle
+                );
+                if is_kept || !goes || self.yielding[conflict.with].contains(&true) {
+                    break;
+                }
+            }
             if goes && meets(them, ahead) {
                 return Some(*trip);
             }
