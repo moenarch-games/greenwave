@@ -1383,7 +1383,7 @@ fn causes(ui: &mut Ui) {
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
         (Bound::Stop, "a stop"),
-        (Bound::Foot, "people on foot"),
+        (Bound::Foot, "walkers"),
     ];
     // Each as wide as its words, so that all of it ends before the panel at the right.
     let wide = all.map(|(_, name)| 24.0 + ui.width(name, 13.0));
