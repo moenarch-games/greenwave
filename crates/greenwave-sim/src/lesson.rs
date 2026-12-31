@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 
 use crate::demand::{Demand, Hour};
+use crate::foot::Help;
 use crate::network::{Control, JunctionId, LinkId};
 use crate::plan::{Command, District, Plan, Shut};
 use crate::scenario::Goal;
@@ -23,7 +24,7 @@ pub struct Lesson {
 }
 
 /// In the order they are taught.
-pub const LESSONS: [Lesson; 12] = [
+pub const LESSONS: [Lesson; 14] = [
     lesson("stop", include_str!("../lessons/stop.json")),
     lesson("bend", include_str!("../lessons/bend.json")),
     lesson("first", include_str!("../lessons/first.json")),
@@ -36,6 +37,8 @@ pub const LESSONS: [Lesson; 12] = [
     lesson("shut", include_str!("../lessons/shut.json")),
     lesson("bus", include_str!("../lessons/bus.json")),
     lesson("lane", include_str!("../lessons/lane.json")),
+    lesson("zebra", include_str!("../lessons/zebra.json")),
+    lesson("island", include_str!("../lessons/island.json")),
 ];
 
 const fn lesson(id: &'static str, file: &'static str) -> Lesson {
@@ -111,6 +114,8 @@ pub enum Step {
     Greens(JunctionId, &'static [u32]),
     /// Signals run so, and whether they know of buses.
     Runs(JunctionId, Runs, bool),
+    /// Help for people on foot in the middle of the road from one junction to the next.
+    Help(Help, [JunctionId; 2]),
 }
 
 /// The plan of somebody who does this and no more.
@@ -129,7 +134,7 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
     };
     for step in steps {
         let failed = |why: String| format!("{step:?}: {why}");
-        let marked = &district.marked(&plan.lanes);
+        let marked = &district.marked(&plan);
         let command = match *step {
             Step::Mark(tool, ends) => {
                 let offer = plan.offer(district, tool, road(ends)?, false);
@@ -152,6 +157,16 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
                 (programme.runs, programme.buses) = (runs, buses);
                 let control = Some(Control::Signals(programme));
                 Command::SetControl { junction, control }
+            }
+            Step::Help(help, ends) => {
+                let paths = &marked.network.paths;
+                let crossing = paths
+                    .between(&marked.network, ends)
+                    .ok_or_else(|| failed("nobody crosses there".into()))?;
+                Command::SetHelp {
+                    crossing,
+                    help: Some(help),
+                }
             }
             Step::Greens(junction, greens) => {
                 let Control::Signals(found) = plan.control(marked, junction) else {

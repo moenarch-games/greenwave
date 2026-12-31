@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use greenwave_sim::demand::Demand;
 use greenwave_sim::engineer::Engineer;
+use greenwave_sim::foot::{Guard, Help};
 use greenwave_sim::lesson::{LESSONS, Lesson, Step, plan as does};
 use greenwave_sim::plan::{District, Plan, Shut};
 use greenwave_sim::scenario::{Goal, Standing};
@@ -21,6 +22,8 @@ fn taught(lesson: &Lesson, district: &Arc<District>, demand: &Arc<Demand>, goal:
         "cycle" => return steps(district, &[Step::Mark(Tool::CycleForCars, [2, 3])]),
         "bus" => return steps(district, &[knows(0), knows(1)]),
         "lane" => return steps(district, &[AT_THE_QUEUE, Step::Greens(3, &[30, 26])]),
+        "zebra" => return steps(district, &[Step::Help(ZEBRA, [0, 1])]),
+        "island" => return steps(district, &[Step::Help(ISLAND, [0, 1])]),
         "stop" => Engineer::Looks { trials: 20 },
         "bend" => Engineer::Looks { trials: 20 },
         "first" => Engineer::Signed,
@@ -37,6 +40,15 @@ fn taught(lesson: &Lesson, district: &Arc<District>, demand: &Arc<Demand>, goal:
 const fn knows(junction: usize) -> Step {
     Step::Runs(junction, Runs::Fixed, true)
 }
+
+const ZEBRA: Help = Help {
+    guard: Guard::Zebra,
+    island: false,
+};
+const ISLAND: Help = Help {
+    guard: Guard::Gap,
+    island: true,
+};
 
 const AT_THE_QUEUE: Step = Step::Mark(Tool::BusForCars, [1, 2]);
 
@@ -133,4 +145,27 @@ fn a_bus_lane_is_to_be_where_the_queue_is_and_the_signals_set_for_who_is_left() 
     ] {
         assert_eq!(passes("lane", half), [false, true], "{half:?}");
     }
+}
+
+#[test]
+fn a_zebra_crossing_is_to_be_where_many_cross() {
+    for quiet in [[1, 3], [2, 0]] {
+        assert_eq!(passes("zebra", &[Step::Help(ZEBRA, quiet)]), [false, true]);
+    }
+    let everywhere = [[0, 1], [1, 3]].map(|road| Step::Help(ZEBRA, road));
+    assert!(!passes("zebra", &everywhere)[1]);
+}
+
+/// Whoever drives there pays for a zebra crossing, and both together cost too much.
+#[test]
+fn where_many_drive_and_many_walk_half_a_road_at_a_time_costs_nobody_time() {
+    assert_eq!(
+        passes("island", &[Step::Help(ZEBRA, [0, 1])]),
+        [false, true]
+    );
+    let both = Help {
+        guard: Guard::Zebra,
+        island: true,
+    };
+    assert!(!passes("island", &[Step::Help(both, [0, 1])])[1]);
 }

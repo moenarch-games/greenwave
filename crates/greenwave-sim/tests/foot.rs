@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use greenwave_sim::demand::{Demand, Hour};
-use greenwave_sim::foot::{Paths, Step};
+use greenwave_sim::foot::{Guard, Help, Paths, Step};
 use greenwave_sim::network::Control;
-use greenwave_sim::plan::{Command, District, Plan};
+use greenwave_sim::plan::{Command, District, ISLAND, Plan, ZEBRA};
 use greenwave_sim::scenario::DISTRICTS;
 use greenwave_sim::signal::{Programme, Runs};
 use greenwave_sim::vehicle::Place;
@@ -71,7 +71,7 @@ fn whoever_walks_goes_from_door_to_door_whatever_the_plan() {
         .collect();
     let plan = Plan::default().with(&district, &Command::SetLanes { lanes });
     if let Ok(plan) = plan {
-        let marked = district.marked(&plan.lanes);
+        let marked = district.marked(&plan);
         assert_eq!(marked.network.paths.corners.len(), paths.corners.len());
         let again = Demand::new(&marked, Hour::Morning, 1, 1.0);
         assert_eq!(again.strolls, demand.strolls);
@@ -166,4 +166,71 @@ fn nobody_waits_for_ever() {
     let fared = verdict.report.on_foot;
     assert!(fared.arrived_share() > 0.95, "{fared:?}");
     assert!(fared.lost() > 1.0 && fared.lost() < 240.0, "{fared:?}");
+}
+
+/// The plan with help at the first crossing that takes it, and that crossing.
+fn helped(district: &Arc<District>, help: Help) -> (usize, Plan) {
+    let crossings = 0..district.network.paths.crossings.len();
+    let give = |crossing: usize| {
+        let as_found = &district.network.paths.crossings[crossing];
+        let command = Command::SetHelp {
+            crossing,
+            help: Some(help),
+        };
+        let is_new = as_found.guard == Guard::Gap && !as_found.island;
+        let plan = is_new.then(|| Plan::default().with(district, &command).ok());
+        plan.flatten().map(|plan| (crossing, plan))
+    };
+    crossings.into_iter().find_map(give).expect("a crossing")
+}
+
+#[test]
+fn help_costs_what_it_says_and_nothing_once_it_is_taken_back() {
+    let (district, demand) = kolde();
+    for (guard, island, cost) in [
+        (Guard::Zebra, false, ZEBRA),
+        (Guard::Gap, true, ISLAND),
+        (Guard::Zebra, true, ZEBRA + ISLAND),
+    ] {
+        let (crossing, plan) = helped(&district, Help { guard, island });
+        assert_eq!(plan.cost(&district), cost);
+        let world = World::new(Arc::clone(&district), Arc::clone(&demand), plan.clone());
+        let there = &world.district.network.paths.crossings[crossing];
+        assert_eq!((there.guard, there.island), (guard, island));
+        assert!(there.is_open);
+        let command = Command::SetHelp {
+            crossing,
+            help: None,
+        };
+        let back = plan.with(&district, &command).unwrap();
+        assert_eq!(back, Plan::default());
+    }
+}
+
+#[test]
+fn a_zebra_crossing_is_for_narrow_and_slow_roads_without_signals() {
+    let (district, _) = kolde();
+    let network = &district.network;
+    let give = |crossing: usize| {
+        let help = Some(Help {
+            guard: Guard::Zebra,
+            island: false,
+        });
+        Plan::default().with(&district, &Command::SetHelp { crossing, help })
+    };
+    let mut refused = 0;
+    for (id, crossing) in network.paths.crossings.iter().enumerate() {
+        let is_wide = crossing.halves.iter().any(|half| {
+            let link = network.link(half.link);
+            link.car_lanes().count() > 1
+        });
+        let has_signals = crossing
+            .junction
+            .is_some_and(|at| matches!(district.controls[at], Control::Signals(_)));
+        if is_wide || has_signals {
+            refused += 1;
+            assert!(give(id).is_err() || crossing.guard == Guard::Zebra);
+        }
+    }
+    assert!(refused > 0);
 }

@@ -10,7 +10,7 @@ on the same errands show what that was worth.
 
 ## Learn it first
 
-Twelve short lessons on the title page, each a small place made for one idea. A lesson says what is
+Fourteen short lessons on the title page, each a small place made for one idea. A lesson says what is
 wrong, you change something, the same people drive again, and it is passed when they lose so much
 less.
 
@@ -28,6 +28,8 @@ less.
 | Where does it go? | a closed street moves its cars to the signals | Eberstadt in the evening: Ostendstraße before Eberstädter Straße |
 | Forty at a red light | signals that know a bus is coming | Hammer Straße in the morning: Hammer Straße at Goebenstraße |
 | Past the queue | a bus lane where the queue stands, and times for who is left | Hammer Straße in the morning: Weseler Straße before Brunnenstraße |
+| Who stops for whom | one zebra crossing, where many cross and wait | Kolde-Ring in the morning, a little: Scharnhorststraße before Offenbergstraße |
+| Half a road at a time | an island where many walk and many drive | Eberstadt at midday: Pfungstädter Straße before Marienburgstraße |
 
 ## How to play
 
@@ -72,7 +74,11 @@ colour the road behind them yellow, orange and red.
    nobody. A one-way street can be turned round or opened. A road can be closed to lorries, to cars as
    well, or to all who only come through; whoever lives there still gets home. Nobody stays away because
    of it: they take another road, and the queue is there now.
-10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
+10. **Help people over it.** Under *On foot* a road's panel lists where people cross it, how many, how long they
+   wait for a gap, and how many go round because they do not dare. A zebra crossing stops those who drive; an
+   island lets people cross one half of the road and wait in the middle. It needs two metres that the lanes can spare.
+   Neither is worth much where few cross.
+11. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
    and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus,
    not by those on foot. What you take back costs nothing. How
    much is asked for depends on the place and the hour, for your own files as well: when you begin, the
@@ -184,6 +190,28 @@ The same places, four days each, signals as found and with one thing done to all
 - **Switching signals off would still be the best plan** in eight of nine hours, for time alone. Signals stand for safety as
   well, which the game does not count, so it keeps them wherever a road has more than one lane in a direction.
 
+**What helps them.** Zebra crossings and islands were tried one at a time at every place of the three districts where they fit, on
+four days (`--example tools -- 3 6 4 --only foot`). On the average of all places neither changes what everybody loses by more
+than half a second. The best and the worst places of each hour were then tried again on 24 other days (`tools 7 30 4 … --at LINK,…`),
+and most of them had been luck: 41 that had saved everybody 2.3 s on the average saved 0.3 s, and 26 that had cost
+4.3 s cost 0.5 s. These held; seconds lost more or less than before, on the 24 days:
+
+| | Where | All | By car | On foot |
+| --- | --- | --- | --- | --- |
+| A zebra crossing, €6,000 | Scharnhorststraße before Offenbergstraße, Kolde-Ring, morning | −0.4 | −2.4 | −0.7 |
+| | Geiststraße, Hammer Straße, evening (link 133) | −0.4 | 0 | −0.7 |
+| | Pfungstädter Straße before Industriestraße, Eberstadt, morning | +1.7 | +7.4 | −3.6 |
+| | Sperlichstraße before Dunantstraße, Kolde-Ring, evening | +1.0 | +3.8 | −0.7 |
+| | Geiststraße one stretch on, Hammer Straße, evening (link 331) | **+4.8** | **+12.6** | −1.0 |
+| An island, €9,000 | Pfungstädter Straße, Eberstadt, midday, at four places | −0.1 to −0.4 | 0 to −0.3 | −0.5 to −0.6 |
+| | Kolde-Ring before Von-Lüninck-Straße, morning | +1.7 | +4.7 | +0.3 |
+
+- **A zebra crossing** nearly always gives those on foot something. On a busy road it takes many times more from those who drive. On two
+  stretches of the same street it is a small gain and the worst mistake of all, so try it before you build it.
+- **An island** seldom costs drivers anything, and gives little. It fits at one crossing in eight.
+- **Where people stand longest is at signals**: 61 of the 72 crossings with the longest waits. No zebra crossing may be there; the times
+  of the signals are what counts.
+
 ## What buses do
 
 The three places of the game as they are found, three days each, with buses as often as the game makes up
@@ -230,7 +258,8 @@ people on foot.
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
 Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules for buses were
 made at the first three places; the other five were looked at only once they were done, and again
-when buses began to count for how many cars there are and when people on foot came, by which nothing was tuned.
+when buses began to count for how many cars there are and when people on foot came, by which nothing was tuned. The last five are town
+centres looked at once, when the tools for people on foot were done.
 
 | | Actuated, for €24,000 | Times worked out | Buses first, for €30,000 at most | Actuated, then tries 60 times | Pressure everywhere |
 | --- | --- | --- | --- | --- | --- |
@@ -242,9 +271,14 @@ when buses began to count for how many cars there are and when people on foot ca
 | Lübeck | 18 / 16 / 20 % | 25 / 25 / 26 % | 14 / 12 / 19 % | 29 / 10 / 22 % | 46 / 56 / 48 % |
 | Trier | 8 / 20 / 23 % | 10 / 5 / 20 % | 9 / 3 / 1 % | 31 / 9 / 26 % | −16 / 38 / 37 % |
 | Regensburg | 46 / 29 / 18 % | 37 / 27 / −35 % | 19 / 15 / 13 % | 50 / 30 / 15 % | 61 / 50 / 27 % |
+| Mainz | 9 / 20 / 15 % | −7 / −2 / 3 % | 8 / −1 / 0 % | 8 / 24 / 6 % | 14 / 45 / 27 % |
+| Bonn | 18 / 15 / −3 % | 10 / 12 / −6 % | 9 / 4 / 0 % | 5 / 8 / −1 % | 31 / 39 / 0 % |
+| Kassel | 8 / 7 / −1 % | −2 / 5 / −2 % | 3 / −2 / −2 % | 8 / −2 / 6 % | 20 / 31 / 0 % |
+| Heidelberg | 13 / 13 / 11 % | 24 / 24 / 25 % | 10 / 7 / 6 % | 14 / 12 / 6 % | 48 / 52 / 24 % |
+| Potsdam | 43 / 27 / 31 % | 18 / 17 / 8 % | 0 / 5 / 7 % | 45 / 21 / 24 % | 34 / 53 / 24 % |
 
 **The goal** asks for a fifth less time lost on the average, and that no group pays: neither those who drive, nor
-cyclists, nor riders, nor those on foot may lose over 5 % more. Of 96 days at the eight places, no measure the goal
+cyclists, nor riders, nor those on foot may lose over 5 % more. Of 96 days at the first eight places, no measure the goal
 is set by met it for a third of the money or less. In each of the 24 hours some plan within the budget met it, the best of each on
 84 of the 96 days; at Eberstadt in the evening on one of four only. A few cheap plans that look closely meet it too: at
 Wiesbaden in the evening whoever looked at the queues 40 times, for €8,000 on 3 of 4 days.
@@ -253,6 +287,14 @@ Wiesbaden in the evening whoever looked at the queues 40 times, for €8,000 on 
   days, now on 49. They still save time for everybody together, but in 12 of the 16 rush hours those on foot lose over 5 % more, up
   to 42 %, for the green stays with the cars as long as they come. At midday they hardly do. Then some of the money has to go elsewhere:
   to times worked out, to shorter greens, to buses.
+- **In the five town centres** the goal is harder: no cheap measure met it on any of 60 days, some plan in each of the 15 hours, but the best
+  of each hour on 39 of the 60 days only, and actuated signals alone on 24. There are 14 to 37 signals, and the money is for four. 29 to 46 % of the
+  people there are on foot, with 8 to 32 % of the time lost.
+- **For those on foot or for cars?** In 9 of these 15 hours, as in all nine at the places of the game, the two plans pull
+  apart: Bonn in the evening, seconds lost by car and on foot: as found 270 and 60, the best plan for cars 235 and 70, the best for those on foot
+  419 and 50. What they gain is little beside what drivers pay; the plan for them met the goal on 3 of 60 days.
+- **Crossings wherever people wait**, for all the money, save those on foot up to 8 s, met the goal nowhere, and in Bonn cost everybody
+  12 to 29 % more.
 - **Buses first** at fixed signals lets riders lose less in all 15 hours at the five new places, and saves time
   for everybody in 14 of them. In 9 of them those who drive lose more.
 - **Bus lanes** laid by rule, wherever riders stand longest, make 11 of these 15 hours worse, by up to 68 %.

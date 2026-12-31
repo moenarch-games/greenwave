@@ -17,7 +17,7 @@ use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 37] = [
+const ENGINEERS: [Engineer; 40] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
@@ -43,17 +43,20 @@ const ENGINEERS: [Engineer; 37] = [
     Engineer::BusesFirst(Runs::Pressure),
     Engineer::BusLanes,
     Engineer::ForBuses,
+    Engineer::Crossings,
     Engineer::Shuts { times: false },
     Engineer::Shuts { times: true },
     tries(For::All),
     tries(For::Motors),
     tries(For::Bicycles),
     tries(For::Riders),
+    tries(For::Walkers),
     tries(For::Fair),
     whole(For::All),
     whole(For::Motors),
     whole(For::Bicycles),
     whole(For::Riders),
+    whole(For::Walkers),
     whole(For::Fair),
 ];
 
@@ -103,6 +106,19 @@ fn marked(district: &District, plan: &Plan) {
                 list(&road.lanes)
             );
         }
+    }
+    for (id, help) in &plan.helps {
+        let crossing = &district.network.paths.crossings[*id];
+        let half = &crossing.halves[0];
+        println!(
+            "- crossing {id}, {} at {}: {:?}{}",
+            district.network.link(half.link).name,
+            crossing
+                .junction
+                .map_or(format!("{:.0} m", half.at), |at| district.network.name(at)),
+            help.guard,
+            if help.island { ", an island" } else { "" }
+        );
     }
     for (link, shut) in &plan.shut {
         let road = district.network.link(*link);
@@ -312,7 +328,7 @@ fn main() {
                 _ => "no signals".into(),
             };
             let told = |plan: &Plan| {
-                let there = district.marked(&plan.lanes);
+                let there = district.marked(plan);
                 for (junction, control) in &plan.controls {
                     println!(
                         "- {} ({junction}): {} instead of {}",

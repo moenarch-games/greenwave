@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use glam::{DVec2, Vec3};
-use greenwave_sim::foot::Guard;
+use greenwave_sim::foot::{Crossing, Guard};
 use greenwave_sim::geometry::{cut, length, side};
 use greenwave_sim::network::Control;
 use greenwave_sim::network::{Class, Junction, Link, LinkId, Network, Sign, Use, Way};
@@ -592,6 +592,14 @@ pub fn crossings(roads: &mut Roads, network: &Network) -> Vec<Planted> {
         let Some((id, along, _)) = at_road(network, thing.at, 5.0) else {
             continue;
         };
+        // Stripes the player had taken away are gone.
+        let near = network.paths.on[id].iter().find(|crossing| {
+            let halves = &network.paths.crossings[**crossing].halves;
+            let half = halves.iter().find(|half| half.link == id);
+            half.is_some_and(|half| (half.at - along).abs() < 7.0)
+        });
+        let has_stripes = has_stripes
+            && near.is_none_or(|one| network.paths.crossings[*one].guard == Guard::Zebra);
         if network.link(id).length < 9.0 || done.iter().any(|at| at.distance(thing.at) < 7.0) {
             continue;
         }
@@ -599,6 +607,7 @@ pub fn crossings(roads: &mut Roads, network: &Network) -> Vec<Planted> {
         signs.extend(crossing(roads, network, id, along, has_stripes));
     }
     for one in &network.paths.crossings {
+        island(roads, network, one);
         let has_signals = one
             .junction
             .is_some_and(|at| network.plain.signals.contains(&at));
@@ -621,6 +630,26 @@ pub fn crossings(roads: &mut Roads, network: &Network) -> Vec<Planted> {
         signs.extend(crossing(roads, network, half.link, along, has_stripes));
     }
     signs
+}
+
+/// Two low blocks in the middle of a road, between which people wait for the other half.
+fn island(roads: &mut Roads, network: &Network, one: &Crossing) {
+    let Some(half) = one.halves.first() else {
+        return;
+    };
+    if !one.island || one.is_free || one.halves.len() < 2 || one.guard == Guard::Button {
+        return;
+    }
+    let link = network.link(half.link);
+    let part = length(&link.path) / link.length.max(0.1);
+    let (at, to) = greenwave_sim::geometry::along(&link.path, half.at * part);
+    let middle = at + side(to) * edges(link, half.at)[0];
+    for ahead in [-2.1, 2.1] {
+        let up = [ROAD_UP, ROAD_UP + 0.16];
+        roads
+            .plain
+            .block(middle + to * ahead, to, 1.6, 1.1, up, rgb(0xc9c6bd));
+    }
 }
 
 /// One crossing painted `along` a link, and the signs beside it.
@@ -778,6 +807,14 @@ pub fn post(link: &Link) -> (DVec2, DVec2) {
     let long = length(&link.path);
     let (at, to) = greenwave_sim::geometry::along(&link.path, long - 0.4);
     (at + side(to) * (edges(link, link.length)[1] + 0.85), -to)
+}
+
+/// Where something stands on the right of a link, `along` it, and faces those who come.
+pub fn beside(link: &Link, along: f64) -> (DVec2, DVec2) {
+    let along = along.clamp(0.0, link.length);
+    let part = length(&link.path) / link.length.max(0.1);
+    let (at, to) = greenwave_sim::geometry::along(&link.path, along * part);
+    (at + side(to) * (edges(link, along)[1] + 0.85), -to)
 }
 
 /// The signs that go with a plan: who goes first, and how fast.

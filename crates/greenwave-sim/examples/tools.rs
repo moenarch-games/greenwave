@@ -1,9 +1,11 @@
-//! Every marking and every closure on every road where it can be, each alone, against the hour as found:
-//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm|LESSON.json…] [--hours morning] [--only buses]`. For each tool the
-//! places where it helps most and where it does most harm.
+//! Every marking, every closure and every help for people on foot on every road where it can be, each alone, against the hour as found:
+//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm|LESSON.json…] [--hours morning] [--only buses] [--at LINK,…]`. For each
+//! tool the places where it helps most and where it does most harm. The best of hundreds of places is partly luck: `--at` tries
+//! a few of them again, on days they were not picked on, and lists them all.
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
+use greenwave_sim::foot::{Crossing, CrossingId, Guard, Help};
 use greenwave_sim::import;
 use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Report;
@@ -21,6 +23,8 @@ enum What {
     Shut(Shut, bool),
     /// Signals run so, and whether they know of buses.
     Runs(Runs, bool),
+    /// Help at a crossing, and whether an island is added.
+    Help(Guard, bool),
 }
 
 impl What {
@@ -36,12 +40,25 @@ impl What {
             .into_iter()
             .flat_map(|runs| [false, true].map(|buses| Self::Runs(runs, buses)))
             .filter(|what| *what != Self::Runs(Runs::Fixed, false));
-        marks.flatten().chain(shut).chain(runs).collect()
+        let foot = [
+            Self::Help(Guard::Zebra, false),
+            Self::Help(Guard::Zebra, true),
+            Self::Help(Guard::Gap, true),
+        ];
+        marks
+            .flatten()
+            .chain(shut)
+            .chain(runs)
+            .chain(foot)
+            .collect()
     }
 
     fn name(self) -> String {
         let (name, whole) = match self {
             Self::Mark(tool, whole) => (tool.name(), whole),
+            Self::Help(Guard::Zebra, false) => ("On foot: a zebra crossing", false),
+            Self::Help(Guard::Zebra, true) => ("On foot: a zebra crossing with an island", false),
+            Self::Help(..) => ("On foot: an island", false),
             Self::Shut(Shut::Lorries, whole) => ("Closed to lorries", whole),
             Self::Shut(Shut::Motors, whole) => ("Closed to cars and lorries", whole),
             Self::Shut(Shut::All, whole) => ("Closed to all", whole),
@@ -90,8 +107,35 @@ impl What {
                 let shut = Some(shut);
                 Some(plan.with(district, &Command::SetShut { links, shut }))
             }
-            Self::Runs(..) => None,
+            Self::Runs(..) | Self::Help(..) => None,
         }
+    }
+
+    /// The plan with it done at a crossing.
+    fn plan_over(
+        self,
+        district: &Arc<District>,
+        id: CrossingId,
+        found: &Crossing,
+    ) -> Option<Result<Plan, String>> {
+        let Self::Help(guard, island) = self else {
+            return None;
+        };
+        let help = Help { guard, island };
+        if (found.guard > guard && guard != Guard::Gap)
+            || (found.guard, found.island) == (guard, island)
+            || found.is_free
+        {
+            return None;
+        }
+        let guard = if guard == Guard::Gap {
+            found.guard
+        } else {
+            guard
+        };
+        let help = Some(Help { guard, ..help });
+        let command = Command::SetHelp { crossing: id, help };
+        Some(Plan::default().with(district, &command))
     }
 
     /// The plan with it done at `junction`, if a bus comes there.
@@ -119,18 +163,21 @@ impl What {
 struct Try {
     what: usize,
     link: LinkId,
+    /// Where along it, if at a crossing.
+    at: Option<f64>,
     plan: Plan,
     cost: u32,
-    /// Seconds lost by each of all, of those who drive, cycle and go by bus, more than before.
-    more: [f64; 4],
+    /// Seconds lost by each of all, of those who drive, cycle, go by bus and walk, more than before.
+    more: [f64; 5],
 }
 
-fn lost(report: &Report) -> [f64; 4] {
+fn lost(report: &Report) -> [f64; 5] {
     [
         report.all().lost(),
         report.motors().lost(),
         report.kinds[2].lost(),
         report.kinds[3].lost(),
+        report.on_foot.lost(),
     ]
 }
 
@@ -141,6 +188,7 @@ fn main() {
     let mut hours = Hour::ALL.to_vec();
     let mut places: Vec<String> = Vec::new();
     let mut only = String::new();
+    let mut at: Vec<LinkId> = Vec::new();
     let mut rest = args[3..].iter();
     while let Some(word) = rest.next() {
         if word == "--hours" {
@@ -148,6 +196,9 @@ fn main() {
             hours.retain(|hour| wanted.contains(&hour.name().to_lowercase()));
         } else if word == "--only" {
             only = rest.next().expect("part of a tool's name").to_lowercase();
+        } else if word == "--at" {
+            let links = rest.next().expect("links").split(',');
+            at = links.map(|link| link.parse().expect("a link")).collect();
         } else {
             places.push(word.clone());
         }
@@ -183,7 +234,7 @@ fn main() {
                 })
                 .collect();
             let mean = |plan: &Plan| {
-                let mut sum = [0.0; 4];
+                let mut sum = [0.0; 5];
                 for demand in &demands {
                     let one = lost(&run(&district, demand, plan.clone()).report);
                     sum = std::array::from_fn(|index| sum[index] + one[index]);
@@ -201,7 +252,22 @@ fn main() {
                             link,
                             cost: plan.cost(&district),
                             plan,
-                            more: [0.0; 4],
+                            at: None,
+                            more: [0.0; 5],
+                        }),
+                        Some(Err(_)) => refused[index] += 1,
+                        None => {}
+                    }
+                }
+                for (id, crossing) in network.paths.crossings.iter().enumerate() {
+                    match what.plan_over(&district, id, crossing) {
+                        Some(Ok(plan)) => work.push(Try {
+                            what: index,
+                            link: crossing.halves[0].link,
+                            at: Some(crossing.halves[0].at),
+                            cost: plan.cost(&district),
+                            plan,
+                            more: [0.0; 5],
                         }),
                         Some(Err(_)) => refused[index] += 1,
                         None => {}
@@ -214,11 +280,13 @@ fn main() {
                             link: at.arriving[0],
                             cost: plan.cost(&district),
                             plan,
-                            more: [0.0; 4],
+                            at: None,
+                            more: [0.0; 5],
                         });
                     }
                 }
             }
+            work.retain(|one| at.is_empty() || at.contains(&one.link));
             let (work, done) = (Mutex::new(work), Mutex::new(Vec::new()));
             std::thread::scope(|scope| {
                 for _ in 0..threads {
@@ -237,35 +305,39 @@ fn main() {
             let mut done = done.into_inner().unwrap();
             done.sort_by(|a, b| a.more[0].total_cmp(&b.more[0]).then(a.link.cmp(&b.link)));
             println!(
-                "\n## {place}, {}, seeds {first} to {last}: lost {:.0} s each, cars {:.0} s, bicycles {:.0} s, riders {:.0} s\n",
+                "\n## {place}, {}, seeds {first} to {last}: lost {:.0} s each, cars {:.0} s, bicycles {:.0} s, riders {:.0} s, on foot {:.0} s\n",
                 hour.name(),
                 before[0],
                 before[1],
                 before[2],
-                before[3]
+                before[3],
+                before[4]
             );
-            println!("| Tool | place | cost | all | cars | bicycles | riders |");
-            println!("| --- | --- | --- | --- | --- | --- | --- |");
+            println!("| Tool | place | cost | all | cars | bicycles | riders | on foot |");
+            println!("| --- | --- | --- | --- | --- | --- | --- | --- |");
             for (index, what) in tools.iter().enumerate() {
                 let of: Vec<&Try> = done.iter().filter(|one| one.what == index).collect();
-                let mean: [f64; 4] = std::array::from_fn(|kind| {
+                let mean: [f64; 5] = std::array::from_fn(|kind| {
                     let sum: f64 = of.iter().map(|one| one.more[kind]).sum();
                     sum / of.len().max(1) as f64
                 });
                 println!(
-                    "| **{}** | fits {} times, not {} times; better {} times, for riders {} | on average | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s |",
+                    "| **{}** | fits {} times, not {} times; better {} times, for riders {}, on foot {} | on average | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s |",
                     what.name(),
                     of.len(),
                     refused[index],
                     of.iter().filter(|one| one.more[0] < -0.2).count(),
                     of.iter().filter(|one| one.more[3] < -1.0).count(),
+                    of.iter().filter(|one| one.more[4] < -0.2).count(),
                     mean[0],
                     mean[1],
                     mean[2],
-                    mean[3]
+                    mean[3],
+                    mean[4]
                 );
-                let worst = of.len().saturating_sub(2).max(4);
-                for one in of.iter().take(4).chain(of.get(worst..).unwrap_or(&[])) {
+                let best = if at.is_empty() { 4 } else { of.len() };
+                let worst = of.len().saturating_sub(2).max(best);
+                for one in of.iter().take(best).chain(of.get(worst..).unwrap_or(&[])) {
                     let road = network.link(one.link);
                     let own = road
                         .lanes
@@ -273,8 +345,9 @@ fn main() {
                         .filter(|lane| lane.of == Use::Traffic)
                         .count();
                     println!(
-                        "| | link {}: {} of {:.0} m to {}, {own} lanes, {:.1} m wide | € {} | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s |",
+                        "| | link {}{}: {} of {:.0} m to {}, {own} lanes, {:.1} m wide | € {} | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s | {:+.1} s |",
                         one.link,
+                        one.at.map_or(String::new(), |at| format!(" at {at:.0} m")),
                         road.name,
                         road.length,
                         network.name(road.to),
@@ -283,7 +356,8 @@ fn main() {
                         one.more[0],
                         one.more[1],
                         one.more[2],
-                        one.more[3]
+                        one.more[3],
+                        one.more[4]
                     );
                 }
             }

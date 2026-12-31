@@ -184,6 +184,9 @@ pub struct Strain {
     pub behind: Vec<[f64; Cause::COUNT]>,
     /// Seconds people waited on foot at each crossing, and how many went over it.
     pub crossings: Vec<[f64; 2]>,
+    /// Seconds those go round who would cross there if it were not too wide or too fast for them,
+    /// and how many.
+    pub shunned: Vec<[f64; 2]>,
 }
 
 impl Strain {
@@ -205,6 +208,7 @@ impl Strain {
             held: vec![[0.0; Bound::COUNT]; links],
             behind: vec![[0.0; Cause::COUNT]; links],
             crossings: vec![[0.0; 2]; network.paths.crossings.len()],
+            shunned: vec![[0.0; 2]; network.paths.crossings.len()],
         }
     }
 

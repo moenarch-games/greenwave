@@ -222,7 +222,7 @@ struct Ask {
 impl World {
     #[must_use]
     pub fn new(district: Arc<District>, demand: Arc<Demand>, plan: Plan) -> Self {
-        let district = district.marked(&plan.lanes);
+        let district = district.marked(&plan);
         let network = &district.network;
         let (links, turns, trips) = (
             network.links().len(),
@@ -304,7 +304,7 @@ impl World {
         Report::new(self)
     }
 
-    /// Carries out `command` at once; if it marks lanes, the hour begins again.
+    /// Carries out `command` at once; if it changes a road, the hour begins again.
     ///
     /// # Errors
     ///
@@ -323,7 +323,7 @@ impl World {
             }
             // Whoever is on the way already goes on as he meant to.
             Command::SetShut { .. } => self.learn(),
-            Command::SetLanes { .. } => {
+            Command::SetLanes { .. } | Command::SetHelp { .. } => {
                 let (district, demand) = (Arc::clone(&self.district), Arc::clone(&self.demand));
                 *self = Self::new(district, demand, self.plan.clone());
             }

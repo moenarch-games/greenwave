@@ -321,4 +321,27 @@ What works today is described in the [README](../../README.md).
   on 77 (Q40.i8), because in 12 of 16 rush hours those on foot pay more than the 5 % the goal allows. No cheap single measure
   meets it (Q3.i1), and in every hour some plan within the budget does. Interim: the rule for the goal stays and counts those on
   foot as a group like the others; nothing was tuned. Recommended: keep it. It is what Q40.i8 asked for, by another way.
-
+- **Q56.i15** Which tools are there for people on foot? Interim: zebra crossings and islands. Four were built and each was tried
+  alone at every place it fits in the three districts, at each hour, on four days. *Green for everybody on foot at once*, so that
+  whoever turns finds nobody in his way, made it worse for everybody on the average of every hour, by 1 to 29 s, and for those on
+  foot in eight of nine: it costs all the others a phase, and people on foot wait for one green in the cycle. *A signal with a button*
+  between two junctions changed less than half a second on the average of any hour, for €25,000: the gap mostly comes before
+  the red would. Both were taken out again. Signals with buttons that the map has are there and work. Recommended: leave them out;
+  try green for all at once again if there is ever a place where far more people walk than here.
+- **Q57.i15** What do a zebra crossing and an island cost, and where may they be? Interim: €6,000 and €9,000. No zebra crossing where
+  signals tell people when to go, where a direction has more than one lane for cars, or where more than 50 km/h is driven. No
+  island where the lanes, each as narrow as they may be, leave less than two metres. The road is built at night, so the hour begins
+  again. Recommended: keep it until somebody has played with them.
+- **Q58.i15** Are these tools worth having, if they gain so little? On the average of all places where they fit, in
+  the three districts, they change what everybody loses by no more than 0.5 s either way and what those on foot lose by no more
+  than 0.2 s. The 41 best places saved everybody 2.3 s on the four days they were picked on and 0.3 s on 24 others. At a few those on
+  foot save one second, at two in Eberstadt three, of 15 to 30, and there everybody else pays more than that. In five town centres
+  looked at once (Mainz, Bonn, Kassel, Heidelberg, Potsdam) it is the same, but for Mainz in the evening, where a zebra crossing costs
+  everybody 2 s on the average of 757 places. An engineer who puts them wherever people wait longest, for all the money, never met the goal
+  there and made Bonn 12 to 29 % worse. Interim: they stay, because they are what one would look for, and the lessons show where they
+  matter. Recommended: count what a road keeps people from doing (Q54.i14) before more tools of this kind.
+- **Q59.i15** Is €30,000 right for every place? In the five town centres, with 14 to 37 signals, the best plan of each hour met the goal on 39
+  of 60 days; at the eight places before them on 84 of 96. In Bonn in the evening and Kassel at midday it was one of four. The money
+  makes four signals actuated, wherever one plays, and a big place needs more of them before anybody notices. No cheap measure met it anywhere. Interim:
+  the same money everywhere. Recommended: let it grow with the number of signals beyond a dozen, measured at places of its own; the
+  districts of the game would stay as they are.

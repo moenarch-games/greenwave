@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::count::Counts;
+use crate::foot::{Crossing, CrossingId, Guard, Help, Helps, TAME};
 use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
 use crate::network::{
@@ -47,6 +48,13 @@ pub const ONE_WAY: u32 = 1_500;
 pub const NO_LORRIES: u32 = 1_500;
 pub const NO_MOTORS: u32 = 3_000;
 
+/// What helps people over a road: the stripes, lamps and signs of a zebra crossing, an island in the
+/// middle. Interim: Q57.i15 in the decision atlas.
+pub const ZEBRA: u32 = 6_000;
+pub const ISLAND: u32 = 9_000;
+/// Metres an island takes from the road.
+pub const ISLAND_WIDE: f64 = 2.0;
+
 /// The limits a road may be given, in kilometres an hour, up to the one it was imported with.
 pub const LIMITS: [u32; 9] = [20, 30, 40, 50, 60, 70, 80, 100, 120];
 
@@ -66,7 +74,9 @@ pub struct District {
     pub hash: u64,
     /// The lanes that are not as they were found.
     pub lanes: Markings,
-    /// The district as found, where some are not.
+    /// What people cross the roads by where that is not as it was found.
+    pub helps: Helps,
+    /// The district as found, where something is not.
     found: Option<Arc<District>>,
 }
 
@@ -120,6 +130,7 @@ impl District {
             controls,
             network,
             lanes: Markings::new(),
+            helps: Helps::new(),
             found: None,
         }
     }
@@ -130,21 +141,28 @@ impl District {
         self.found.as_deref().unwrap_or(self)
     }
 
-    /// The district with these lanes on some of its roads instead of those it was found with. Who
-    /// lives where, the traffic and its name stay; signals keep their times.
+    /// Whether the roads are as `plan` has them.
     #[must_use]
-    pub fn marked(self: &Arc<Self>, lanes: &Markings) -> Arc<Self> {
-        if self.lanes == *lanes {
+    pub fn is_of(&self, plan: &Plan) -> bool {
+        self.lanes == plan.lanes && self.helps == plan.helps
+    }
+
+    /// The district with the lanes and crossings of `plan` on some of its roads instead of those it
+    /// was found with. Who lives where, the traffic and its name stay; signals keep their times.
+    #[must_use]
+    pub fn marked(self: &Arc<Self>, plan: &Plan) -> Arc<Self> {
+        if self.is_of(plan) {
             return Arc::clone(self);
         }
         let found = self.found.as_ref().unwrap_or(self);
-        if lanes.is_empty() {
+        let (lanes, helps) = (&plan.lanes, &plan.helps);
+        if lanes.is_empty() && helps.is_empty() {
             return Arc::clone(found);
         }
-        let network = found.network.marked(lanes);
+        let network = found.network.marked(lanes, helps);
         let counts = found.counts.on(&network);
         let mut controls = found.controls.clone();
-        for junction in touched(&network, lanes) {
+        for junction in touched(&network, lanes, helps) {
             controls[junction] = carried(
                 &found.network,
                 &network,
@@ -160,6 +178,7 @@ impl District {
             controls,
             hash: found.hash,
             lanes: lanes.clone(),
+            helps: helps.clone(),
             found: Some(Arc::clone(found)),
             network,
         })
@@ -203,10 +222,12 @@ impl District {
     }
 }
 
-/// The junctions at the ends of these links.
-fn touched(network: &Network, lanes: &Markings) -> BTreeSet<JunctionId> {
+/// The junctions at the ends of these links, and those at which these crossings are.
+fn touched(network: &Network, lanes: &Markings, helps: &Helps) -> BTreeSet<JunctionId> {
     let ends = |link: &LinkId| [network.link(*link).from, network.link(*link).to];
-    lanes.keys().flat_map(ends).collect()
+    let at = |id: &CrossingId| network.paths.crossings[*id].junction;
+    let crossed = helps.keys().filter_map(at);
+    lanes.keys().flat_map(ends).chain(crossed).collect()
 }
 
 /// How a junction is run after roads there were marked anew, if it was run by `control` before.
@@ -241,6 +262,11 @@ fn carried(
             let same = programme.carried(old, new, junction);
             if same.check(new, junction).is_ok() {
                 return Control::Signals(same);
+            }
+            // The roads may only have become wider for those on foot.
+            let longer = same.stretched(new, junction, programme.cycle());
+            if longer.check(new, junction).is_ok() {
+                return Control::Signals(longer);
             }
             // The roads are not the same any more: other phases, as long as before together.
             let mut other = first_programme(new, counts, junction);
@@ -457,6 +483,19 @@ pub enum Command {
         links: Vec<LinkId>,
         shut: Option<Shut>,
     },
+    /// What helps people over a road; `None` is as it was found. The hour begins again.
+    SetHelp {
+        crossing: CrossingId,
+        help: Option<Help>,
+    },
+}
+
+impl Command {
+    /// Whether it changes the road itself, which is done at night: the hour begins again.
+    #[must_use]
+    pub fn is_built(&self) -> bool {
+        matches!(self, Self::SetLanes { .. } | Self::SetHelp { .. })
+    }
 }
 
 /// What a tool would do to a road or a street.
@@ -479,13 +518,16 @@ pub struct Plan {
     pub lanes: Markings,
     /// The links that are closed, and to whom.
     pub shut: BTreeMap<LinkId, Shut>,
+    /// What people cross roads by where that is not as it was found.
+    #[serde(default)]
+    pub helps: Helps,
 }
 
 impl Plan {
     /// How a junction is run in `district`, which has the plan's lanes.
     #[must_use]
     pub fn control<'a>(&'a self, district: &'a District, junction: JunctionId) -> &'a Control {
-        debug_assert!(self.lanes == district.lanes, "a district with other lanes");
+        debug_assert!(district.is_of(self), "a district with other roads");
         self.controls
             .get(&junction)
             .unwrap_or(&district.controls[junction])
@@ -521,7 +563,7 @@ impl Plan {
     ///
     /// Why it cannot be, in words for the player.
     pub fn with(&self, district: &Arc<District>, command: &Command) -> Result<Self, String> {
-        let district = &district.marked(&self.lanes);
+        let district = &district.marked(self);
         let network = &district.network;
         let mut plan = self.clone();
         match command {
@@ -582,6 +624,7 @@ impl Plan {
                 }
             }
             Command::SetLanes { lanes } => return self.marked(district, lanes),
+            Command::SetHelp { crossing, help } => return self.helped(district, *crossing, *help),
             Command::SetShut { links, shut } => {
                 let mut why = None;
                 let mut is_done = false;
@@ -756,16 +799,48 @@ impl Plan {
     ) -> Result<Self, String> {
         let mut plan = self.clone();
         plan.lanes = self.fits(district, wanted)?;
-        let new = district.marked(&plan.lanes);
+        let new = district.marked(&plan);
         still_reaches(district.as_found(), &new)?;
+        for (crossing, help) in &plan.helps {
+            helps(&new, &plan, &new.network.paths.crossings[*crossing], *help)?;
+        }
+        plan.follow(district, &new)?;
+        Ok(plan)
+    }
+
+    /// The plan with other help at a crossing.
+    fn helped(
+        &self,
+        district: &Arc<District>,
+        crossing: CrossingId,
+        help: Option<Help>,
+    ) -> Result<Self, String> {
+        let found = &district.as_found().network.paths.crossings;
+        let as_found = found.get(crossing).ok_or("there is no such crossing")?;
+        let as_found = Help {
+            guard: as_found.guard,
+            island: as_found.island,
+        };
+        let mut plan = self.clone();
+        match help.filter(|help| *help != as_found) {
+            Some(help) => {
+                let here = &district.network.paths.crossings[crossing];
+                helps(district, self, here, help)?;
+                plan.helps.insert(crossing, help);
+            }
+            None => {
+                plan.helps.remove(&crossing);
+            }
+        }
+        let new = district.marked(&plan);
         plan.follow(district, &new)?;
         Ok(plan)
     }
 
     /// Brings signals, signs and limits set for the lanes of `old` into line with those of `new`.
     fn follow(&mut self, old: &District, new: &District) -> Result<(), String> {
-        let mut junctions = touched(&new.network, &old.lanes);
-        junctions.extend(touched(&new.network, &new.lanes));
+        let mut junctions = touched(&new.network, &old.lanes, &old.helps);
+        junctions.extend(touched(&new.network, &new.lanes, &new.helps));
         for junction in junctions {
             let Some(control) = self.controls.remove(&junction) else {
                 continue;
@@ -805,7 +880,7 @@ impl Plan {
     /// What the plan costs, in euros.
     #[must_use]
     pub fn cost(&self, district: &Arc<District>) -> u32 {
-        let district = district.marked(&self.lanes);
+        let district = district.marked(self);
         let controls: u32 = self
             .controls
             .iter()
@@ -833,11 +908,84 @@ impl Plan {
                 .or_default();
             *road = one.cost().max(*road);
         }
+        let found = &district.as_found().network.paths.crossings;
+        let helps = self.helps.iter();
+        let helps = helps.map(|(id, help)| help_price(&found[*id], *help));
         controls
+            + helps.sum::<u32>()
             + limits.round() as u32
             + shut.values().sum::<u32>()
             + markings(&district.as_found().network, &self.lanes)
     }
+}
+
+/// Whether people can be given this help at a crossing.
+pub fn helps(district: &District, plan: &Plan, at: &Crossing, help: Help) -> Result<(), String> {
+    let network = &district.network;
+    if at.is_free || at.halves.is_empty() {
+        return Err("nobody drives there".into());
+    }
+    let links = || at.halves.iter().map(|half| network.link(half.link));
+    if links().any(|link| link.class <= Class::Trunk) {
+        return Err("nobody crosses that road on foot".into());
+    }
+    match help.guard {
+        Guard::Gap => {}
+        Guard::Zebra => {
+            let has_signals =
+                |junction| matches!(plan.control(district, junction), Control::Signals(_));
+            if at.junction.is_some_and(has_signals) {
+                return Err("the signals there tell people when to cross".into());
+            }
+            if links().any(|link| link.car_lanes().count() > 1) {
+                return Err("in two lanes side by side one car would hide who crosses".into());
+            }
+            if at
+                .halves
+                .iter()
+                .any(|half| plan.goes(district, half.link) > TAME)
+            {
+                return Err("people drive too fast there: more than 50 km/h".into());
+            }
+        }
+        // Those there are came with the place.
+        Guard::Button => return Err("another signal would cost more than it is worth".into()),
+    }
+    if help.island && !at.island {
+        if at.halves.len() < 2 {
+            return Err("everybody comes from one side, and there is no middle".into());
+        }
+        // Cars that are parked beside the lanes go.
+        let wide = links().next().map_or(0.0, |link| link.room.wide);
+        let least = section::NARROWEST;
+        let lanes = links().flat_map(|link| &link.lanes);
+        let taken = lanes.filter(|lane| lane.short.is_none() && !lane.apart);
+        let taken: f64 = taken.map(|lane| lane.wide.min(least)).sum();
+        let missing = taken + ISLAND_WIDE - wide;
+        if missing > 1e-6 {
+            return Err(format!(
+                "the road is too narrow for an island: {missing:.1} m are missing"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What it costs to give people this help at a crossing.
+#[must_use]
+pub fn help_price(found: &Crossing, help: Help) -> u32 {
+    let guard = match help.guard {
+        guard if guard == found.guard => 0,
+        Guard::Gap => SIGNS,
+        Guard::Zebra => ZEBRA,
+        Guard::Button => 0,
+    };
+    let island = match (found.island, help.island) {
+        (false, true) => ISLAND,
+        (true, false) => SIGNS,
+        _ => 0,
+    };
+    guard + island
 }
 
 /// Whether a link is one that can be closed.

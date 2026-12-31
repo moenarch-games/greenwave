@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::demand::Demand;
+use crate::foot::{CrossingId, Guard, Help};
 use crate::measure::{Report, Strain};
 use crate::network::{Class, Control, JunctionId, LinkId, Network, Use};
 use crate::plan::{Command, District, Plan, Shut, main_road};
@@ -61,6 +62,9 @@ pub enum Engineer {
     CycleLanes,
     /// Lanes for bicycles along the main road, in place of a lane for cars where need be.
     CycleRoad,
+    /// Zebra crossings and islands where people on foot wait longest or go
+    /// round, as far as the money goes.
+    Crossings,
     /// Closes the small streets to cars and lorries by which most of them come through, as far as
     /// the money goes, and works the signals' times out again if `times` is set.
     Shuts { times: bool },
@@ -79,6 +83,8 @@ pub enum For {
     Motors,
     Bicycles,
     Riders,
+    /// Those who go on foot.
+    Walkers,
     /// All together, but nobody who travels one way may pay for the others.
     Fair,
 }
@@ -90,6 +96,7 @@ impl For {
             Self::Motors => "cars",
             Self::Bicycles => "bicycles",
             Self::Riders => "buses",
+            Self::Walkers => "people on foot",
             Self::Fair => "both alike",
         }
     }
@@ -122,6 +129,7 @@ impl Engineer {
             Self::TurnLanes => "lanes for turning left".into(),
             Self::CycleLanes => "cycle lanes where there is room".into(),
             Self::CycleRoad => "cycle lanes along the main road".into(),
+            Self::Crossings => "crossings where people wait or go round".into(),
             Self::Shuts { times: false } => "closes the ways through small streets".into(),
             Self::Shuts { times: true } => "closes them, then times worked out".into(),
             Self::Tries { trials, whom } => {
@@ -208,6 +216,7 @@ impl Engineer {
                 let strain = run(district, demand, Plan::default()).strain;
                 return buses_first(district, &strain, goal.budget, runs, Plan::default());
             }
+            Self::Crossings => return crossings(district, demand, goal.budget),
             Self::BusLanes => return bus_lanes(district, demand, goal.budget),
             Self::ForBuses => {
                 let plan = bus_lanes(district, demand, goal.budget / 2);
@@ -245,7 +254,7 @@ impl Engineer {
             Self::CycleRoad => {
                 for link in arterial(district, &plan).iter().flat_map(|one| &one.links) {
                     for tool in [Tool::CycleLanes, Tool::CycleForCars] {
-                        let there = district.marked(&plan.lanes);
+                        let there = district.marked(&plan);
                         let marks = tool.marks(&there.network, *link);
                         let next = marks.map(|marks| plan.with(&there, &paint(marks)));
                         if let Some(Ok(next)) = next {
@@ -310,7 +319,7 @@ fn buses_first(
     runs: Runs,
     mut plan: Plan,
 ) -> Plan {
-    let district = found.marked(&plan.lanes);
+    let district = found.marked(&plan);
     let stand = |junction: JunctionId| -> f64 {
         let arriving = &district.network.junctions[junction].arriving;
         arriving.iter().map(|link| strain.stood[*link][2]).sum()
@@ -343,10 +352,60 @@ fn bus_lanes(district: &Arc<District>, demand: &Arc<Demand>, budget: u32) -> Pla
     links.sort_by(|a, b| stand(b).total_cmp(&stand(a)).then(a.cmp(b)));
     let mut plan = Plan::default();
     for link in links {
-        let there = district.marked(&plan.lanes);
+        let there = district.marked(&plan);
         for tool in [Tool::BusLane, Tool::BusForCars] {
             if let Some(marks) = tool.marks(&there.network, link)
                 && let Ok(next) = plan.with(&there, &paint(marks))
+                && next.cost(district) <= budget
+            {
+                plan = next;
+                break;
+            }
+        }
+    }
+    plan
+}
+
+/// What might help people over a road, the cheapest first.
+const HELPS: [Help; 3] = [
+    Help {
+        guard: Guard::Zebra,
+        island: false,
+    },
+    Help {
+        guard: Guard::Gap,
+        island: true,
+    },
+    Help {
+        guard: Guard::Zebra,
+        island: true,
+    },
+];
+
+/// The crossings at which people on foot lose more than a minute in the hour, by waiting or by
+/// going round, and how much; the worst first.
+fn missed(strain: &Strain) -> Vec<(CrossingId, f64)> {
+    let lost = strain.crossings.iter().zip(&strain.shunned);
+    let mut all: Vec<(CrossingId, f64)> = lost
+        .map(|(waits, round)| waits[0] + round[0])
+        .enumerate()
+        .filter(|(_, lost)| *lost > 60.0)
+        .collect();
+    all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    all
+}
+
+/// The first help each of these crossings can have that has none, the worst first.
+fn crossings(district: &Arc<District>, demand: &Arc<Demand>, budget: u32) -> Plan {
+    let strain = run(district, demand, Plan::default()).strain;
+    let mut plan = Plan::default();
+    for (crossing, _) in missed(&strain) {
+        if district.network.paths.crossings[crossing].guard != Guard::Gap {
+            continue;
+        }
+        for help in HELPS {
+            let help = Some(help);
+            if let Ok(next) = plan.with(district, &Command::SetHelp { crossing, help })
                 && next.cost(district) <= budget
             {
                 plan = next;
@@ -450,7 +509,7 @@ fn through(network: &Network, came: &[u32], link: LinkId) -> u32 {
 /// Every signal's times worked out from those who came in the hour as `plan` has it.
 fn worked_out(found: &Arc<District>, demand: &Arc<Demand>, plan: Plan) -> Plan {
     let strain = run(found, demand, plan.clone()).strain;
-    timed(&found.marked(&plan.lanes), plan, &strain, demand.span)
+    timed(&found.marked(&plan), plan, &strain, demand.span)
 }
 
 /// The same from an hour that was played already.
@@ -492,7 +551,7 @@ fn marks(
         .collect();
     links.sort_by(|a, b| lost(b).total_cmp(&lost(a)).then(a.cmp(b)));
     for link in links {
-        let there = district.marked(&plan.lanes);
+        let there = district.marked(&plan);
         for marks in markings(&there.network, link) {
             if let Ok(next) = plan.with(&there, &paint(marks))
                 && next.cost(district) <= goal.budget
@@ -534,6 +593,20 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
             });
         }
     }
+    for (crossing, lost) in missed(strain) {
+        let at = &network.paths.crossings[crossing];
+        let place = (true, at.halves[0].link);
+        for (rank, help) in HELPS.into_iter().enumerate() {
+            if at.guard == Guard::Gap {
+                let help = Some(help);
+                all.push(Idea {
+                    commands: vec![Command::SetHelp { crossing, help }],
+                    worth: lost / (1 + rank) as f64,
+                    place,
+                });
+            }
+        }
+    }
     for (link, road) in network.links().iter().enumerate() {
         let behind = &strain.behind[link];
         let lefts = behind[Cause::Left as usize] + 0.3 * behind[Cause::Red as usize];
@@ -550,7 +623,7 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
             }
             let there = plan.with(district, &commands[0]);
             if let (true, Ok(there)) = (lefts > 60.0, there) {
-                let marked = district.marked(&there.lanes);
+                let marked = district.marked(&there);
                 if let Control::Signals(old) = there.control(&marked, road.to) {
                     let mut apart = marked.programme(road.to, Layout::LeftApart, old.cycle());
                     apart.offset = old.offset;
@@ -681,12 +754,13 @@ fn tries(
         For::Motors => report.motors().lost(),
         For::Bicycles => report.kinds[2].lost(),
         For::Riders => report.kinds[3].lost(),
+        For::Walkers => report.on_foot.lost(),
     };
     let mut tried: Vec<Vec<Command>> = Vec::new();
     let mut visits: BTreeMap<(bool, usize), u32> = BTreeMap::new();
     let mut left = trials.saturating_sub(1);
     while left > 0 {
-        let district = found.marked(&plan.lanes);
+        let district = found.marked(&plan);
         let worth = |idea: &Idea| idea.worth / f64::from(1 + visits.get(&idea.place).unwrap_or(&0));
         let best = everything(&district, &plan, &verdict, demand.span)
             .into_iter()

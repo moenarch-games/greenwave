@@ -125,7 +125,7 @@ impl Session {
     /// Why it cannot be carried out.
     pub fn apply(&mut self, command: Command) -> Result<(), String> {
         self.world.apply(&command)?;
-        if matches!(command, Command::SetLanes { .. }) {
+        if command.is_built() {
             // The hour has begun again.
             self.begun_with = self.world.plan.clone();
             self.commands.clear();
@@ -199,6 +199,12 @@ fn checked(district: &Arc<District>, plan: Plan) -> Result<Plan, String> {
     let mut whole = Plan::default()
         .with(district, &Command::SetLanes { lanes })
         .map_err(damaged)?;
+    for (crossing, help) in plan.helps {
+        let help = Some(help);
+        whole = whole
+            .with(district, &Command::SetHelp { crossing, help })
+            .map_err(damaged)?;
+    }
     for (junction, control) in plan.controls {
         let control = Some(control);
         whole = whole

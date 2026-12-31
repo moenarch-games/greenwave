@@ -1,6 +1,7 @@
 //! What the game explains, in one place: the lessons, and a sentence for each way of running
 //! traffic.
 
+use greenwave_sim::foot::{Guard, Help};
 use greenwave_sim::network::Control;
 use greenwave_sim::plan::Shut;
 use greenwave_sim::section::Tool;
@@ -17,7 +18,7 @@ pub struct Taught {
     pub found: &'static str,
 }
 
-pub const LESSONS: [Taught; 12] = [
+pub const LESSONS: [Taught; 14] = [
     Taught {
         id: "stop",
         name: "What a stop costs",
@@ -133,6 +134,28 @@ pub const LESSONS: [Taught; 12] = [
                 signals need every lane: there it takes green from all.",
         found: "Try it in a district: in Hammer Straße in the morning: Weseler Straße before Brunnenstraße.",
     },
+    Taught {
+        id: "zebra",
+        name: "Who stops for whom",
+        before: "People on foot want to get over Church Street at three places, and there is money for one zebra \
+                 crossing. Click the road, then *On foot*: it says how many cross and how long each of them \
+                 waits for a gap.",
+        after: "A gap over the whole road comes seldom when a car passes every four seconds. At a zebra \
+                whoever drives stops instead, and loses a few seconds. It is worth its price where many cross; \
+                in the quiet places the same money helps a handful.",
+        found: "Try it in a district: in Kolde-Ring in the morning: Scharnhorststraße before Offenbergstraße.",
+    },
+    Taught {
+        id: "island",
+        name: "Half a road at a time",
+        before: "From the stop to the school three hundred people an hour cross School Road each way, and a car comes \
+                 every three seconds. A zebra crossing would let them over, but then the cars hardly ever \
+                 go. The road is wide. Click it, then *On foot*.",
+        after: "With an island one waits for two short gaps and not for one long one, and nobody has to \
+                stop. A zebra crossing takes from those who drive, and the more so the more people come. An island \
+                takes only room, two metres of it, which most roads do not have.",
+        found: "Try it in a district: in Eberstadt at midday: Pfungstädter Straße before Marienburgstraße.",
+    },
 ];
 
 /// The words of a lesson.
@@ -179,6 +202,29 @@ pub const WORKED_OUT: &str = "Works cycle and greens out from those who came in 
 pub const BUSES_FIRST: &str = "A bus says that it comes, and its green waits for it or comes early, \
      once a cycle at most. Under Pressure it counts as many as ride in it. The cross street gives \
      the time.";
+
+/// What helps people over a road, and whom it costs time.
+#[must_use]
+pub fn help(help: Help) -> &'static str {
+    match (help.guard, help.island) {
+        (Guard::Gap, false) => {
+            "People wait for a gap over the whole road. One in five goes round rather than cross more \
+             than a lane each way, or a fast road."
+        }
+        (Guard::Gap, true) => {
+            "People cross in two parts and wait in the middle: two short gaps come sooner than one \
+             long one. It takes two metres of the road."
+        }
+        (Guard::Zebra, false) => {
+            "Whoever drives has to stop for those who want to cross. Nobody on foot waits, and where \
+             many cross the queue grows."
+        }
+        (Guard::Zebra, true) => "Whoever drives has to stop, for one half of the road at a time.",
+        (Guard::Button, _) => {
+            "A signal of its own, which is red for the road after somebody pressed its button."
+        }
+    }
+}
 
 /// What the button does that sets a whole road.
 pub const WAVE: &str = "A green wave: one cycle for all signals on this road, each turning green \

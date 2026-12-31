@@ -7,10 +7,11 @@ use std::sync::Arc;
 use glam::{DVec2, DVec3, Vec2};
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::engineer::yardsticks;
+use greenwave_sim::foot::{CrossingId, Help};
 use greenwave_sim::import;
 use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Strain;
-use greenwave_sim::network::{Control, JunctionId, LinkId, Markings};
+use greenwave_sim::network::{Control, JunctionId, LinkId};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan, Shut};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Goal, Standing};
@@ -69,6 +70,8 @@ pub enum Tab {
     /// Which way it goes, and to whom it is closed.
     Ways,
     Limit,
+    /// How people get over it.
+    Foot,
 }
 
 /// What is laid over the roads.
@@ -437,7 +440,9 @@ impl Game {
     pub fn layout(&self) -> Option<Layout> {
         let (junction, programme) = self.programme()?;
         let network = &self.session.as_ref()?.world.district.network;
-        let greens: Vec<u64> = programme.phases.iter().map(|phase| phase.green).collect();
+        // One for people on foot alone goes with each of the three.
+        let mut greens = programme.greens();
+        greens.retain(|green| *green != 0);
         Layout::ALL
             .into_iter()
             .find(|layout| layout.phases(network, junction) == greens)
@@ -529,6 +534,11 @@ impl Game {
             .map(|link| (link, None))
             .collect();
         self.give(Command::SetLanes { lanes });
+    }
+
+    /// Gives people other help at a crossing; none is as it was found.
+    pub fn help(&mut self, crossing: CrossingId, help: Option<Help>) {
+        self.give(Command::SetHelp { crossing, help });
     }
 
     /// Closes a road, or its whole street, to these, or opens it.
@@ -945,7 +955,7 @@ impl Game {
                 && let Some(session) = &self.session
             {
                 let world = &session.world;
-                let found = world.district.marked(&Markings::new());
+                let found = world.district.marked(&Plan::default());
                 let strain = &judged.verdict.strain;
                 let span = world.demand.span;
                 self.yardsticks = yardsticks(&found, strain, span, self.goal.budget).into();
