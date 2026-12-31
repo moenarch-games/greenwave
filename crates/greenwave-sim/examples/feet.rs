@@ -1,5 +1,5 @@
 //! What people on foot lose and what they do to everybody else, under each way of running the
-//! signals and with all of them off: `feet FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…]
+//! signals and with all of them off, which the game does not allow: `feet FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm…]
 //! [--hours morning,evening] [--volume 1.0]`. The first line of each hour has nobody on foot.
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +9,7 @@ use greenwave_sim::foot::Guard;
 use greenwave_sim::import;
 use greenwave_sim::measure::{Fared, Report, Strain};
 use greenwave_sim::network::Control;
-use greenwave_sim::plan::{District, Plan};
+use greenwave_sim::plan::{District, Plan, main_road};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL};
 use greenwave_sim::signal::Runs;
 use greenwave_sim::trial::run;
@@ -89,6 +89,17 @@ fn worst(district: &District, strain: &Strain) {
     }
 }
 
+/// Every signal off, also where the game does not let one.
+fn dark(district: &District) -> Plan {
+    let mut plan = Plan::default();
+    for junction in &district.network.plain.signals {
+        let major = main_road(&district.network, *junction);
+        let control = Control::Priority { major, halt: false };
+        plan.controls.insert(*junction, control);
+    }
+    plan
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let number = |index: usize| args[index].parse::<u64>().expect("a number");
@@ -146,6 +157,7 @@ fn main() {
                             };
                             let plan = match row {
                                 0 => Plan::default(),
+                                _ if ENGINEERS[row - 1] == Engineer::Dark => dark(&district),
                                 _ => ENGINEERS[row - 1].plan(&district, &demand(first), &GOAL),
                             };
                             let part = 1.0 / (last - first + 1) as f64;

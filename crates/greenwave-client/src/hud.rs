@@ -8,9 +8,9 @@ use greenwave_sim::geometry::heading;
 use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Arrows, Class, Control, JunctionId, LinkId, Network, Use};
-use greenwave_sim::plan::{Shut, main_road, price};
+use greenwave_sim::plan::{Shut, keeps_signals, main_road, price};
 use greenwave_sim::section::Tool;
-use greenwave_sim::signal::{self, GREEN, Layout, Light, Programme, Runs};
+use greenwave_sim::signal::{self, Layout, Light, Programme, Runs};
 use greenwave_sim::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave;
 
@@ -657,7 +657,7 @@ fn signals(
             let text = format!("stood {:.0} min in the hour", sum / 60.0);
             ui.text(row.column(170.0), &text, 13.0, FADED, Align::Left);
         }
-        if !world.demand.strolls.is_empty() && least[index] > *GREEN.start() {
+        if !world.demand.strolls.is_empty() && least[index] > *signal::GREEN.start() {
             let text = format!("on foot {} s to get across", least[index]);
             let color = if phase.seconds == least[index] {
                 PAPER
@@ -678,6 +678,11 @@ fn signals(
     area.row(4.0);
     let paid = price(&district.controls[junction], &Control::RightFirst);
     let row = area.row(28.0);
+    if let Some(lanes) = keeps_signals(network, junction) {
+        let text = format!("Signals stay: people on foot cross {lanes} lanes");
+        ui.text(row, &text, 14.0, FADED, Align::Left);
+        return;
+    }
     let label = format!("Switch the signals off: {}", euros(paid));
     if ui.button(row, &label, false) {
         let major = main_road(network, junction);

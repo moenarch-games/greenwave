@@ -21,13 +21,13 @@ pub type CornerId = usize;
 pub type CrossingId = usize;
 
 /// Metres a second somebody walks on the average. Interim, as all about people on foot here:
-/// Q48.i13 and those after it in the decision atlas.
+/// Q49.i14 and those after it in the decision atlas.
 pub const PACE: f64 = 1.3;
 /// The pace the slowest still has to get across at before the others have green.
 pub const SLOWEST: f64 = 1.0;
 /// Who walks slower than this is old or a child or has one by the hand: one in five. They cross no
 /// road by a gap where there is more than a lane each way or more than 50 km/h, unless it would be
-/// very far round, and count on nobody's courtesy. Interim: Q48.i13 in the decision atlas.
+/// very far round, and count on nobody's courtesy. Interim: Q49.i14 in the decision atlas.
 const FRAIL: f64 = 1.12;
 /// The least people see green for before it says that nobody should begin any more.
 pub const WALK: u32 = 5;
@@ -640,7 +640,7 @@ impl Stroll {
 
 /// Of those who set out from their houses, how many walk against how many go by car or bicycle.
 /// The district's traffic is not as much as its roads suggest, but its people are all there.
-/// Interim, as all that follows: Q48.i13 in the decision atlas.
+/// Interim, as all that follows: Q49.i14 in the decision atlas.
 const ON_FOOT: f64 = 0.3;
 /// Those who come into the district on foot, against those who set out in it.
 const FROM_OUTSIDE: f64 = 0.5;

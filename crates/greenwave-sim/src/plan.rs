@@ -332,6 +332,19 @@ fn first_signs(network: &Network, junction: JunctionId) -> Control {
     }
 }
 
+/// The lanes to cross at once on foot, where these are too many without signals. The time people
+/// lose does not say so: signals are there for more than time, and the game counts no accidents.
+/// Interim: Q12.i1 in the decision atlas.
+#[must_use]
+pub fn keeps_signals(network: &Network, junction: JunctionId) -> Option<usize> {
+    let place = &network.junctions[junction];
+    let both = place.arriving.iter().chain(&place.leaving);
+    let most = both
+        .map(|link| network.link(*link).car_lanes().count())
+        .max()?;
+    (most > 1).then_some(most)
+}
+
 /// The roads to a junction that are the largest of those there.
 #[must_use]
 pub fn main_road(network: &Network, junction: JunctionId) -> BTreeSet<LinkId> {
@@ -534,6 +547,14 @@ impl Plan {
                         }
                     }
                     Control::RightFirst => {}
+                }
+                if matches!(district.controls[*junction], Control::Signals(_))
+                    && !matches!(control, Control::Signals(_))
+                    && let Some(lanes) = keeps_signals(network, *junction)
+                {
+                    return Err(format!(
+                        "the signals have to stay: people on foot cross {lanes} lanes here"
+                    ));
                 }
                 if *control == district.controls[*junction] {
                     plan.controls.remove(junction);
@@ -751,6 +772,15 @@ impl Plan {
             };
             let (networks, counts) = ((&old.network, &new.network), &new.counts);
             let control = carried(networks.0, networks.1, counts, junction, &control);
+            if matches!(new.controls[junction], Control::Signals(_))
+                && !matches!(control, Control::Signals(_))
+                && let Some(lanes) = keeps_signals(&new.network, junction)
+            {
+                return Err(format!(
+                    "the signals are off at {}, and people on foot would cross {lanes} lanes there",
+                    new.network.name(junction)
+                ));
+            }
             if control != new.controls[junction] {
                 self.controls.insert(junction, control);
             }
