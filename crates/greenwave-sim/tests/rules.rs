@@ -9,7 +9,7 @@ use greenwave_sim::network::{Control, JunctionId, Network};
 use greenwave_sim::plan::{Command, District, Plan, RETIME, SIGNALS_OFF};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS};
-use greenwave_sim::signal::Programme;
+use greenwave_sim::signal::{self, Programme};
 use greenwave_sim::trial::run;
 use greenwave_sim::vehicle::{Kind, TICKS_PER_SECOND};
 use greenwave_sim::wave::approaches;
