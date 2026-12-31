@@ -6,7 +6,7 @@
 //! helps most and where it does most harm. What is told of them comes from as many other days as `--report` says, those right
 //! after LAST. `--at` picks nothing: it tries the places given, by the number of a link or part of what the table calls a
 //! place (`hammer straße before+jägerstraße` for two parts), on the days FIRST to LAST and tells all of them. Behind each figure stands its standard error; only what is more
-//! than three of them from nothing `holds`.
+//! than three of them from nothing `holds`, for all together or for those it is said for.
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
@@ -335,12 +335,22 @@ impl Try {
             .map(|[mean, error]| format!("{mean:+.1} ± {error:.1}"));
         let cells: Vec<String> = cells.collect();
         let better = self.told.iter().filter(|day| day[0] < 0.0).count();
-        let [mean, error] = figures[0];
-        let verdict = match mean.abs() > 3.0 * error {
-            true if mean < 0.0 => "holds",
-            true => "holds, a mistake",
-            false => "may be chance",
+        let holds = |[mean, error]: [f64; 2]| mean.abs() > 3.0 * error;
+        let mut verdict = match (holds(figures[0]), figures[0][0] < 0.0) {
+            (true, true) => "holds".to_owned(),
+            (true, false) => "holds, a mistake".into(),
+            (false, _) => "may be chance".into(),
         };
+        // It may give to some what it takes from others.
+        for (sign, word) in [(-1.0, "for"), (1.0, "against")] {
+            let whom = ["cars", "bicycles", "riders", "people on foot"].into_iter();
+            let whom = whom.zip(&figures[1..]);
+            let whom = whom.filter(|(_, figure)| holds(**figure) && figure[0] * sign > 0.0);
+            let whom: Vec<&str> = whom.map(|(name, _)| name).collect();
+            if !whom.is_empty() {
+                verdict += &format!("; {word} {}", whom.join(", "));
+            }
+        }
         let picked = if has_picked {
             format!("{:+.1}", self.picked[0])
         } else {
@@ -573,7 +583,7 @@ fn main() {
                 mean(4)
             );
             println!(
-                "| Tool | place | cost | where picked | all | cars | bicycles | riders | on foot | days better | |"
+                "| Tool | place | cost | where picked | all | cars | bicycles | riders | on foot | days better | for all; for whom |"
             );
             println!("| {} |", ["---"; 11].join(" | "));
             let mut kept: Vec<Try> = Vec::new();
