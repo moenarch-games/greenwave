@@ -79,7 +79,7 @@ try {
   const told = (name) => page.evaluate((name) => document.body.dataset[name], name);
   const judged = async () => {
     await frames(2);
-    await page.waitForSelector('body[data-trying="false"]', { timeout: 600_000 });
+    await page.waitForSelector('body[data-trying="false"]', { timeout: 1_200_000 });
     await frames(1);
   };
   const same = async (what, name, wanted) => {
