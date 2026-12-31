@@ -1,8 +1,8 @@
 {
   "hour": "Midday",
-  "minutes": 12,
-  "judged": 16,
-  "goal": { "budget": 6000, "saving": 0.3, "grace": 0.05 },
+  "minutes": 20,
+  "judged": 24,
+  "goal": { "budget": 6000, "saving": 0.25, "grace": 0.05 },
   "place": {
     "name": "The turn to the harbour",
     "junctions": [[0, 0], [-480, 0], [420, 0], [0, 380]],

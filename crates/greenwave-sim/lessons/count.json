@@ -1,8 +1,8 @@
 {
   "hour": "Evening",
-  "minutes": 12,
-  "judged": 16,
-  "goal": { "budget": 3000, "saving": 0.35, "grace": 0.05 },
+  "minutes": 16,
+  "judged": 20,
+  "goal": { "budget": 3000, "saving": 0.65, "grace": 0.05 },
   "place": {
     "name": "Two crossings, one timing",
     "junctions": [[0, 0], [600, 0], [-420, 0], [1020, 0], [0, 300], [0, -300], [600, 300], [600, -300]],
@@ -13,7 +13,7 @@
     ],
     "signals": [
       { "at": 0, "layout": "Facing", "greens": [18, 32] },
-      { "at": 1, "layout": "Facing", "greens": [18, 32], "offset": 20 }
+      { "at": 1, "layout": "Facing", "greens": [32, 18], "offset": 20 }
     ],
     "streams": [
       { "from": 2, "to": 3, "cars": 380 },

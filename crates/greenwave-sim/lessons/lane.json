@@ -1,7 +1,7 @@
 {
   "hour": "Morning",
-  "minutes": 12,
-  "judged": 17,
+  "minutes": 30,
+  "judged": 35,
   "goal": { "budget": 10000, "saving": 0.4, "grace": 0.05 },
   "place": {
     "name": "The road in from the station",

@@ -1,8 +1,8 @@
 {
   "hour": "Morning",
-  "minutes": 12,
-  "judged": 16,
-  "goal": { "budget": 23000, "saving": 0.25, "grace": 0.05 },
+  "minutes": 20,
+  "judged": 24,
+  "goal": { "budget": 23000, "saving": 0.28, "grace": 0.12 },
   "place": {
     "name": "The road up to the school",
     "junctions": [[0, 0], [-300, 0], [140, 0], [580, 0], [0, 300], [0, -300], [140, 160]],

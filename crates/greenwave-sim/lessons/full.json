@@ -2,7 +2,7 @@
   "hour": "Evening",
   "minutes": 12,
   "judged": 17,
-  "goal": { "budget": 28000, "saving": 0.42, "grace": 0.05 },
+  "goal": { "budget": 28000, "saving": 0.62, "grace": 0.05 },
   "place": {
     "name": "The short road by the theatre",
     "junctions": [[0, 0], [55, 0], [-420, 0], [475, 0], [0, 420], [0, -420], [55, 420], [55, -420]],
@@ -12,15 +12,15 @@
       { "name": "Fountain Street", "class": "Secondary", "limit": 50, "lanes": [1, 1], "along": [6, 1, 7] }
     ],
     "signals": [
-      { "at": 0, "layout": "Facing", "greens": [30, 20] },
-      { "at": 1, "layout": "Facing", "greens": [20, 30], "offset": 30 }
+      { "at": 0, "layout": "Facing", "greens": [25, 25] },
+      { "at": 1, "layout": "Facing", "greens": [25, 25], "offset": 15 }
     ],
     "streams": [
-      { "from": 2, "to": 3, "cars": 625, "lorries": 20 },
-      { "from": 3, "to": 2, "cars": 500, "lorries": 20 },
-      { "from": 4, "to": 5, "cars": 190 },
+      { "from": 2, "to": 3, "cars": 520, "lorries": 20 },
+      { "from": 3, "to": 2, "cars": 450, "lorries": 20 },
+      { "from": 4, "to": 5, "cars": 120 },
       { "from": 5, "to": 4, "cars": 130 },
-      { "from": 6, "to": 7, "cars": 190 },
+      { "from": 6, "to": 7, "cars": 120 },
       { "from": 7, "to": 6, "cars": 130 },
       { "from": 4, "to": 3, "cars": 160 },
       { "from": 5, "to": 3, "cars": 160 },

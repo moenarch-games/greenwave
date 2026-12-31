@@ -52,8 +52,8 @@ pub const LESSONS: [Taught; 14] = [
     Taught {
         id: "count",
         name: "Count, then set",
-        before: "Two crossings with the same times and very different traffic. Click each and press \
-                 Work out: it counts who came from where and shares the green out by that.",
+        before: "Two crossings, and at each the long green is for the road where few come at this hour. Click \
+                 each and press Work out: it counts who came from where and shares the green out by that.",
         after: "The cycle follows from how full the crossing is, the greens from who comes. Another \
                 hour has other people: times that are right in the morning are wrong in the evening.",
         found: "Try it in a district: in Hammer Straße: every signal, most of all in the evening.",
@@ -115,7 +115,7 @@ pub const LESSONS: [Taught; 14] = [
     Taught {
         id: "bus",
         name: "Forty at a red light",
-        before: "Few drive along Hospital Road, so it has little green. But every four minutes a bus comes each way \
+        before: "Few drive along Hospital Road, so it has little green. But every three minutes a bus comes each way \
                  with some fifty people in it, and all of them wait at both crossings. Click the signals \
                  and let them know of the buses.",
         after: "The green waits a few seconds for a bus or comes early, and the cross street gets them \

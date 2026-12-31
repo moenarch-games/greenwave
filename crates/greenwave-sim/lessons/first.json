@@ -1,8 +1,8 @@
 {
   "hour": "Midday",
-  "minutes": 12,
-  "judged": 15,
-  "goal": { "budget": 3000, "saving": 0.3, "grace": 0.05 },
+  "minutes": 20,
+  "judged": 23,
+  "goal": { "budget": 3000, "saving": 0.45, "grace": 0.05 },
   "place": {
     "name": "The orchard crossing",
     "junctions": [[0, 0], [-420, 0], [420, 0], [0, 260], [0, -260]],
@@ -11,10 +11,10 @@
       { "name": "Ladder Lane", "class": "Secondary", "limit": 50, "lanes": [1, 1], "along": [3, 0, 4] }
     ],
     "streams": [
-      { "from": 1, "to": 2, "cars": 620, "lorries": 40 },
-      { "from": 2, "to": 1, "cars": 580, "lorries": 40 },
-      { "from": 3, "to": 4, "cars": 150 },
-      { "from": 4, "to": 3, "cars": 150 }
+      { "from": 1, "to": 2, "cars": 500, "lorries": 40 },
+      { "from": 2, "to": 1, "cars": 460, "lorries": 40 },
+      { "from": 3, "to": 4, "cars": 60 },
+      { "from": 4, "to": 3, "cars": 60 }
     ]
   }
 }

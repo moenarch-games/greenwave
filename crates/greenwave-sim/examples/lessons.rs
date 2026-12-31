@@ -157,7 +157,10 @@ fn main() {
         lessons.retain(|lesson| only.iter().any(|id| id == lesson.id));
         for path in only.iter().filter(|path| path.ends_with(".json")) {
             let text = std::fs::read_to_string(path).expect("a file");
-            lessons.push(Lesson::draft(path.clone().leak(), text.leak()));
+            // A draft of a lesson there is has its name, so that its pupils know it.
+            let name = std::path::Path::new(path).file_stem().expect("a name");
+            let name = name.to_string_lossy().into_owned();
+            lessons.push(Lesson::draft(name.leak(), text.leak()));
         }
     }
     if counts.is_some() {

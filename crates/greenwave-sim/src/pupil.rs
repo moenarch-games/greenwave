@@ -81,7 +81,7 @@ pub fn pupils(lesson: &Lesson) -> &'static [Pupil] {
                         "long greens on Mill Road",
                         Does::Steps(&[Step::Greens(0, &[40, 14])]),
                     ),
-                    steps("a little more", &[Step::Greens(0, &[18, 14])]),
+                    steps("a little more", &[Step::Greens(0, &[16, 14])]),
                     steps("long greens for both", &[Step::Greens(0, &[40, 40])]),
                 ]
             }
@@ -91,10 +91,10 @@ pub fn pupils(lesson: &Lesson) -> &'static [Pupil] {
                 &[
                     right(
                         "more green for Quay Road",
-                        Does::Steps(&[Step::Greens(0, &[32, 20])]),
+                        Does::Steps(&[Step::Greens(0, &[34, 24])]),
                     ),
-                    steps("more for Station Road", &[Step::Greens(0, &[20, 32])]),
-                    steps("more for both", &[Step::Greens(0, &[30, 30])]),
+                    steps("more for Station Road", &[Step::Greens(0, &[24, 34])]),
+                    steps("more for both", &[Step::Greens(0, &[34, 34])]),
                 ]
             }
         }
@@ -210,7 +210,7 @@ pub fn pupils(lesson: &Lesson) -> &'static [Pupil] {
                     steps("the second alone", &[Step::Runs(1, Runs::Fixed, true)]),
                     steps(
                         "more green for the buses' road",
-                        &[Step::Greens(0, &[46, 22]), Step::Greens(1, &[46, 22])],
+                        &[Step::Greens(0, &[40, 24]), Step::Greens(1, &[40, 24])],
                     ),
                     steps(
                         "a shorter round",
