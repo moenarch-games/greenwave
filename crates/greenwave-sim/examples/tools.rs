@@ -1,6 +1,7 @@
 //! Every marking, every closure and every help for people on foot on every road where it can be, each alone, against the hour as found:
-//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm|LESSON.json…] [--hours morning] [--only buses]`. For each tool the
-//! places where it helps most and where it does most harm.
+//! `tools FIRST_SEED LAST_SEED THREADS [DISTRICT|FILE.osm|LESSON.json…] [--hours morning] [--only buses] [--at LINK,…]`. For each
+//! tool the places where it helps most and where it does most harm. The best of hundreds of places is partly luck: `--at` tries
+//! a few of them again, on days they were not picked on, and lists them all.
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
@@ -187,6 +188,7 @@ fn main() {
     let mut hours = Hour::ALL.to_vec();
     let mut places: Vec<String> = Vec::new();
     let mut only = String::new();
+    let mut at: Vec<LinkId> = Vec::new();
     let mut rest = args[3..].iter();
     while let Some(word) = rest.next() {
         if word == "--hours" {
@@ -194,6 +196,9 @@ fn main() {
             hours.retain(|hour| wanted.contains(&hour.name().to_lowercase()));
         } else if word == "--only" {
             only = rest.next().expect("part of a tool's name").to_lowercase();
+        } else if word == "--at" {
+            let links = rest.next().expect("links").split(',');
+            at = links.map(|link| link.parse().expect("a link")).collect();
         } else {
             places.push(word.clone());
         }
@@ -281,6 +286,7 @@ fn main() {
                     }
                 }
             }
+            work.retain(|one| at.is_empty() || at.contains(&one.link));
             let (work, done) = (Mutex::new(work), Mutex::new(Vec::new()));
             std::thread::scope(|scope| {
                 for _ in 0..threads {
@@ -329,8 +335,9 @@ fn main() {
                     mean[3],
                     mean[4]
                 );
-                let worst = of.len().saturating_sub(2).max(4);
-                for one in of.iter().take(4).chain(of.get(worst..).unwrap_or(&[])) {
+                let best = if at.is_empty() { 4 } else { of.len() };
+                let worst = of.len().saturating_sub(2).max(best);
+                for one in of.iter().take(best).chain(of.get(worst..).unwrap_or(&[])) {
                     let road = network.link(one.link);
                     let own = road
                         .lanes
