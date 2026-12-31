@@ -317,3 +317,8 @@ What works today is described in the [README](../../README.md).
   take it because the road got worse; so a plan that makes walking pleasant earns only the seconds of those
   who walk already. Children who are not let out because of a road are not missed by anybody. Interim: the game says so.
   Recommended: with Q5.i1, people who choose how they travel, which is the larger step.
+- **Q55.i14** Do people on foot change what a good plan is? Yes. Actuated signals alone meet the goal on 49 of 96 days and no longer
+  on 77 (Q40.i8), because in 12 of 16 rush hours those on foot pay more than the 5 % the goal allows. No cheap single measure
+  meets it (Q3.i1), and in every hour some plan within the budget does. Interim: the rule for the goal stays and counts those on
+  foot as a group like the others; nothing was tuned. Recommended: keep it. It is what Q40.i8 asked for, by another way.
+
