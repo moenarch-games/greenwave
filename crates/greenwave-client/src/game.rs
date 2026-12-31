@@ -10,7 +10,7 @@ use greenwave_sim::engineer::yardsticks;
 use greenwave_sim::import;
 use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Strain;
-use greenwave_sim::network::{Control, JunctionId, LinkId, Markings};
+use greenwave_sim::network::{Control, JunctionId, LinkId};
 use greenwave_sim::plan::{Command, District, LIMITS, Plan, Shut};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS, GOAL, Goal, Standing};

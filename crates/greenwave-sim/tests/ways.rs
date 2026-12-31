@@ -77,7 +77,7 @@ fn a_one_way_street_can_be_lived_in_turned_and_taken_back() {
     let network = &district.network;
     let demand = bundled.demand(&district, Hour::Midday, 3);
     let mark = |plan: &Plan, tool: Tool, link: LinkId| {
-        let there = district.marked(&plan);
+        let there = district.marked(plan);
         let lanes = plan.offer(&there, tool, link, false)?.lanes;
         plan.with(&district, &Command::SetLanes { lanes })
     };
