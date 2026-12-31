@@ -11,6 +11,7 @@ use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
 use crate::bus::Line;
+use crate::foot::{Paths, Place};
 use crate::geometry::{self, Bend, along, bend, crossing, heading, length, side};
 use crate::hash::Hasher;
 use crate::scenery::{Building, Scenery};
@@ -156,6 +157,9 @@ pub struct Link {
     pub ring: bool,
     /// Whether bicycles may ride here.
     pub cycling: bool,
+    /// Whether people walk along it.
+    #[serde(default)]
+    pub walking: bool,
     /// A halt is asked for at its end, or giving way.
     pub sign: Option<Sign>,
     /// People who live along it, and work, learn or shop there.
@@ -396,6 +400,9 @@ pub struct Plain {
     pub gates: Vec<Gate>,
     #[serde(default)]
     pub lines: Vec<Line>,
+    /// Where people cross a road by the map.
+    #[serde(default)]
+    pub crossings: Vec<Place>,
     pub buildings: Vec<Building>,
     #[serde(default)]
     pub scenery: Scenery,
@@ -427,6 +434,8 @@ pub struct Network {
     pub lanes: usize,
     /// The bends of each link.
     pub bends: Vec<Vec<Bend>>,
+    /// Where people walk.
+    pub paths: Paths,
 }
 
 impl Network {
@@ -460,6 +469,7 @@ impl Network {
         for junction in 0..network.junctions.len() {
             network.find_conflicts(junction);
         }
+        network.paths = Paths::new(&network);
         network
     }
 
@@ -589,7 +599,7 @@ impl Network {
         hasher.finish()
     }
 
-    /// The same with its bus lines, which a save depends on as well.
+    /// The same with its bus lines and where people walk, which a save depends on as well.
     #[must_use]
     pub fn hash_with_lines(&self) -> u64 {
         let mut hasher = Hasher::default();
@@ -603,6 +613,14 @@ impl Network {
                 hasher.word(stop.leg as u64);
                 hasher.real(stop.at);
             }
+        }
+        for link in self.links() {
+            hasher.word(u64::from(link.walking));
+        }
+        for place in &self.plain.crossings {
+            hasher.word(place.link as u64);
+            hasher.real(place.at);
+            hasher.word((place.guard as u64) << 1 | u64::from(place.island));
         }
         hasher.finish()
     }

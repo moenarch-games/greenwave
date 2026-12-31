@@ -151,7 +151,7 @@ pub fn along(district: &Arc<District>, plan: &Plan, road: &[Approach]) -> Vec<Co
         let mut new = if old.cycle() == cycle {
             old
         } else {
-            old.stretched(cycle)
+            old.stretched(&district.network, first.from, cycle)
         };
         new.runs = Runs::Fixed;
         give(&mut plan, first.from, new);
@@ -204,7 +204,7 @@ impl Approach {
         let mut programme = if old.cycle() == cycle {
             old.clone()
         } else {
-            old.stretched(cycle)
+            old.stretched(&district.network, self.to, cycle)
         };
         // Only the clock keeps signals together.
         programme.runs = Runs::Fixed;

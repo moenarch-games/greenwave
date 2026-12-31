@@ -12,7 +12,7 @@ use crate::network::{Class, Control, JunctionId, LinkId, Network, Use};
 use crate::plan::{Command, District, Plan, Shut, main_road};
 use crate::scenario::{CHEAP, Goal, Standing};
 use crate::section::{self, Freed, Marks, Tool};
-use crate::signal::{GREEN, Layout, Programme, Runs};
+use crate::signal::{self, Layout, Programme, Runs};
 use crate::trial::{Verdict, run};
 use crate::vehicle::Cause;
 use crate::wave::{Approach, along, approaches, road};
@@ -148,7 +148,7 @@ impl Engineer {
             Self::Idle => {}
             Self::Cycle(cycle) => {
                 for (junction, programme) in signals(district, &Plan::default()) {
-                    give(set(junction, programme.stretched(cycle)));
+                    give(set(junction, programme.stretched(network, junction, cycle)));
                 }
             }
             Self::Layout(layout) => {
@@ -706,7 +706,7 @@ fn tries(
         *visits.entry(idea.place).or_default() += 1;
         let after = run(found, demand, next.clone());
         let standing = Standing::new(goal, 0, &first, &after.report);
-        let spares = standing.spares_motors && standing.spares_bicycles && standing.spares_riders;
+        let spares = standing.spares_everybody();
         let pays = whom == For::Fair && !spares;
         if !pays && score(&after.report) < score(&verdict.report) - 0.05 {
             (plan, verdict) = (next, after);
@@ -846,10 +846,11 @@ fn ideas(
             let most = (0..phases.len()).max_by(|a, b| phases[*a].total_cmp(&phases[*b]));
             let least = (0..phases.len()).min_by(|a, b| phases[*a].total_cmp(&phases[*b]));
             if let (Some(most), Some(least)) = (most, least) {
+                let shortest = signal::least(network, junction, &programme.greens())[least];
                 for step in [8, 4] {
                     // From those who hardly wait to those who do.
                     let mut moved = programme.clone();
-                    let give = step.min(moved.phases[least].seconds.saturating_sub(*GREEN.start()));
+                    let give = step.min(moved.phases[least].seconds.saturating_sub(shortest));
                     if most != least && give > 0 {
                         moved.phases[least].seconds -= give;
                         moved.phases[most].seconds += give;
@@ -879,7 +880,11 @@ fn ideas(
                 );
             }
             let cycle = programme.cycle();
-            ideas.push(Control::Signals(programme.stretched(cycle * 3 / 4)));
+            ideas.push(Control::Signals(programme.stretched(
+                network,
+                junction,
+                cycle * 3 / 4,
+            )));
             for shift in [cycle / 4, cycle / 2, cycle * 3 / 4] {
                 let mut later = programme.clone();
                 later.offset = (later.offset + shift) % cycle;

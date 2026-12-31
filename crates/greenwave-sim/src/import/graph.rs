@@ -381,6 +381,7 @@ fn join_pieces(web: &mut Web, elements: &OsmElements) {
             nodes,
             road: Road {
                 room: one.road.narrower(&two.road),
+                walking: one.road.walking && two.road.walking,
                 ..two.road
             },
             way_a: one.way_a,
@@ -834,6 +835,7 @@ fn built(
         opposite: None,
         ring: edge.road.ring,
         cycling: course.cycling,
+        walking: edge.road.walking,
         sign: if back {
             edge.sign_back
         } else {

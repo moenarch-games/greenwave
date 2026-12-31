@@ -362,7 +362,7 @@ fn row(apart: f64, volume: f64, only_straight: bool) {
     for shift in (0..cycle).step_by(5) {
         let mut plan = Plan::default();
         for (index, (junction, programme)) in chain.iter().enumerate() {
-            let mut programme = programme.stretched(cycle);
+            let mut programme = programme.stretched(network, *junction, cycle);
             let main = programme.phases.iter().position(|phase| {
                 let movements = &network.junctions[*junction].movements;
                 (0..movements.len()).any(|one| {
@@ -372,7 +372,7 @@ fn row(apart: f64, volume: f64, only_straight: bool) {
             });
             // The main road goes first, two thirds of the green.
             programme.phases.rotate_left(main.unwrap_or(0));
-            programme.share(&[0.62, 0.38], cycle - 10);
+            programme.share(&[0.62, 0.38], cycle - 10, &[5, 5]);
             programme.offset = index as u32 * shift % cycle;
             let command = Command::SetControl {
                 junction: *junction,

@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use glam::{DVec2, Vec3};
+use greenwave_sim::foot::Guard;
 use greenwave_sim::geometry::{cut, length, side};
 use greenwave_sim::network::Control;
 use greenwave_sim::network::{Class, Junction, Link, LinkId, Network, Sign, Use, Way};
@@ -577,7 +578,8 @@ fn hull(mut points: Vec<DVec2>) -> Vec<DVec2> {
     ring
 }
 
-/// Stripes and lines where people walk over a road, and a sign beside the stripes.
+/// Stripes and lines where people walk over a road, and a sign beside the stripes: where the map has
+/// them, and where the game knows of a crossing the map does not draw.
 pub fn crossings(roads: &mut Roads, network: &Network) -> Vec<Planted> {
     let mut signs = Vec::new();
     let mut done: Vec<DVec2> = Vec::new();
@@ -590,49 +592,80 @@ pub fn crossings(roads: &mut Roads, network: &Network) -> Vec<Planted> {
         let Some((id, along, _)) = at_road(network, thing.at, 5.0) else {
             continue;
         };
-        let link = network.link(id);
-        if link.length < 9.0 || done.iter().any(|at| at.distance(thing.at) < 7.0) {
+        if network.link(id).length < 9.0 || done.iter().any(|at| at.distance(thing.at) < 7.0) {
             continue;
         }
         done.push(thing.at);
-        let along = along.clamp(2.5, length(&link.path) - 2.5);
-        let (at, to) = greenwave_sim::geometry::along(&link.path, along);
-        let out = side(to);
-        let [left, right] = whole(network, link, along);
-        let paint = rgb(PAINT);
-        if has_stripes {
-            let count = ((right - left) / 1.0).floor().max(1.0);
-            let first = (left + right) / 2.0 - (count - 1.0) / 2.0;
-            for index in 0..count as usize {
-                let at = at + out * (first + index as f64);
-                roads.paint.band(
-                    &[at - to * 1.6, at + to * 1.6],
-                    [-0.26, 0.26],
-                    PAINT_UP + 0.004,
-                    1.0,
-                    paint,
-                );
-            }
-            for (aside, to) in [(right + 0.9, -to), (left - 0.9, to)] {
-                let at = at - to * -2.0 + out * aside;
-                signs.push(Planted {
-                    name: "sign.crossing",
-                    at,
-                    to,
-                    scale: 1.25,
-                    tint: Vec3::ONE,
-                });
-            }
-        } else {
-            for ahead in [-1.7, 1.7] {
-                let line = [at + to * ahead + out * left, at + to * ahead + out * right];
-                roads
-                    .paint
-                    .dashes(&line, [-0.07, 0.07], PAINT_UP + 0.004, [0.5, 0.5], paint);
-            }
+        signs.extend(crossing(roads, network, id, along, has_stripes));
+    }
+    for one in &network.paths.crossings {
+        let has_signals = one
+            .junction
+            .is_some_and(|at| network.plain.signals.contains(&at));
+        let has_stripes = match one.guard {
+            Guard::Zebra => !has_signals,
+            Guard::Button => false,
+            Guard::Gap if has_signals => false,
+            Guard::Gap => continue,
+        };
+        let Some(half) = one.halves.first().filter(|_| !one.is_free) else {
+            continue;
+        };
+        let link = network.link(half.link);
+        let (at, _) = link.place(0, half.at);
+        if link.length < 9.0 || done.iter().any(|other| other.distance(at) < 9.0) {
+            continue;
         }
+        done.push(at);
+        let along = half.at * length(&link.path) / link.length.max(0.1);
+        signs.extend(crossing(roads, network, half.link, along, has_stripes));
     }
     signs
+}
+
+/// One crossing painted `along` a link, and the signs beside it.
+fn crossing(
+    roads: &mut Roads,
+    network: &Network,
+    id: LinkId,
+    along: f64,
+    has_stripes: bool,
+) -> Vec<Planted> {
+    let link = network.link(id);
+    let along = along.clamp(2.5, length(&link.path) - 2.5);
+    let (at, to) = greenwave_sim::geometry::along(&link.path, along);
+    let out = side(to);
+    let [left, right] = whole(network, link, along);
+    let paint = rgb(PAINT);
+    if !has_stripes {
+        for ahead in [-1.7, 1.7] {
+            let line = [at + to * ahead + out * left, at + to * ahead + out * right];
+            roads
+                .paint
+                .dashes(&line, [-0.07, 0.07], PAINT_UP + 0.004, [0.5, 0.5], paint);
+        }
+        return Vec::new();
+    }
+    let count = ((right - left) / 1.0).floor().max(1.0);
+    let first = (left + right) / 2.0 - (count - 1.0) / 2.0;
+    for index in 0..count as usize {
+        let at = at + out * (first + index as f64);
+        roads.paint.band(
+            &[at - to * 1.6, at + to * 1.6],
+            [-0.26, 0.26],
+            PAINT_UP + 0.004,
+            1.0,
+            paint,
+        );
+    }
+    let signs = [(right + 0.9, -to), (left - 0.9, to)].map(|(aside, to)| Planted {
+        name: "sign.crossing",
+        at: at - to * -2.0 + out * aside,
+        to,
+        scale: 1.25,
+        tint: Vec3::ONE,
+    });
+    signs.into()
 }
 
 /// Lamps along the streets, and what else the map has beside them.

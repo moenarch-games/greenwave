@@ -258,9 +258,15 @@ impl App {
             if self.game.replaced {
                 view.show(&mut gpu.world, &sim.district);
             }
-            view.update(&mut gpu.world, sim, &self.game.camera, clock, |trip| {
-                self.game.place(trip)
-            });
+            let share = self.game.share();
+            view.update(
+                &mut gpu.world,
+                sim,
+                &self.game.camera,
+                clock,
+                share,
+                |trip| self.game.place(trip),
+            );
             view.mark(&mut gpu.world, &sim.district.network, marks);
         }
         self.game.replaced = false;

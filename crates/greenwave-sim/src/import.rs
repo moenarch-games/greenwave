@@ -1,11 +1,12 @@
 //! From an OpenStreetMap file to the game's own network. Tags are read in `tags`, junctions are
-//! put together in `graph`, houses in `land`, bus lines in `lines`; what leaves here is a [`Plain`] and names no tag.
+//! put together in `graph`, houses in `land`, bus lines in `lines`, where people cross in `walks`; what leaves here is a [`Plain`] and names no tag.
 
 mod graph;
 mod land;
 mod lines;
 mod scenery;
 mod tags;
+mod walks;
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -140,6 +141,7 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<Plain, String> {
     if let Some(elements) = everything(bytes) {
         let ground = ground.with(&elements);
         lines::find(&elements, &ground, &mut plain);
+        walks::find(&elements, &ground, &mut plain);
         scenery::look(&elements, &ground, &mut plain);
     }
     plain.name = name.to_owned();

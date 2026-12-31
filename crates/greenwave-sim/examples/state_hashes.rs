@@ -56,7 +56,7 @@ fn main() {
                     let programme = Programme {
                         runs,
                         buses: junction % 2 == 0,
-                        ..programme.stretched(100)
+                        ..programme.stretched(&world.district.network, junction, 100)
                     };
                     let control = Some(Control::Signals(programme));
                     world

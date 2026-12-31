@@ -68,10 +68,14 @@ impl Stage {
                 self.view.show(&mut self.gpu.world, &sim.district);
             }
             let camera = &self.game.camera;
-            self.view
-                .update(&mut self.gpu.world, sim, camera, self.time, |trip| {
-                    self.game.place(trip)
-                });
+            self.view.update(
+                &mut self.gpu.world,
+                sim,
+                camera,
+                self.time,
+                self.game.share(),
+                |trip| self.game.place(trip),
+            );
             self.view
                 .mark(&mut self.gpu.world, &sim.district.network, marks);
         }

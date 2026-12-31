@@ -225,7 +225,7 @@ impl Programme {
             runs: Runs::Fixed,
             buses: false,
         };
-        programme.share(&weights, greens);
+        programme.share(&weights, greens, &least(network, junction, &phases));
         programme
     }
 
@@ -242,7 +242,8 @@ impl Programme {
         let busy = (needs.iter().sum::<f64>() / (DISCHARGE * MIXED)).min(0.95);
         let changes = (f64::from(CHANGE) + BEGINS) * phases.len() as f64;
         let cycle = ((1.5 * changes + 5.0) / (1.0 - busy)).round() as u32;
-        let least = (GREEN.start() + CHANGE) * phases.len() as u32;
+        let shortest = least(network, junction, phases);
+        let least = shortest.iter().map(|green| green + CHANGE).sum::<u32>();
         let cycle = cycle.clamp(least.max(*CYCLE.start()), LONGEST_WORKED_OUT.max(least));
         let mut programme = Self {
             phases: phases
@@ -257,25 +258,57 @@ impl Programme {
             buses: false,
         };
         let weights: Vec<f64> = needs.iter().map(|need| need + 20.0).collect();
-        programme.share(&weights, cycle.saturating_sub(CHANGE * phases.len() as u32));
+        let greens = cycle.saturating_sub(CHANGE * phases.len() as u32);
+        programme.share(&weights, greens, &shortest);
         programme
     }
 
-    /// Shares `greens` seconds out among the phases by `weights`, none less than the shortest.
-    pub fn share(&mut self, weights: &[f64], greens: u32) {
-        let least = *GREEN.start();
-        let count = self.phases.len() as u32;
-        let spare = greens.saturating_sub(least * count);
-        let all: f64 = weights.iter().sum::<f64>().max(1e-9);
-        let mut given = 0;
-        for (phase, weight) in self.phases.iter_mut().zip(weights) {
-            let more = (f64::from(spare) * weight / all) as u32;
-            phase.seconds = (least + more).min(*GREEN.end());
-            given += more;
+    /// Shares `greens` seconds out among the phases by `weights`, none shorter than its `least`
+    /// ([`least`]). Whoever would get less than that by his weight gets just that, and the others
+    /// share the rest.
+    pub fn share(&mut self, weights: &[f64], greens: u32, least: &[u32]) {
+        let shortest = *GREEN.start();
+        let count = self.phases.len();
+        // What a phase gets beside its weighted part: the shortest green, or its own least.
+        let mut is_bound = vec![false; count];
+        loop {
+            let bound = (0..count).filter(|phase| is_bound[*phase]);
+            let taken: u32 = bound.map(|phase| least[phase]).sum();
+            let free: Vec<usize> = (0..count).filter(|phase| !is_bound[*phase]).collect();
+            let spare = greens.saturating_sub(taken + shortest * free.len() as u32);
+            let all: f64 = free
+                .iter()
+                .map(|phase| weights[*phase])
+                .sum::<f64>()
+                .max(1e-9);
+            let mut given = 0;
+            for phase in &free {
+                let more = (f64::from(spare) * weights[*phase] / all) as u32;
+                self.phases[*phase].seconds = (shortest + more).min(*GREEN.end());
+                given += more;
+            }
+            if let Some(first) = free.first() {
+                let first = &mut self.phases[*first];
+                first.seconds = (first.seconds + spare.saturating_sub(given)).min(*GREEN.end());
+            }
+            let short = free
+                .iter()
+                .filter(|phase| self.phases[**phase].seconds < least[**phase]);
+            let short: Vec<usize> = short.copied().collect();
+            if short.is_empty() {
+                break;
+            }
+            for phase in short {
+                is_bound[phase] = true;
+                self.phases[phase].seconds = least[phase].min(*GREEN.end());
+            }
         }
-        if let Some(first) = self.phases.first_mut() {
-            first.seconds = (first.seconds + spare.saturating_sub(given)).min(*GREEN.end());
-        }
+    }
+
+    /// The movements that have green in each phase.
+    #[must_use]
+    pub fn greens(&self) -> Vec<u64> {
+        self.phases.iter().map(|phase| phase.green).collect()
     }
 
     /// The programme for the same junction after its roads were marked anew: whoever had green has
@@ -306,9 +339,9 @@ impl Programme {
         programme
     }
 
-    /// The programme with another cycle, its greens in the same proportion.
+    /// The programme of a junction with another cycle, its greens in the same proportion.
     #[must_use]
-    pub fn stretched(&self, cycle: u32) -> Self {
+    pub fn stretched(&self, network: &Network, junction: JunctionId, cycle: u32) -> Self {
         let mut new = self.clone();
         let weights: Vec<f64> = self
             .phases
@@ -319,6 +352,7 @@ impl Programme {
         new.share(
             &weights,
             cycle.saturating_sub(CHANGE * self.phases.len() as u32),
+            &least(network, junction, &self.greens()),
         );
         new.offset = self.offset % new.cycle().max(1);
         new
@@ -392,7 +426,16 @@ impl Programme {
         if all != (1 << place.movements.len()) - 1 {
             return Err("somebody would never have green".into());
         }
-        for phase in &self.phases {
+        for (phase, least) in self
+            .phases
+            .iter()
+            .zip(least(network, junction, &self.greens()))
+        {
+            if phase.seconds < least {
+                return Err(format!(
+                    "people on foot need {least} seconds of green to get across"
+                ));
+            }
             for (index, movement) in place.movements.iter().enumerate() {
                 if phase.green & (1 << index) == 0 {
                     continue;
@@ -412,6 +455,16 @@ impl Programme {
         }
         Ok(())
     }
+}
+
+/// Seconds of green each of these phases has at least, so that people get over the roads in it.
+#[must_use]
+pub fn least(network: &Network, junction: JunctionId, phases: &[u64]) -> Vec<u32> {
+    let mut least = network.paths.least(network, junction, phases);
+    for seconds in &mut least {
+        *seconds = (*seconds).clamp(*GREEN.start(), *GREEN.end());
+    }
+    least
 }
 
 /// Whether two turns whose paths meet may have green together: one of them can wait for a gap.
@@ -469,11 +522,15 @@ mod tests {
     #[test]
     fn greens_are_shared_to_the_second() {
         let mut programme = two();
-        programme.share(&[3.0, 1.0], 71);
+        programme.share(&[3.0, 1.0], 71, &[5, 5]);
         assert_eq!(
             programme.phases[0].seconds + programme.phases[1].seconds,
             71
         );
         assert!(programme.phases[0].seconds > 2 * programme.phases[1].seconds);
+        // Who needs more than his part gets it, and no second is lost.
+        programme.share(&[3.0, 1.0], 41, &[5, 18]);
+        let seconds = programme.phases.iter().map(|phase| phase.seconds);
+        assert_eq!(seconds.collect::<Vec<_>>(), [23, 18]);
     }
 }

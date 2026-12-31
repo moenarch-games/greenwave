@@ -6,6 +6,8 @@
 //! and goes over a junction only when the light, those with the right of way and the room behind
 //! the junction let it. A queue that has filled a road therefore holds up the junction before it.
 
+mod feet;
+
 use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -15,6 +17,7 @@ use glam::DVec2;
 use crate::bus;
 use crate::controller::{Call, Shown};
 use crate::demand::Demand;
+use crate::foot::CrossingId;
 use crate::geometry::along;
 use crate::hash::{Hasher, Scatter};
 use crate::measure::{Report, Strain};
@@ -22,6 +25,8 @@ use crate::network::{Conflict, Control, JunctionId, LinkId, Turn, TurnId, Use, W
 use crate::plan::{Command, District, Plan, yields};
 use crate::route::{HALTS, empty, unease};
 use crate::signal::{Light, Programme, Runs};
+pub use feet::{Button, Feet, Shows, Walker};
+
 use crate::vehicle::{Bound, Cause, DT, Kind, Place, TICKS_PER_SECOND, Vehicle, turns};
 
 /// Ticks between two looks at how long each road takes.
@@ -141,6 +146,7 @@ pub struct World {
     shown: Vec<Shown>,
     /// The speed somebody is asked to keep to let another in, this tick.
     asked: Vec<(usize, f64)>,
+    pub feet: Feet,
     pub strain: Strain,
 }
 
@@ -158,6 +164,8 @@ pub enum Hold {
     Crossing(usize),
     /// The road behind the junction is full.
     Room(LinkId),
+    /// People who cross on foot.
+    Foot(CrossingId),
 }
 
 impl Hold {
@@ -168,6 +176,7 @@ impl Hold {
             Self::Lane => Cause::Lane,
             Self::Light => Cause::Red,
             Self::Room(_) => Cause::Full,
+            Self::Foot(_) => Cause::Foot,
             Self::Halt | Self::Crossing(_) => match way {
                 Way::Right => Cause::Right,
                 Way::Through => Cause::Through,
@@ -259,11 +268,13 @@ impl World {
             entered: vec![0; trips],
             shown: vec![Shown::default(); network.junctions.len()],
             asked: Vec::new(),
+            feet: Feet::default(),
             strain: Strain::new(network),
             district,
             demand,
             plan,
         };
+        world.feet = Feet::new(&world);
         world.set_limits();
         for link in 0..links {
             world.taken[link] = empty(&world.district.network, Kind::Car, link, world.limits[link]);
@@ -327,6 +338,7 @@ impl World {
     }
 
     fn set_right_of_way(&mut self, junction: JunctionId) {
+        self.set_walks(junction);
         let network = &self.district.network;
         let control = self.plan.control(&self.district, junction);
         for turn in &network.junctions[junction].turns {
@@ -401,6 +413,7 @@ impl World {
         }
         self.run_signals();
         self.set_out();
+        self.go_on_foot();
         self.change_lanes();
         self.give_way();
         self.drive();
@@ -455,7 +468,8 @@ impl World {
                 }
             }
             let now = self.clock();
-            self.shown[junction].tick(programme, &calls, now);
+            let afoot = self.afoot(junction);
+            self.shown[junction].tick(programme, &calls, &afoot, now);
         }
     }
 
@@ -1259,7 +1273,7 @@ impl World {
             let way = self.district.network.turns[ask.turn].way;
             self.vehicle_mut(ask.trip).cause = held.map_or(Cause::None, |hold| hold.cause(way));
             let waits_at = match held {
-                Some(Hold::Crossing(_)) => self.waiting_place(&ask),
+                Some(Hold::Crossing(_) | Hold::Foot(_)) => self.waiting_place(&ask),
                 _ => None,
             };
             if held.is_none() || waits_at.is_some() {
@@ -1401,14 +1415,18 @@ impl World {
         if let Some(other) = self.crossed(ask, ask.ahead) {
             return Some(Hold::Crossing(other));
         }
-        self.is_full(me, turn).then_some(Hold::Room(turn.to))
+        if self.is_full(me, turn) {
+            return Some(Hold::Room(turn.to));
+        }
+        self.walked(ask, ask.ahead).map(Hold::Foot)
     }
 
     /// Whether the light, a sign or somebody who stands in the way keeps one at the line.
     fn barred(&self, ask: &Ask, me: &Vehicle, turn: &Turn, control: &Control) -> Option<Hold> {
         let mut halts = false;
         // One who has waited for a gap all the while clears the junction when the others stop.
-        let clears = ask.waits && me.stood > PATIENCE && ask.ahead < 4.0;
+        let waits = ask.waits || me.cause == Cause::Foot;
+        let clears = waits && me.stood > PATIENCE && ask.ahead < 4.0;
         match control {
             Control::Signals(programme) => {
                 match self.lit(turn.junction, programme, turn.movement) {
@@ -1548,7 +1566,7 @@ impl World {
                     stood: me.stood,
                     is_let: self.is_let(me, id),
                 };
-                if self.crossed(&ask, -me.at).is_none() {
+                if self.crossed(&ask, -me.at).is_none() && self.walked(&ask, -me.at).is_none() {
                     self.vehicle_mut(trip).waits_at = None;
                 }
             }
@@ -1729,6 +1747,7 @@ impl World {
         let me = self.vehicle(trip);
         match (pace.bound, before.map(|other| self.vehicle(other))) {
             (Bound::Stop, _) => Cause::Bus,
+            (Bound::Foot, _) => Cause::Foot,
             (Bound::Behind, Some(other)) => {
                 let rides = other.kind.is_bicycle() && other.speed > STANDS;
                 if rides && !me.kind.is_bicycle() {
@@ -1799,6 +1818,11 @@ impl World {
                 }
             }
         };
+        let walkers = |most: &mut Most, link: LinkId, ahead: f64| {
+            if let Some(metres) = self.line_for_walkers(me, link, ahead, sight) {
+                most.bind(kind.slows(me.speed, metres, 0.0), Bound::Foot);
+            }
+        };
         let rounds = |most: &mut Most, ahead: f64, id: TurnId| {
             let (speed, bound) = self.rounds(kind, id);
             slow(most, ahead, speed * me.haste, bound);
@@ -1822,6 +1846,7 @@ impl World {
             Place::Link(link, lane) => {
                 slow(&mut most, 0.0, allowed(link), Bound::Free);
                 bends(&mut most, link, -me.at);
+                walkers(&mut most, link, -me.at);
                 if let Some(turn) = me.came_by.filter(|_| me.at < kind.length()) {
                     rounds(&mut most, 0.0, turn);
                 }
@@ -1878,6 +1903,7 @@ impl World {
                     found = true;
                 }
                 bends(&mut most, turn.to, ahead);
+                walkers(&mut most, turn.to, ahead);
                 ahead += network.link(turn.to).length;
             }
         }
@@ -1900,6 +1926,7 @@ impl World {
                 found = true;
             }
             bends(&mut most, turn.to, ahead);
+            walkers(&mut most, turn.to, ahead);
             ahead += network.link(turn.to).length;
             leg += 1;
         }
@@ -2254,6 +2281,12 @@ impl World {
         }
         for errand in &self.errands {
             hasher.word((errand.next << 16 | errand.aboard.len()) as u64);
+        }
+        for (number, walker) in self.feet.walkers.iter().enumerate() {
+            let Some(me) = walker else { continue };
+            hasher.word(number as u64);
+            hasher.real(me.gone);
+            hasher.word(me.leg as u64);
         }
         for shown in &self.shown {
             hasher.word(shown.phase as u64);

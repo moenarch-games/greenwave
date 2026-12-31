@@ -5,6 +5,7 @@ mod houses;
 mod mold;
 mod streets;
 mod traffic;
+mod walkers;
 
 use std::collections::BTreeMap;
 
@@ -28,6 +29,7 @@ use mold::Mold;
 pub use mold::placed;
 use streets::{LIGHT_UP, Roads};
 use traffic::{Painter, Traffic};
+use walkers::Figure;
 
 /// The edge of the squares the district is cut into, so that what is out of sight is not drawn.
 const SQUARE: f64 = 500.0;
@@ -155,6 +157,7 @@ pub struct View {
     focused: Option<Vec3>,
     lenses: Vec<Lens>,
     traffic: Traffic,
+    figure: Figure,
     vehicles: Vec<InstanceId>,
     lights: Vec<InstanceId>,
     marks: Marks,
@@ -220,6 +223,7 @@ impl View {
                 Vec3::ONE,
             );
         }
+        let figure = Figure::new(world);
         Ok(Self {
             kit,
             plain,
@@ -241,6 +245,7 @@ impl View {
             focused: None,
             lenses: Vec::new(),
             traffic: Traffic::default(),
+            figure,
             vehicles: Vec::new(),
             lights: Vec::new(),
             marks: Marks::default(),
@@ -411,13 +416,14 @@ impl View {
     }
 
     /// Brings vehicles, signs and lights up to date. `seen` gives the place and heading to draw a
-    /// trip's vehicle at; `time` is in seconds.
+    /// trip's vehicle at, `share` how much of the tick has gone by; `time` is in seconds.
     pub fn update(
         &mut self,
         world: &mut Drawn,
         sim: &World,
         camera: &Camera,
         time: f64,
+        share: f64,
         seen: impl Fn(usize) -> Option<(DVec2, DVec2)>,
     ) {
         let eye = camera.eye();
@@ -465,7 +471,8 @@ impl View {
             wanted: Vec::new(),
         };
         self.traffic.paint(&mut painter, sim, seen);
-        let wanted = painter.wanted;
+        let mut wanted = painter.wanted;
+        self.figure.paint(sim, self.plain, eye, share, &mut wanted);
         keep(world, &mut self.vehicles, &wanted);
 
         let color = |light: Light| {

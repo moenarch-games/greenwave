@@ -27,6 +27,15 @@ pub struct Call {
     pub bus: Option<f64>,
 }
 
+/// The people on foot at a junction.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Afoot {
+    /// How many have pressed the button and wait for each phase.
+    pub waiting: Vec<u32>,
+    /// Ticks this green has to last so that those who have begun to cross are over in time.
+    pub holds: u32,
+}
+
 /// Where the signals of a junction are in their programme.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
@@ -89,7 +98,7 @@ impl Shown {
     /// Fixed times that know of buses: a green lasts a little longer for one that comes, or those
     /// before its own are cut to half. After that the clock is caught up with, so that signals set
     /// to each other are so again.
-    fn follow(&mut self, programme: &Programme, calls: &[Call], half_seconds: u64) {
+    fn follow(&mut self, programme: &Programme, calls: &[Call], afoot: &Afoot, half_seconds: u64) {
         let count = programme.phases.len();
         let clock = Self::by_clock(programme, half_seconds);
         self.ticks += 1;
@@ -106,7 +115,7 @@ impl Shown {
         let is_in_step = clock.phase == self.phase && clock.next.is_none();
         if let Some(wanted) = self.early {
             if wanted != self.phase {
-                if self.is_half(programme) {
+                if self.is_half(programme) && afoot.holds == 0 {
                     self.ends(next);
                 }
                 return;
@@ -119,7 +128,7 @@ impl Shown {
         if self.rest == 0 && bus(self.phase).is_none() {
             let mut others = (1..count).map(|step| (self.phase + step) % count);
             let wanted = others.find(|phase| bus(*phase).is_some_and(|after| after < CALLS));
-            if wanted.is_some() && self.is_half(programme) {
+            if wanted.is_some() && self.is_half(programme) && afoot.holds == 0 {
                 self.early = wanted;
                 self.rest = cycle;
                 self.ends(next);
@@ -135,20 +144,26 @@ impl Shown {
         if may_hold && bus(self.phase).is_some_and(|after| after <= left) {
             self.held += 1;
             self.rest = cycle;
-        } else if self.ticks >= TICK * GREEN.start() {
+        } else if self.ticks >= TICK * GREEN.start() && afoot.holds == 0 {
             self.ends(next);
         }
     }
 
     /// Goes on by a tick, to `half_seconds` of the day. `calls` has who is there for each movement.
-    pub fn tick(&mut self, programme: &Programme, calls: &[Call], half_seconds: u64) {
+    pub fn tick(
+        &mut self,
+        programme: &Programme,
+        calls: &[Call],
+        afoot: &Afoot,
+        half_seconds: u64,
+    ) {
         let count = programme.phases.len();
         if count == 0 || self.phase >= count {
             *self = Self::default();
             return;
         }
         if programme.runs == Runs::Fixed {
-            self.follow(programme, calls, half_seconds);
+            self.follow(programme, calls, afoot, half_seconds);
             return;
         }
         self.ticks += 1;
@@ -166,8 +181,10 @@ impl Shown {
             calls.filter(move |(movement, _)| has(phase, *movement) != 0)
         };
         // Who would get nothing by waiting on.
+        let presses = |phase: usize| afoot.waiting.get(phase).copied().unwrap_or(0);
         let is_wanted = |phase: usize| {
-            of(phase).any(|(movement, call)| call.is_wanted && green & (1 << movement) == 0)
+            presses(phase) > 0
+                || of(phase).any(|(movement, call)| call.is_wanted && green & (1 << movement) == 0)
         };
         let others = (1..count).map(|step| (self.phase + step) % count);
         let mut wanted = others.filter(|phase| is_wanted(*phase)).peekable();
@@ -177,7 +194,7 @@ impl Shown {
             return;
         };
         self.waited += 1;
-        if self.ticks < TICK * GREEN.start() {
+        if self.ticks < TICK * GREEN.start() || afoot.holds > 0 {
             return;
         }
         let bus = |phase: usize| soonest(programme, calls, phase);
@@ -208,13 +225,15 @@ impl Shown {
             Runs::Pressure => {
                 let pressure =
                     |phase: usize| -> f64 { of(phase).map(|(_, call)| call.pressure).sum() };
+                // Whoever is on foot counts as much as whoever drives.
+                let there = |phase: usize| pressure(phase) + f64::from(presses(phase));
                 let most = wanted.max_by(|a, b| {
-                    let by = pressure(*a).total_cmp(&pressure(*b));
+                    let by = there(*a).total_cmp(&there(*b));
                     by.then(b.cmp(a))
                 });
                 let is_empty = !of(self.phase).any(|(_, call)| call.is_wanted);
                 most.filter(|most| {
-                    is_empty || is_long || pressure(*most) > pressure(self.phase) + WORTH
+                    is_empty || is_long || there(*most) > pressure(self.phase) + WORTH
                 })
             }
         };
@@ -289,7 +308,7 @@ mod tests {
     fn changes(programme: &Programme, calls: &[Call]) -> Option<(u32, usize)> {
         let mut shown = Shown::default();
         (1..400).find_map(|tick| {
-            shown.tick(programme, calls, 0);
+            shown.tick(programme, calls, &Afoot::default(), 0);
             shown.next.map(|next| (tick, next))
         })
     }
@@ -328,7 +347,7 @@ mod tests {
                         left -= 0.5;
                     }
                 }
-                shown.tick(&programme, &calls, now);
+                shown.tick(&programme, &calls, &Afoot::default(), now);
                 shown.next.is_none().then_some(shown.phase)
             })
             .collect()
@@ -431,7 +450,7 @@ mod tests {
         let mut shown = Shown::default();
         let mut lights = Vec::new();
         for _ in 0..24 {
-            shown.tick(&programme, &calls, 0);
+            shown.tick(&programme, &calls, &Afoot::default(), 0);
             lights.push((shown.light(&programme, 0), shown.light(&programme, 1)));
         }
         let count = |light| lights.iter().filter(|(first, _)| *first == light).count();

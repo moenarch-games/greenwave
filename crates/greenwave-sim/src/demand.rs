@@ -7,6 +7,7 @@ use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
 use crate::bus::{Rider, Run, Timetable};
+use crate::foot::{self, Stroll};
 use crate::geometry::{bend, heading};
 use crate::hash::Scatter;
 use crate::network::{Class, LinkId, Network};
@@ -51,12 +52,12 @@ impl Hour {
     }
 
     /// How many of those who live and of those who work somewhere set out in an hour.
-    fn leaving(self) -> (f64, f64) {
+    pub(crate) fn leaving(self) -> (f64, f64) {
         [(0.28, 0.04), (0.10, 0.14), (0.10, 0.34)][self as usize]
     }
 
     /// How strongly homes and work draw people.
-    fn drawing(self) -> (f64, f64) {
+    pub(crate) fn drawing(self) -> (f64, f64) {
         [(0.05, 0.35), (0.12, 0.14), (0.28, 0.10)][self as usize]
     }
 }
@@ -89,6 +90,8 @@ pub struct Demand {
     pub runs: Vec<Run>,
     /// Who rides the buses.
     pub riders: Vec<Rider>,
+    /// Who walks, in the order they set out.
+    pub strolls: Vec<Stroll>,
 }
 
 /// A place where trips begin or end.
@@ -199,7 +202,11 @@ impl Demand {
             }
         }
         let table = Timetable::new(network, hour, seed, SPAN, buses);
-        Self::of(network, hour, seed, [SPAN, END], trips, table)
+        let strolls = foot::strolls(network, hour, seed, volume);
+        Self {
+            strolls,
+            ..Self::of(network, hour, seed, [SPAN, END], trips, table)
+        }
     }
 
     /// The trips of a place where it is known who goes where: as many as its streams say, one
@@ -266,6 +273,13 @@ impl Demand {
         self
     }
 
+    /// The same people without those who walk.
+    #[must_use]
+    pub fn without_walkers(mut self) -> Self {
+        self.strolls.clear();
+        self
+    }
+
     /// The people of an hour in the order they set out, the buses among them.
     fn of(
         network: &Network,
@@ -299,6 +313,7 @@ impl Demand {
             trips,
             runs: table.runs,
             riders: table.riders,
+            strolls: Vec::new(),
         }
     }
 }
@@ -325,7 +340,7 @@ fn alone(network: &Network, kind: Kind, way: &[LinkId], origin: &End, target: &E
 }
 
 /// When in the span somebody sets out: few at first, most in the middle.
-fn moment(scatter: &mut Scatter) -> f64 {
+pub(crate) fn moment(scatter: &mut Scatter) -> f64 {
     let span = SPAN as f64;
     let at = scatter.unit();
     if at < 0.15 {

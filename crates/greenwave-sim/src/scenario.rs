@@ -70,8 +70,8 @@ pub struct Goal {
     pub budget: u32,
     /// By how much of what they lost as imported people are to lose less.
     pub saving: f64,
-    /// By how much of it neither those who drive nor those who cycle nor those who go by bus may
-    /// lose more.
+    /// By how much of it neither those who drive nor those who cycle, go by bus or walk may lose
+    /// more.
     pub grace: f64,
 }
 
@@ -129,6 +129,7 @@ pub struct Standing {
     pub spares_motors: bool,
     pub spares_bicycles: bool,
     pub spares_riders: bool,
+    pub spares_walkers: bool,
 }
 
 impl Standing {
@@ -144,16 +145,18 @@ impl Standing {
             spares_motors: spares(before.motors().lost(), after.motors().lost()),
             spares_bicycles: spares(before.kinds[2].lost(), after.kinds[2].lost()),
             spares_riders: spares(before.kinds[3].lost(), after.kinds[3].lost()),
+            spares_walkers: spares(before.on_foot.lost(), after.on_foot.lost()),
         }
+    }
+
+    /// Whether nobody pays for what the others gain.
+    #[must_use]
+    pub fn spares_everybody(&self) -> bool {
+        self.spares_motors && self.spares_bicycles && self.spares_riders && self.spares_walkers
     }
 
     #[must_use]
     pub fn is_met(&self) -> bool {
-        self.is_affordable
-            && self.saves_enough
-            && self.all_arrive
-            && self.spares_motors
-            && self.spares_bicycles
-            && self.spares_riders
+        self.is_affordable && self.saves_enough && self.all_arrive && self.spares_everybody()
     }
 }

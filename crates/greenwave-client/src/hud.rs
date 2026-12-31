@@ -8,7 +8,7 @@ use greenwave_sim::geometry::heading;
 use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Arrows, Class, Control, JunctionId, LinkId, Network, Use};
-use greenwave_sim::plan::{Shut, keeps_signals, main_road, price};
+use greenwave_sim::plan::{Shut, main_road, price};
 use greenwave_sim::section::Tool;
 use greenwave_sim::signal::{Layout, Light, Programme, Runs};
 use greenwave_sim::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND};
@@ -218,8 +218,16 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     let riders = report.of(Kind::Bus);
     going[Kind::Bus as usize] = (riders.due - riders.arrived) as usize;
     let kinds = Kind::ALL.into_iter();
-    for kind in kinds.filter(|kind| *kind != Kind::Bus || has_buses) {
-        let fared = report.of(kind);
+    let kinds = kinds.filter(|kind| *kind != Kind::Bus || has_buses);
+    let mut lines: Vec<(&str, &Fared, usize)> = kinds
+        .map(|kind| (plural(kind), report.of(kind), going[kind as usize]))
+        .collect();
+    let has_walkers = !world.demand.strolls.is_empty();
+    if has_walkers {
+        let walks = world.feet.walkers.iter().flatten().count();
+        lines.push(("On foot", &report.on_foot, walks));
+    }
+    for (name, fared, going) in lines {
         let mut row = area.row(LINE);
         ui.text(
             row.right(68.0),
@@ -237,12 +245,12 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
         );
         ui.text(
             row.right(68.0),
-            &going[kind as usize].to_string(),
+            &going.to_string(),
             15.0,
             PAPER,
             Align::Right,
         );
-        ui.text(row, plural(kind), 15.0, PAPER, Align::Left);
+        ui.text(row, name, 15.0, PAPER, Align::Left);
     }
     let waiting = world.waiting();
     let line = if waiting > 0 {
@@ -266,15 +274,16 @@ fn fares(ui: &mut Ui, game: &Game) -> f32 {
     heading(ui, &mut area, "", columns);
     let judged = [&game.imported, &game.before, &game.now];
     type Figure = fn(&Report) -> Fared;
-    let rows: [(&str, Figure); 5] = [
+    let rows: [(&str, Figure); 6] = [
         ("Cars", |report| report.kinds[0]),
         ("Lorries", |report| report.kinds[1]),
         ("Bicycles", |report| report.kinds[2]),
         ("Bus riders", |report| report.kinds[3]),
+        ("On foot", |report| report.on_foot),
         ("All", Report::all),
     ];
     for (name, figure) in rows {
-        if name == "Bus riders" && !has_buses {
+        if (name == "Bus riders" && !has_buses) || (name == "On foot" && !has_walkers) {
             continue;
         }
         let mut row = area.row(LINE);
@@ -374,6 +383,10 @@ fn verdict(game: &Game) -> (String, u32) {
         "Not good: it is paid for by those who cycle."
     } else if !standing.spares_motors {
         "Not good: it is paid for by those who drive."
+    } else if !standing.spares_riders {
+        "Not good: it is paid for by those who go by bus."
+    } else if !standing.spares_walkers {
+        "Not good: it is paid for by those who walk."
     } else if !standing.saves_enough {
         "Not enough saved yet."
     } else {
@@ -648,15 +661,8 @@ fn signals(
         clocked(ui, game, area, junction, programme);
     }
     area.row(4.0);
-    let Some(session) = &game.session else { return };
     let paid = price(&district.controls[junction], &Control::RightFirst);
     let row = area.row(28.0);
-    if let Some(lanes) = keeps_signals(network, junction) {
-        let text = format!("Signals stay: people on foot cross {lanes} lanes");
-        ui.text(row, &text, 14.0, FADED, Align::Left);
-        return;
-    }
-    let _ = session;
     let label = format!("Switch the signals off: {}", euros(paid));
     if ui.button(row, &label, false) {
         let major = main_road(network, junction);
@@ -961,6 +967,7 @@ fn waited_for(behind: &[f64; Cause::COUNT]) -> Option<String> {
         Cause::Lane => "somebody in the wrong lane",
         Cause::Bicycle => "bicycles",
         Cause::Bus => "a bus at its stop",
+        Cause::Foot => "people who cross on foot",
     };
     (minutes >= 1.0).then(|| format!("Lost behind {whom}: {minutes:.0} min"))
 }
@@ -1308,6 +1315,7 @@ fn vehicle_panel(ui: &mut Ui, game: &mut Game, trip: usize) {
         match me.bound {
             Bound::Line => "It stands at the line.".into(),
             Bound::Stop => "It stands at a stop.".into(),
+            Bound::Foot => "It lets people cross.".into(),
             Bound::Behind => "It stands behind others.".into(),
             _ => "It is about to go.".into(),
         }
@@ -1355,6 +1363,7 @@ fn causes(ui: &mut Ui) {
         (Bound::Behind, "the queue"),
         (Bound::Line, "a red light"),
         (Bound::Stop, "a stop"),
+        (Bound::Foot, "people on foot"),
     ];
     // Each as wide as its words, so that all of it ends before the panel at the right.
     let wide = all.map(|(_, name)| 24.0 + ui.width(name, 13.0));

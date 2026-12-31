@@ -10,6 +10,7 @@ pub mod controller;
 pub mod count;
 pub mod demand;
 pub mod engineer;
+pub mod foot;
 pub mod geometry;
 pub mod hash;
 pub mod import;

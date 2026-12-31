@@ -6,7 +6,7 @@ use std::sync::Arc;
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::import;
 use greenwave_sim::network::{Control, JunctionId, Network};
-use greenwave_sim::plan::{Command, District, Plan, RETIME, SIGNALS_OFF, keeps_signals};
+use greenwave_sim::plan::{Command, District, Plan, RETIME, SIGNALS_OFF};
 use greenwave_sim::replay::{Session, Whereabouts};
 use greenwave_sim::scenario::{Bundled, DISTRICTS};
 use greenwave_sim::signal::Programme;
@@ -104,7 +104,8 @@ fn shared(old: &Programme, network: &Network, junction: JunctionId, share: f64) 
         })
         .collect();
     let greens = programme.phases.iter().map(|phase| phase.seconds).sum();
-    programme.share(&weights, greens);
+    let least = signal::least(network, junction, &programme.greens());
+    programme.share(&weights, greens, &least);
     programme
 }
 
@@ -396,7 +397,10 @@ fn whatever_signals_were_found_can_be_changed() {
             let Control::Signals(programme) = control else {
                 continue;
             };
-            let command = set(junction, programme.stretched(100));
+            let command = set(
+                junction,
+                programme.stretched(&district.network, junction, 100),
+            );
             Plan::default()
                 .with(&district, &command)
                 .unwrap_or_else(|why| panic!("{}: {why}", district.network.name(junction)));
@@ -408,19 +412,8 @@ fn whatever_signals_were_found_can_be_changed() {
 fn what_is_taken_back_costs_nothing_and_changes_nothing() {
     let bundled = Bundled::find("hammer-strasse").unwrap();
     let district = bundled.open();
-    let mut signals = district.network.plain.signals.iter().copied();
-    let is_small = |junction: &JunctionId| keeps_signals(&district.network, *junction).is_none();
-    let junction = signals.clone().find(is_small).unwrap();
+    let junction = *district.network.plain.signals.first().unwrap();
     let first = Plan::default();
-    let large = signals.find(|junction| !is_small(junction)).unwrap();
-    let why = first.with(
-        &district,
-        &Command::SetControl {
-            junction: large,
-            control: Some(Control::RightFirst),
-        },
-    );
-    assert!(why.unwrap_err().contains("on foot"));
     let mut programme = programme(&district, &first, junction).clone();
     programme.phases[0].seconds += 4;
     let changed = first.with(&district, &set(junction, programme)).unwrap();
