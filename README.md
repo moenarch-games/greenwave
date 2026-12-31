@@ -10,7 +10,7 @@ on the same errands show what that was worth.
 
 ## Learn it first
 
-Twelve short lessons on the title page, each a small place made for one idea. A lesson says what is
+Fourteen short lessons on the title page, each a small place made for one idea. A lesson says what is
 wrong, you change something, the same people drive again, and it is passed when they lose so much
 less.
 
@@ -28,6 +28,8 @@ less.
 | Where does it go? | a closed street moves its cars to the signals | Eberstadt in the evening: Ostendstraße before Eberstädter Straße |
 | Forty at a red light | signals that know a bus is coming | Hammer Straße in the morning: Hammer Straße at Goebenstraße |
 | Past the queue | a bus lane where the queue stands, and times for who is left | Hammer Straße in the morning: Weseler Straße before Brunnenstraße |
+| Who stops for whom | one zebra crossing, where many cross and wait | Kolde-Ring in the evening: Delpstraße before Huberstraße |
+| Half a road at a time | an island where many walk and many drive | Eberstadt at midday: Pfungstädter Straße before Marienburgstraße |
 
 ## How to play
 
@@ -72,7 +74,11 @@ colour the road behind them yellow, orange and red.
    nobody. A one-way street can be turned round or opened. A road can be closed to lorries, to cars as
    well, or to all who only come through; whoever lives there still gets home. Nobody stays away because
    of it: they take another road, and the queue is there now.
-10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
+10. **Help people over it.** Under *On foot* a road's panel lists where people cross it, how many, how long they
+   wait for a gap, and how many go round because they do not dare. A zebra crossing stops those who drive; an
+   island lets people cross one half of the road and wait in the middle. It needs two metres that the lanes can spare.
+   Neither is worth much where few cross.
+11. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
    and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus,
    not by those on foot. What you take back costs nothing. How
    much is asked for depends on the place and the hour, for your own files as well: when you begin, the

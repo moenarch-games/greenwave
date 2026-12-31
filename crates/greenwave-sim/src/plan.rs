@@ -49,8 +49,7 @@ pub const NO_LORRIES: u32 = 1_500;
 pub const NO_MOTORS: u32 = 3_000;
 
 /// What helps people over a road: the stripes, lamps and signs of a zebra crossing, an island in the
-/// middle. Interim, as all about people on foot: Q49.i14 in the decision
-/// atlas.
+/// middle. Interim: Q57.i15 in the decision atlas.
 pub const ZEBRA: u32 = 6_000;
 pub const ISLAND: u32 = 9_000;
 /// Metres an island takes from the road.
