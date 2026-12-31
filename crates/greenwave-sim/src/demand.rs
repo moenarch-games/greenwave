@@ -261,7 +261,24 @@ impl Demand {
             }
         }
         let table = Timetable::new(network, hour, seed, span, 1.0);
-        Self::of(network, hour, seed, [span, end], trips, table)
+        let mut new = Self::of(network, hour, seed, [span, end], trips, table);
+        for (number, walkers) in place.walkers.iter().enumerate() {
+            let ends = Sketch::corners(network, walkers).expect("the place was opened");
+            let count = (walkers.people * span as f64 / 3600.0).round() as u64;
+            let metres = network.paths.empty(ends[0], ends[1]);
+            let metres = metres.expect("the place was opened");
+            let mut scatter = Scatter::new(seed, 10_000 + number as u64);
+            let part = (span * TICKS_PER_SECOND) as f64 / count.max(1) as f64;
+            for index in 0..count {
+                for [from, to] in [ends, [ends[1], ends[0]]] {
+                    let due = ((index as f64 + scatter.unit()) * part) as u64;
+                    new.strolls
+                        .push(Stroll::new(due, [from, to], metres, &mut scatter));
+                }
+            }
+        }
+        new.strolls.sort_by_key(|one| (one.due, one.from, one.to));
+        new
     }
 
     /// The same people without the buses and those who ride them.

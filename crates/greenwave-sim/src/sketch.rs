@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::bus::{Line, Service, Stop};
 use crate::count::Counts;
+use crate::foot::CornerId;
 use crate::geometry::{cut, length};
 use crate::network::{
     Class, Control, Gate, JunctionId, Lane, Link, LinkId, Network, Plain, Room, Use,
@@ -34,6 +35,20 @@ pub struct Sketch {
     pub streams: Vec<Stream>,
     #[serde(default)]
     pub buses: Vec<Buses>,
+    #[serde(default)]
+    pub walkers: Vec<Walkers>,
+}
+
+/// Those who walk from one junction to another, an hour, and as many back.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Walkers {
+    pub from: JunctionId,
+    pub to: JunctionId,
+    /// They only cross the road that joins the two, in its middle.
+    #[serde(default)]
+    pub over: bool,
+    pub people: f64,
 }
 
 /// A bus line in one direction.
@@ -141,6 +156,15 @@ impl Sketch {
             let (from, to) = self.ends(&network, stream)?;
             *pairs.entry((from, to)).or_default() += stream.cars + stream.lorries;
         }
+        for walkers in &self.walkers {
+            let [from, to] = Self::corners(&network, walkers)?;
+            if network.paths.empty(from, to).is_none() {
+                return Err(format!(
+                    "nobody can walk from {} to {}",
+                    walkers.from, walkers.to
+                ));
+            }
+        }
         let counts = Counts::expected(&network, &chart, &pairs);
         let mut controls: Vec<Control> = vec![Control::RightFirst; network.junctions.len()];
         for signs in &self.signs {
@@ -180,6 +204,19 @@ impl Sketch {
     }
 
     /// The links a stream comes in by and goes out by.
+    /// The corners between which these walk.
+    pub(crate) fn corners(network: &Network, walkers: &Walkers) -> Result<[CornerId; 2], String> {
+        let Walkers { from, to, .. } = *walkers;
+        let paths = &network.paths;
+        if !walkers.over {
+            return Ok([from, to].map(|junction| paths.corner(junction)));
+        }
+        paths
+            .between(network, [from, to])
+            .map(|crossing| paths.crossings[crossing].ends)
+            .ok_or_else(|| format!("nobody can cross between {from} and {to}"))
+    }
+
     pub(crate) fn ends(
         &self,
         network: &Network,

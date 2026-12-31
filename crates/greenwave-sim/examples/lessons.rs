@@ -1,10 +1,12 @@
 //! Every scripted engineer in every lesson: `lessons FIRST_SEED LAST_SEED [LESSON|FILE.json…] [--do STEPS…]`.
 //! Each lesson is to be passed by those who do what it teaches and failed by those who do not. With `--do`
-//! only the plans given: steps joined by `+`, such as `ShortLeft:1-0+Motors:5-4+0:30/20`.
+//! only the plans given: steps joined by `+`, such as `ShortLeft:1-0+Motors:5-4+0:30/20`,
+//! `Island:1-2` or `0:walk`.
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use greenwave_sim::engineer::{Engineer, For};
+use greenwave_sim::foot::{Guard, Help};
 use greenwave_sim::lesson::{LESSONS, Lesson, Step, plan as does};
 use greenwave_sim::measure::Report;
 use greenwave_sim::network::Control;
@@ -43,6 +45,9 @@ const ENGINEERS: [Engineer; 20] = [
 fn step(text: &str) -> Option<Step> {
     let (what, place) = text.split_once(':')?;
     if let Ok(junction) = what.parse() {
+        if place == "walk" {
+            return Some(Step::WalkApart(junction));
+        }
         // `2:Answers`, or `2:Fixed/buses` where they know of buses.
         let (way, more) = place.split_once('/').unwrap_or((place, ""));
         let runs = Runs::ALL
@@ -56,6 +61,14 @@ fn step(text: &str) -> Option<Step> {
     }
     let (from, to) = place.split_once('-')?;
     let ends = [from.parse().ok()?, to.parse().ok()?];
+    let help = |guard, island| Some(Step::Help(Help { guard, island }, ends));
+    match what {
+        "Island" => return help(Guard::Gap, true),
+        "Zebra" => return help(Guard::Zebra, false),
+        "ZebraIsland" => return help(Guard::Zebra, true),
+        "Button" => return help(Guard::Button, false),
+        _ => {}
+    }
     let shut = Shut::ALL
         .into_iter()
         .find(|shut| format!("{shut:?}") == what);

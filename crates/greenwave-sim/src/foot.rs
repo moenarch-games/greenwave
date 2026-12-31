@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::demand::{Hour, SPAN, moment};
 use crate::geometry::{along, heading, length, side};
 use crate::hash::Scatter;
-use crate::network::{Class, JunctionId, LinkId, Movement, Network, Turn, Use, Way};
+use crate::network::{Class, JunctionId, Link, LinkId, Movement, Network, Turn, Use, Way};
 use crate::vehicle::TICKS_PER_SECOND;
 
 pub type CornerId = usize;
@@ -611,6 +611,21 @@ impl Paths {
         }
     }
 
+    /// The place nearest to the middle of the road from one junction to the next at which one crosses it.
+    #[must_use]
+    pub fn between(&self, network: &Network, [from, to]: [JunctionId; 2]) -> Option<CrossingId> {
+        let mut links = network.links().iter().enumerate();
+        let joins = |link: &Link| link.from == from && link.to == to && link.is_open();
+        let (id, link) = links.find(|(_, link)| joins(link))?;
+        let off = |crossing: &CrossingId| {
+            let halves = &self.crossings[*crossing].halves;
+            let half = halves.iter().find(|half| half.link == id);
+            half.map_or(f64::MAX, |half| (half.at - link.length / 2.0).abs())
+        };
+        let on = self.on[id].iter().copied();
+        on.min_by(|a, b| off(a).total_cmp(&off(b)))
+    }
+
     /// Seconds each of these phases has to have green at least so that everybody gets over every
     /// road in one of them: in the first in which he may.
     #[must_use]
@@ -672,6 +687,27 @@ impl Stroll {
     pub fn is_frail(&self) -> bool {
         self.pace < FRAIL
     }
+
+    /// Somebody of any age who has so many metres to walk.
+    pub(crate) fn new(
+        due: u64,
+        [from, to]: [CornerId; 2],
+        metres: f64,
+        scatter: &mut Scatter,
+    ) -> Self {
+        let pace = some_pace(scatter);
+        Self {
+            due,
+            from,
+            to,
+            pace,
+            empty: metres / pace,
+        }
+    }
+}
+
+fn some_pace(scatter: &mut Scatter) -> f64 {
+    scatter.between(SLOWEST, 2.0 * PACE - SLOWEST)
 }
 
 /// Of those who set out from their houses, how many walk against how many go by car or bicycle.
@@ -723,7 +759,7 @@ pub fn strolls(network: &Network, hour: Hour, seed: u64, volume: f64) -> Vec<Str
             }
         }));
         let due = (moment(&mut scatter) * TICKS_PER_SECOND as f64) as u64;
-        let pace = scatter.between(SLOWEST, 2.0 * PACE - SLOWEST);
+        let pace = some_pace(&mut scatter);
         let sides = [scatter.unit(), scatter.unit()].map(|side| usize::from(side < 0.5));
         if to[to.len() - 1] <= 0.0 {
             continue;
