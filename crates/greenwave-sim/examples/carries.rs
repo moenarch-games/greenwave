@@ -123,6 +123,8 @@ fn left(days: u64) {
         "get over",
         "by the book",
         "times the book",
+        "of those towards it",
+        "those lose, s",
     ]);
     for lanes in [1, 2] {
         for flow in [0.0, 200.0, 400.0, 600.0, 800.0] {
@@ -130,10 +132,10 @@ fn left(days: u64) {
                 rule: Rule::Green(40, 30),
                 ..Yard::left(lanes, flow)
             };
-            let [out, ..] = watched(&yard, days);
+            let [out, first, lost] = watched(&yard, days);
             let book = left_at_green(flow, lanes, 40.0, 80.0);
             println!(
-                "| {lanes} | {flow:.0} | {out:.0} | {book:.0} | {:.2} |",
+                "| {lanes} | {flow:.0} | {out:.0} | {book:.0} | {:.2} | {first:.0} | {lost:.0} |",
                 out / book
             );
         }
@@ -189,6 +191,10 @@ fn others(days: u64) {
             (0.0, 200.0),
             (0.0, 600.0),
         ] {
+            // Those on foot cross the side road south of the junction, where nobody goes who turns left into it.
+            if walkers > 0.0 && yard.is_main {
+                continue;
+            }
             let yard = Yard {
                 bicycles,
                 walkers,
