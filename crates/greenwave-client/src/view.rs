@@ -10,6 +10,7 @@ mod walkers;
 use std::collections::BTreeMap;
 
 use glam::{DVec2, Mat4, Quat, Vec3, Vec4};
+use greenwave_sim::foot::{CrossingId, Guard};
 use greenwave_sim::geometry::side;
 use greenwave_sim::network::{LinkId, Network};
 use greenwave_sim::plan::{District, Plan};
@@ -123,11 +124,21 @@ struct Stand {
     shown: Option<(InstanceId, MeshId)>,
 }
 
-/// A lens of a signal: which lane of which link it speaks to, and where its three lights are.
+/// Metres before a crossing with a button at which those who drive stop.
+const STOPS: f64 = 3.0;
+
+/// A lens of a signal: to whom it speaks, and where its three lights are.
 struct Lens {
-    link: LinkId,
-    lane: usize,
+    speaks: Speaks,
     lights: [Mat4; 3],
+}
+
+#[derive(Clone, Copy)]
+enum Speaks {
+    /// At the end of a link.
+    Lane(LinkId, usize),
+    /// Before a crossing with a button.
+    Crossing(CrossingId),
 }
 
 pub struct View {
@@ -349,6 +360,7 @@ impl View {
             planted.extend(streets::furniture(network, &mut taken.clone()));
         }
         let paint = roads.values().map(|roads| &roads.paint);
+        self.streets.lay(world, &stripes.plain, self.plain, false);
         for paint in paint.chain([&stripes.paint]) {
             if !paint.is_empty() {
                 let mesh = world.add_mesh(&paint.0);
@@ -407,10 +419,31 @@ impl View {
             let left = lanes.last().copied().unwrap_or(0);
             for (lights, lane) in places.as_chunks::<3>().0.iter().zip([right, left]) {
                 self.lenses.push(Lens {
-                    link: id,
-                    lane,
+                    speaks: Speaks::Lane(id, lane),
                     lights: [0, 1, 2].map(|index| place * Mat4::from_translation(lights[index])),
                 });
+            }
+        }
+        for (id, crossing) in network.paths.crossings.iter().enumerate() {
+            if crossing.guard != Guard::Button || crossing.is_free {
+                continue;
+            }
+            for half in &crossing.halves {
+                let (at, to) = streets::beside(network.link(half.link), half.at - STOPS);
+                let place = facing(placed(at, 0.0), to);
+                planted.push(Planted {
+                    name: "signal.post",
+                    at,
+                    to,
+                    scale: 1.0,
+                    tint: Vec3::ONE,
+                });
+                if let Some(lights) = self.kit.post.first_chunk::<3>() {
+                    self.lenses.push(Lens {
+                        speaks: Speaks::Crossing(id),
+                        lights: lights.map(|light| place * Mat4::from_translation(light)),
+                    });
+                }
             }
         }
     }
@@ -502,11 +535,31 @@ impl View {
                 }
             }
         }
-        for lens in &self.lenses {
-            let turns = &network.onward[lens.link][lens.lane];
-            let Some(light) = turns.iter().find_map(|turn| sim.light(*turn)) else {
+        for (id, crossing) in network.paths.crossings.iter().enumerate() {
+            let Some(light) = sim.button(id).filter(|_| !crossing.is_free) else {
                 continue;
             };
+            for half in &crossing.halves {
+                let link = network.link(half.link);
+                let along = (half.at - STOPS).clamp(0.0, link.length);
+                for lane in link.car_lanes().filter(|lane| link.begins(*lane) <= along) {
+                    let (at, to) = link.place(lane, along);
+                    let wide = link.across(lane, along).1 * 0.86;
+                    let place = facing(placed(at, LIGHT_UP), to)
+                        * Mat4::from_scale(Vec3::new(1.4, 1.0, wide as f32));
+                    wanted.push(tinted(copy(self.bar, self.glow, place), color(light)));
+                }
+            }
+        }
+        for lens in &self.lenses {
+            let light = match lens.speaks {
+                Speaks::Lane(link, lane) => {
+                    let mut turns = network.onward[link][lane].iter();
+                    turns.find_map(|turn| sim.light(*turn))
+                }
+                Speaks::Crossing(id) => sim.button(id),
+            };
+            let Some(light) = light else { continue };
             let place = lens.lights[match light {
                 Light::Red => 0,
                 Light::Amber => 1,

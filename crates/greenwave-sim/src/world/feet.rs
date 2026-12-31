@@ -166,6 +166,18 @@ impl World {
         Some(self.may_begin(programme, junction, crossing, opens, bit))
     }
 
+    /// What the signal at a crossing with a button shows those who drive.
+    #[must_use]
+    pub fn button(&self, id: CrossingId) -> Option<Light> {
+        let has_one = self.district.network.paths.crossings[id].guard == Guard::Button;
+        let button = &self.feet.buttons[id];
+        has_one.then_some(match button.shows {
+            Shows::Cars => Light::Green,
+            Shows::Stops if button.ticks <= TICK * AMBER => Light::Amber,
+            _ => Light::Red,
+        })
+    }
+
     fn may_begin(
         &self,
         programme: &Programme,

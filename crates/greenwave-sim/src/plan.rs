@@ -922,7 +922,7 @@ impl Plan {
 }
 
 /// Whether people can be given this help at a crossing.
-fn helps(district: &District, plan: &Plan, at: &Crossing, help: Help) -> Result<(), String> {
+pub fn helps(district: &District, plan: &Plan, at: &Crossing, help: Help) -> Result<(), String> {
     let network = &district.network;
     if at.is_free || at.halves.is_empty() {
         return Err("nobody drives there".into());

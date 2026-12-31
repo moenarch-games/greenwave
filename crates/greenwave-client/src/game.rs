@@ -7,6 +7,7 @@ use std::sync::Arc;
 use glam::{DVec2, DVec3, Vec2};
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::engineer::yardsticks;
+use greenwave_sim::foot::{CrossingId, Help};
 use greenwave_sim::import;
 use greenwave_sim::lesson::Lesson;
 use greenwave_sim::measure::Strain;
@@ -69,6 +70,8 @@ pub enum Tab {
     /// Which way it goes, and to whom it is closed.
     Ways,
     Limit,
+    /// How people get over it.
+    Foot,
 }
 
 /// What is laid over the roads.
@@ -425,6 +428,9 @@ impl Game {
         let Some(session) = &self.session else { return };
         let district = &session.world.district;
         let mut programme = district.programme(junction, layout, old.cycle());
+        if old.walks_apart() {
+            programme = programme.with_walk(&district.network, junction, true);
+        }
         programme.offset = old.offset;
         programme.runs = old.runs;
         programme.buses = old.buses;
@@ -437,7 +443,9 @@ impl Game {
     pub fn layout(&self) -> Option<Layout> {
         let (junction, programme) = self.programme()?;
         let network = &self.session.as_ref()?.world.district.network;
-        let greens: Vec<u64> = programme.phases.iter().map(|phase| phase.green).collect();
+        // One for people on foot alone goes with each of the three.
+        let mut greens = programme.greens();
+        greens.retain(|green| *green != 0);
         Layout::ALL
             .into_iter()
             .find(|layout| layout.phases(network, junction) == greens)
@@ -529,6 +537,22 @@ impl Game {
             .map(|link| (link, None))
             .collect();
         self.give(Command::SetLanes { lanes });
+    }
+
+    /// Gives people other help at a crossing; none is as it was found.
+    pub fn help(&mut self, crossing: CrossingId, help: Option<Help>) {
+        self.give(Command::SetHelp { crossing, help });
+    }
+
+    /// Gives people on foot a green at the signals chosen in which nobody drives, or takes it back.
+    pub fn walk_apart(&mut self, apart: bool) {
+        let (Some((junction, old)), Some(session)) = (self.programme(), &self.session) else {
+            return;
+        };
+        let network = &session.world.district.network;
+        let new = old.with_walk(network, junction, apart);
+        self.phase = 0;
+        self.set(junction, Some(Control::Signals(new)));
     }
 
     /// Closes a road, or its whole street, to these, or opens it.

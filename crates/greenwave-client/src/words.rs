@@ -1,6 +1,7 @@
 //! What the game explains, in one place: the lessons, and a sentence for each way of running
 //! traffic.
 
+use greenwave_sim::foot::{Guard, Help};
 use greenwave_sim::network::Control;
 use greenwave_sim::plan::Shut;
 use greenwave_sim::section::Tool;
@@ -181,6 +182,34 @@ pub const BUSES_FIRST: &str = "A bus says that it comes, and its green waits for
      the time.";
 
 /// What the button does that sets a whole road.
+/// What a phase for people on foot alone does.
+pub const WALK_APART: &str = "All who walk have green at once and nobody drives, so whoever turns finds \
+     nobody in his way. That costs a phase: everybody waits longer for the next green.";
+
+/// What helps people over a road, and whom it costs time.
+#[must_use]
+pub fn help(help: Help) -> &'static str {
+    match (help.guard, help.island) {
+        (Guard::Gap, false) => {
+            "People wait for a gap over the whole road. One in five goes round rather than cross more \
+             than a lane each way, or a fast road."
+        }
+        (Guard::Gap, true) => {
+            "People cross in two parts and wait in the middle: two short gaps come sooner than one \
+             long one. It takes two metres of the road."
+        }
+        (Guard::Zebra, false) => {
+            "Whoever drives has to stop for those who want to cross. Nobody on foot waits, and where \
+             many cross the queue grows."
+        }
+        (Guard::Zebra, true) => "Whoever drives has to stop, for one half of the road at a time.",
+        (Guard::Button, _) => {
+            "A signal that turns red for the road some seconds after somebody has pressed its button, \
+             and not again for twenty seconds."
+        }
+    }
+}
+
 pub const WAVE: &str = "A green wave: one cycle for all signals on this road, each turning green \
      as those from the one before arrive. The other direction pays.";
 

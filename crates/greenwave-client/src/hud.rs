@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use glam::{DVec2, Vec2};
 use greenwave_sim::demand::Hour;
+use greenwave_sim::foot::{CrossingId, Guard, Help};
 use greenwave_sim::geometry::heading;
 use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::measure::{Fared, Report};
 use greenwave_sim::network::{Arrows, Class, Control, JunctionId, LinkId, Network, Use};
-use greenwave_sim::plan::{Shut, keeps_signals, main_road, price};
+use greenwave_sim::plan::{Shut, help_price, helps, keeps_signals, main_road, price};
 use greenwave_sim::section::Tool;
 use greenwave_sim::signal::{self, Layout, Light, Programme, Runs};
 use greenwave_sim::vehicle::{Bound, Cause, Kind, TICKS_PER_SECOND};
@@ -27,6 +28,8 @@ const LEFT: f32 = 336.0;
 const RIGHT: f32 = 356.0;
 /// Neighbours a junction's panel tells about.
 const MOST_NEAR: usize = 3;
+/// Crossings a road's panel has room for.
+const MOST_CROSSINGS: usize = 3;
 
 /// Draws everything and does what is clicked.
 pub fn draw(ui: &mut Ui, game: &mut Game, controls: &Controls, options: &mut Options) {
@@ -439,6 +442,9 @@ fn road_name(network: &Network, link: LinkId) -> String {
 
 /// Who has green in a phase: the sides they come from.
 fn told(network: &Network, junction: JunctionId, green: u64) -> String {
+    if green == 0 {
+        return "Everybody on foot".into();
+    }
     let movements = &network.junctions[junction].movements;
     let mut straight: Vec<&str> = Vec::new();
     let mut left: Vec<&str> = Vec::new();
@@ -517,13 +523,13 @@ fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
     area.row(6.0);
     let mut row = area.row(30.0);
     if is_changed {
-        if ui.button(row.column(110.0), "As found", false) {
+        if ui.button(row.column(88.0), "As found", false) {
             game.set(junction, None);
         }
     } else {
-        ui.disabled(row.column(110.0), "As found");
+        ui.disabled(row.column(88.0), "As found");
     }
-    row.column(10.0);
+    row.column(6.0);
     let arriving = &district.network.junctions[junction].arriving;
     let has_buses = arriving
         .iter()
@@ -531,12 +537,28 @@ fn junction_panel(ui: &mut Ui, game: &mut Game, junction: JunctionId) {
     if let Control::Signals(programme) = &control
         && (has_buses || programme.buses)
     {
-        let button = row.column(150.0);
+        let button = row.column(104.0);
         if button.contains(ui.pointer) {
             beside(ui, button.at.y, words::BUSES_FIRST);
         }
         if ui.button(button, "Buses first", programme.buses) {
             game.buses_first(!programme.buses);
+            return;
+        }
+        row.column(6.0);
+    }
+    let walkers = game.session.as_ref();
+    let has_walkers = walkers.is_some_and(|one| !one.world.demand.strolls.is_empty());
+    if let Control::Signals(programme) = &control
+        && (has_walkers || programme.walks_apart())
+    {
+        let button = row.column(128.0);
+        let is_apart = programme.walks_apart();
+        if button.contains(ui.pointer) {
+            beside(ui, button.at.y, words::WALK_APART);
+        }
+        if ui.button(button, "All on foot at once", is_apart) {
+            game.walk_apart(!is_apart);
         }
     }
 }
@@ -947,16 +969,22 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         (Tab::Lanes, "Lanes"),
         (Tab::Ways, "Access"),
         (Tab::Limit, "Limit"),
+        (Tab::Foot, "On foot"),
     ] {
-        if ui.button(row.column(58.0), label, game.tab == tab) {
+        if ui.button(row.column(56.0), label, game.tab == tab) {
             game.tab = tab;
         }
-        row.column(4.0);
+        row.column(3.0);
     }
-    row.column(6.0);
+    if game.tab == Tab::Foot {
+        area.row(8.0);
+        on_foot(ui, game, &mut area, id);
+        return;
+    }
+    row.column(3.0);
     // What a change goes for: from this junction to the next, or all along.
     for (whole, label) in [(false, "Stretch"), (true, "Street")] {
-        if ui.button(row.column(66.0), label, game.whole_street == whole) {
+        if ui.button(row.column(48.0), label, game.whole_street == whole) {
             game.whole_street = whole;
             game.choose(Chosen::Road(id));
         }
@@ -967,6 +995,109 @@ fn road_panel(ui: &mut Ui, game: &mut Game, id: LinkId) {
         Tab::Lanes => lanes(ui, game, &mut area, id),
         Tab::Ways => ways(ui, game, &mut area, id),
         Tab::Limit => limits(ui, game, &mut area, id, limit),
+        Tab::Foot => {}
+    }
+}
+
+/// The places at which people cross a road, what they lose there, and what could help them.
+fn on_foot(ui: &mut Ui, game: &mut Game, area: &mut Area, id: LinkId) {
+    let Some(session) = &game.session else { return };
+    let world = &session.world;
+    let district = std::sync::Arc::clone(&world.district);
+    let network = &district.network;
+    let paths = &network.paths;
+    let [begin, end] = paths.mouths[id];
+    let here = begin.into_iter().chain(paths.on[id].iter().copied());
+    let lost = |crossing: CrossingId| {
+        let strain = &game.now.as_ref()?.verdict.strain;
+        let [waits, round] = [&strain.crossings, &strain.shunned].map(|of| of.get(crossing));
+        Some([*waits?, *round?])
+    };
+    let mut here: Vec<CrossingId> = here
+        .chain(end)
+        .filter(|crossing| !paths.crossings[*crossing].is_free)
+        .collect();
+    if here.is_empty() {
+        let text = "Nobody crosses this road on foot.";
+        ui.text(area.row(LINE), text, 14.0, FADED, Align::Left);
+        return;
+    }
+    // As many as there is room for: those at which most is lost, in their order along the road.
+    let all = |crossing: &CrossingId| lost(*crossing).map_or(0.0, |lost| lost[0][0] + lost[1][0]);
+    let mut worst = here.clone();
+    worst.sort_by(|a, b| all(b).total_cmp(&all(a)).then(a.cmp(b)));
+    worst.truncate(MOST_CROSSINGS);
+    here.retain(|crossing| worst.contains(crossing));
+    let mut wanted = None;
+    for crossing in here {
+        let one = &paths.crossings[crossing];
+        let along = one.halves.iter().find(|half| half.link == id);
+        let place = match (one.junction, along) {
+            (Some(junction), _) => format!("At {}", network.name(junction)),
+            (None, Some(half)) => format!("After {:.0} m", half.at),
+            (None, None) => "Between the junctions".into(),
+        };
+        let text = shortened(ui, &place, 15.0, area.size.x);
+        ui.text(area.row(LINE), &text, 15.0, BRASS, Align::Left);
+        let text = match lost(crossing) {
+            None => String::new(),
+            Some([waits, round]) => {
+                let each = waits[0] / waits[1].max(1.0);
+                let mut text = format!("{:.0} crossed and waited {each:.0} s each", waits[1]);
+                if round[1] > 0.0 {
+                    let each = round[0] / round[1];
+                    text = format!("{text}; {:.0} went {each:.0} s round", round[1]);
+                }
+                text
+            }
+        };
+        ui.text(area.row(LINE), &text, 14.0, FADED, Align::Left);
+        let mut row = area.row(30.0);
+        row.size.y = 26.0;
+        let now = Help {
+            guard: one.guard,
+            island: one.island,
+        };
+        let before = &district.as_found().network.paths.crossings[crossing];
+        let as_found = Help {
+            guard: before.guard,
+            island: before.island,
+        };
+        let choices = [
+            (Guard::Gap, false, "Nothing", 66.0),
+            (Guard::Gap, true, "Island", 56.0),
+            (Guard::Zebra, false, "Zebra", 54.0),
+            (Guard::Zebra, true, "Both", 48.0),
+            (Guard::Button, false, "Button", 62.0),
+        ];
+        for (guard, island, label, wide) in choices {
+            let help = Help { guard, island };
+            let button = row.column(wide);
+            row.column(4.0);
+            let refused = helps(&district, &world.plan, one, help).err();
+            let refused = refused.filter(|_| help != as_found);
+            if button.contains(ui.pointer) {
+                let more = match &refused {
+                    Some(why) => format!("Not here: {why}."),
+                    None if help == as_found => "As it was found.".into(),
+                    None => format!("{}.", euros(help_price(before, help))),
+                };
+                beside(ui, button.at.y, &format!("{} {more}", words::help(help)));
+            }
+            if help == now {
+                ui.button(button, label, true);
+            } else if refused.is_some() {
+                ui.disabled(button, label);
+            } else if ui.button(button, label, false) {
+                wanted = Some((crossing, help));
+            }
+        }
+        area.row(6.0);
+    }
+    let text = "Roads are built at night: the hour begins again.";
+    ui.text(area.row(LINE), text, 13.0, FADED, Align::Left);
+    if let Some((crossing, help)) = wanted {
+        game.help(crossing, Some(help));
     }
 }
 
