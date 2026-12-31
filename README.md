@@ -122,6 +122,20 @@ has waited for long at a side road. Bicycles are slower, need less room, may use
 cars may not, and share the lane with cars where they have none of their own; a car passes them
 where the lane beside is free.
 
+**What a junction carries** is held against the American Highway Capacity Manual, the book engineers use
+(`cargo run --release -p greenwave-sim --example carries`). Cars an hour out of an endless queue, one lane in each direction,
+the game's figure and the book's:
+
+| | 200 cars an hour on the main road | 600 | 1,000 |
+| --- | --- | --- | --- |
+| Right out of a side road | 982, book 961 | 774, 744 | 603, 575 |
+| Straight over from a side road | 718, 699 | 439, 417 | 249, 245 |
+| Left out of a side road | 774, 763 | 429, 416 | 222, 224 |
+| Left from the main road, as many towards it | 1,136, 1,384 | 808, 987 | 503, 700 |
+
+In an hour of green 1,877 cars go straight on from one lane, by the book 1,900. Those who turn stay below the book: a car
+here takes the tight bend of a junction at 18 km/h. For right before left the book has no figure, so there the game is a guess.
+
 **Buses** follow the lines the map has and stop where it says, in the road: whoever drives behind one
 waits. A bus is a dozen metres long, slow to get going, and stands for as long as people get on and
 off. Each of them counts like anybody else, from when he comes to the stop: at a red light a bus of
@@ -240,7 +254,8 @@ those who do not walk. The buses fill part of the greens, and cars come only as 
 - **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 65 % of the
   people. Half as many buses would still carry 11 to 50 % in the morning.
 - **A bus that stops in the road holds up few.** Drivers lose 0.1 to 2.9 hours behind buses out of 8 to 164.
-  With buses that never stop they lose at most 4 seconds less. So there are no bays to build.
+  With buses that never stop, those who drive lose up to 5 seconds less on Hammer Straße and up to 13 at Kolde-Ring; in Eberstadt one day
+  differs from the next by more. A bay would give them less than that, so there are none to build.
 - **Riders lose their time where drivers do**, at red lights and in queues. What helps them has to
   bring the bus past those.
 
