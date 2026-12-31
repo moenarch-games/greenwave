@@ -17,7 +17,7 @@ use greenwave_sim::section;
 use greenwave_sim::signal::{Layout, Runs};
 use greenwave_sim::trial::run;
 
-const ENGINEERS: [Engineer; 41] = [
+const ENGINEERS: [Engineer; 40] = [
     Engineer::Idle,
     Engineer::Cycle(50),
     Engineer::Cycle(120),
