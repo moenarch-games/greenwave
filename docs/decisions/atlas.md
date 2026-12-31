@@ -397,7 +397,8 @@ What works today is described in the [README](../../README.md).
   game names held on 40 days that neither picked nor told them. Interim: the lessons and the README say so. Recommended: as in Q61.i16, a fourth district for the lanes, which is for the owner.
 - **Q70.i19** Why does the game do better than the book without signals at Weseler Straße and Geiststraße? In the evening its signals leave everybody there 27 s worse
   off than signs would, though by the Highway Capacity Manual signs cannot bear what comes. Karlsruher Straße at Pfungstädter Straße and B 426 at Pfungstädter Straße, which stood on the same
-  list (Q64.i17), agree with the book in the evening now. The reason was not found: those who turn left there are not it. Interim: left as it is, and nothing the game says rests on it.
+  list (Q64.i17), agree with the book in the evening now. The reason was not found: it is not those who turn left there, and it is not that slow traffic lets
+  in who has waited long (Q14.i1), for without that it is still 24 s. Interim: left as it is, and nothing the game says rests on it.
   Recommended: look at who goes first there one by one, before anything else is changed in the rules for giving way.
 - **Q71.i19** Do actuated signals still do most of the work (Q40.i8, Q55.i14)? As much as before. Alone, for €24,000, they meet the goal on 48 of 96 days at the first eight
   places and not on 49, and on 24 of 60 in the five town centres, as before; at the three places of the game on 26 of 36 and not on 24. The gaps of drivers were not

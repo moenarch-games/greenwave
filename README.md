@@ -330,7 +330,7 @@ is set by met it for a third of the money or less. In each of the 24 hours some 
 - **For buses or for cars?** The two plans pull apart in 11 of these 15 hours. In Lübeck at midday, seconds lost by
   car and by bus: as found 72 and 61, the best plan for cars 66 and 45, the best for buses 73 and 36.
 - **In the middle of a town** 47 to 79 % of those who do not walk are in buses, by the made-up timetable. In Aachen 220 buses
-  come in forty minutes. What everybody loses, those on foot with them, is 112 s with the buses in the morning and 63 without.
+  come in forty minutes. What everybody loses, those on foot with them, is 106 s with the buses in the morning and 63 without.
 - **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
   a short road behind them, and harms where many junctions are full at once.
 
