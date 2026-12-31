@@ -13,7 +13,7 @@ use crate::controller::Afoot;
 use crate::foot::{Crossing, CrossingId, Guard, Half, PACE, Step, TAME, WALK, lasts};
 use crate::measure::Fared;
 use crate::network::{Control, JunctionId, LinkId, Use, Way};
-use crate::signal::{AMBER, CHANGE, Programme, Runs};
+use crate::signal::{AMBER, CHANGE, Light, Programme, Runs};
 use crate::vehicle::{DT, Place, TICKS_PER_SECOND, Vehicle, arrives, turns};
 
 const TICK: u32 = TICKS_PER_SECOND as u32;
