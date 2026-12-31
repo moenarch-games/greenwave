@@ -18,6 +18,7 @@ pub mod lesson;
 pub mod measure;
 pub mod network;
 pub mod plan;
+pub mod pupil;
 pub mod replay;
 pub mod route;
 pub mod scenario;
