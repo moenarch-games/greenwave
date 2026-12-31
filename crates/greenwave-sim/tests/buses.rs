@@ -1,6 +1,7 @@
 //! Buses: lines from the map, buses that stop in the road, and people who wait for them and ride.
 use std::sync::Arc;
 
+use greenwave_sim::count::Counts;
 use greenwave_sim::demand::{Demand, Hour};
 use greenwave_sim::network::{LinkId, Network};
 use greenwave_sim::plan::{Command, District, Plan, Shut};
@@ -155,4 +156,32 @@ fn people_come_by_bus_in_a_district_and_most_arrive() {
     println!("{riders:?}, {:.1} s each", riders.lost());
     assert!(riders.due > 100);
     assert!(riders.arrived_share() > 0.85, "{}", riders.arrived_share());
+}
+
+/// The busiest signals bear so much and no more, the buses among it: where lines run, fewer drive.
+#[test]
+fn buses_take_their_part_of_what_the_signals_bear() {
+    let mut fewer = 0;
+    for bundled in &DISTRICTS {
+        let with = bundled.open();
+        let mut plain = with.network.plain.clone();
+        plain.lines.clear();
+        let without = District::new(plain);
+        println!(
+            "{}: {:.3}, {:.3}",
+            bundled.id, with.traffic, without.traffic
+        );
+        assert!(with.traffic <= without.traffic, "{}", bundled.id);
+        fewer += usize::from(with.traffic < without.traffic - 0.001);
+        // The buses come by their timetable, however many drive.
+        let network = &with.network;
+        let nobody = with.counts.scaled(network, 0.0);
+        let lanes = |counts: &Counts| -> f64 {
+            let all = counts.movements.iter().flatten();
+            all.map(|count| count.lane).sum()
+        };
+        assert!(lanes(&nobody) > 0.0);
+        assert!(lanes(&nobody) < 0.5 * lanes(&with.counts));
+    }
+    assert!(fewer > 0);
 }

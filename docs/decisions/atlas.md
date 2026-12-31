@@ -269,3 +269,10 @@ What works today is described in the [README](../../README.md).
   cars. Bicycles without a lane of their own ride in it, as is often allowed;
   cars never do, not even to turn right. It ends where the road's stretch does. Priced like other markings
   (Q27.i5). Recommended: keep it, and let cars that turn right in for the last metres once somebody misses it.
+- **Q48.i13** How much of a signal's green do the buses fill when the traffic of cars is fitted to the
+  signals (Q41.i9, Q6.i1)? Interim: a bus counts as two cars, at every signal its line passes, and cars and
+  bicycles fill what is left of the 45 %; the buses themselves stay as many as they are. That takes 2 to 6 %
+  of the trips away at the three places of the game, none in Wiesbaden, 2 to 5 % in Trier and Regensburg,
+  9 % in Aachen and 24 % in Lübeck. In Aachen the buses add a fifth to a third to what everybody loses and
+  no longer double it. Actuated signals alone then meet the goal on 77 of 96 days and not on 59, so Q40.i8
+  weighs more than before. Recommended: keep it; the figure for a bus is the one usual in books on signals.

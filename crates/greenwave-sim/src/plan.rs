@@ -85,7 +85,7 @@ impl District {
             .filter(|(_, layouts)| !layouts.is_empty())
             .collect();
         let traffic = counts.traffic(&network, &choices, FIRST_CYCLE);
-        let counts = counts.scaled(traffic);
+        let counts = counts.scaled(&network, traffic);
         let mut scatter = Scatter::new(hash, 1);
         let controls = (0..network.junctions.len())
             .map(|junction| {

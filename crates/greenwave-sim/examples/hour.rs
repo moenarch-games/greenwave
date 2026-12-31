@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use greenwave_sim::count::Counts;
 use greenwave_sim::demand::{Demand, END, Hour};
 use greenwave_sim::import;
 use greenwave_sim::network::Control;
@@ -104,18 +105,19 @@ fn main() {
         .get(3)
         .map_or(1.0, |text| text.parse().expect("a volume"));
     println!("traffic {:.2}", district.traffic);
-    let load = |junction, programme: &Programme| {
+    let buses = district.counts.scaled(&district.network, 0.0);
+    let load = |counts: &Counts, junction, programme: &Programme| {
         let phases: Vec<u64> = programme.phases.iter().map(|phase| phase.green).collect();
-        let counts = &district.counts;
         counts.load(&district.network, junction, &phases, programme.cycle())
     };
     for (junction, control) in district.controls.iter().enumerate() {
         if let Control::Signals(programme) = control {
             let greens: Vec<u32> = programme.phases.iter().map(|phase| phase.seconds).collect();
             println!(
-                "signals {junction} {}: load {:.2}, greens {greens:?}",
+                "signals {junction} {}: load {:.2}, {:.2} by buses alone, greens {greens:?}",
                 district.network.name(junction),
-                load(junction, programme)
+                load(&district.counts, junction, programme),
+                load(&buses, junction, programme)
             );
         }
     }
