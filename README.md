@@ -157,6 +157,33 @@ a crossing road.
 Signals show their phase on the post and on the stop line, signs follow the plan, brake lamps and
 indicators what a driver does.
 
+## What people on foot do
+
+The same places, four days each, signals as found and with one thing done to all of them, whatever it costs
+(`--example feet -- 1 4 4`). Seconds lost by everybody, by those who drive and by those on foot:
+
+| | As found | Every signal actuated | Pressure everywhere | Every signal off, which is not allowed |
+| --- | --- | --- | --- | --- |
+| Hammer Straße, morning | 63, 102, 27 | 40, 58, 29 | 50, 88, 28 | 30, 49, 25 |
+| midday | 38, 48, 19 | 21, 24, 17 | 19, 24, 17 | 13, 15, 13 |
+| evening | 73, 122, 24 | 35, 50, 24 | 36, 54, 24 | 21, 31, 20 |
+| Kolde-Ring, morning | 48, 120, 18 | 27, 50, 17 | 26, 44, 17 | 14, 19, 16 |
+| midday | 28, 39, 14 | 17, 22, 11 | 16, 21, 12 | 9, 8, 11 |
+| evening | 37, 67, 18 | 27, 44, 17 | 32, 64, 17 | 12, 15, 17 |
+| Eberstadt, morning | 134, 156, 31 | 71, 83, 34 | 68, 80, 33 | 56, 64, 25 |
+| midday | 59, 64, 22 | 40, 45, 18 | 40, 45, 18 | 33, 35, 20 |
+| evening | 252, 329, 31 | 221, 291, 41 | 299, 437, 41 | 228, 299, 39 |
+
+- **They are many and lose little**: 16 to 26 % of the people, 3 to 12 % of the time lost. A car waits in a queue,
+  somebody on foot only for the next green. They cost those who drive up to 13 seconds each, who give way to them
+  and wait for their green.
+- **What helps drivers in the rush hour often takes from them.** An actuated signal holds the green while cars come, and
+  they stand meanwhile.
+- **Short cycles are no longer free.** With 50 seconds for all, those on foot lose a little less, and at Kolde-Ring in the morning
+  those who drive 209 seconds and not 120, for the greens cannot be shorter than people need to get across.
+- **Switching signals off would still be the best plan** in eight of nine hours, for time alone. Signals stand for safety as
+  well, which the game does not count, so it keeps them wherever a road has more than one lane in a direction.
+
 ## What buses do
 
 The three places of the game as they are found, three days each, with buses as often as the game makes up

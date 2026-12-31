@@ -298,7 +298,13 @@ What works today is described in the [README](../../README.md).
   and a short cycle is no longer free. Where the way of running sees who waits, a button calls the green and
   nobody's green is held longer than it has to be. Recommended: keep it.
 - **Q52.i14** Does the play itself now punish switching the signals off, so that the rule in Q12.i1 can go? No.
-  @OFF@ Interim: the rule stays as it was. Recommended: keep it, and say plainly
+  At the three places of the game, four days each, everybody loses as found, with every signal actuated, and
+  with every signal off: Hammer Straße 63, 40, 30 s in the morning and 73, 35, 21 in the evening; Kolde-Ring 48, 27,
+  14 and 37, 27, 12; Eberstadt 134, 71, 56 and 252, 221, 228. Off is best in eight of nine hours. Of those on foot
+  alone it is best in six; in Eberstadt in the evening they lose 39 s and not 31. What was tried so that the
+  play would say it: turning cars that give way, a green long enough for the slowest, gaps as wide as the book's, and one in
+  five who do not dare to cross a wide or fast road by a gap and go round. That moves the figures and not the order,
+  because a gap in the traffic comes sooner than a green. Interim: the rule stays as it was. Recommended: keep it, and say plainly
   that signals stand there for safety, which the game does not count; it could go once the game counts what one
   dares not do, which is a step of its own and the owner's to want.
 - **Q53.i14** Do drivers from a side road take gaps that are too short? Looked at beside the same book: out of a side
