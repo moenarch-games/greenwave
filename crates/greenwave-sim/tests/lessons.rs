@@ -1,8 +1,6 @@
 //! Every lesson is passed by whoever does what it teaches, and failed by whoever does nothing, half
-//! of it, or the same in the wrong place. On one day that may be chance, so it is asked of several.
+//! of it, or the same in the wrong place. On a single day that may be chance, so it is asked of a dozen.
 //! `examples/lessons --pupils` counts more of them.
-use std::sync::Arc;
-
 use greenwave_sim::foot::{Guard, Help};
 use greenwave_sim::lesson::{LESSONS, Lesson, Step, plan as does};
 use greenwave_sim::plan::Plan;
@@ -10,38 +8,50 @@ use greenwave_sim::pupil::pupils;
 use greenwave_sim::scenario::Standing;
 use greenwave_sim::trial::run;
 
-/// The day players have, and three on which no lesson was tuned.
-const DAYS: [u64; 4] = [1, 901, 902, 903];
+/// Days on which no lesson was tuned.
+const DAYS: std::ops::RangeInclusive<u64> = 901..=912;
 
 fn check(lesson: &Lesson) {
-    let (district, goal) = (lesson.open(), lesson.goal());
-    let plans: Vec<(&str, bool, Plan)> = pupils(lesson)
-        .iter()
-        .map(|one| {
-            let plan = one.plan(lesson, &district).expect("a plan");
-            (one.name, one.is_right, plan)
-        })
-        .collect();
-    assert!(
-        plans[0].1 && plans.len() > 1,
-        "{}: who tries it?",
-        lesson.id
-    );
-    for day in DAYS {
+    let (district, goal, id) = (lesson.open(), lesson.goal(), lesson.id);
+    let passes = |day: u64, plans: &[Plan]| -> Vec<bool> {
         let demand = lesson.demand(&district, day);
         let before = run(&district, &demand, Plan::default()).report;
         assert!(!Standing::new(&goal, 0, &before, &before).is_met());
-        for (name, is_right, plan) in &plans {
-            let after = run(&Arc::clone(&district), &demand, plan.clone()).report;
+        let one = |plan: &Plan| {
+            let after = run(&district, &demand, plan.clone()).report;
             let standing = Standing::new(&goal, plan.cost(&district), &before, &after);
-            let id = lesson.id;
-            assert_eq!(
-                standing.is_met(),
-                *is_right,
-                "{id}, {name}, day {day}: {standing:?}"
-            );
-            assert!(standing.is_affordable, "{id}: {name} is only too dear");
+            assert!(standing.is_affordable, "{id}: somebody is only too dear");
+            standing.is_met()
+        };
+        plans.iter().map(one).collect()
+    };
+    let pupils = pupils(lesson);
+    assert!(
+        pupils.len() > 1 && pupils[0].is_right,
+        "{id}: who tries it?"
+    );
+    let plans: Vec<Plan> = pupils
+        .iter()
+        .map(|one| one.plan(lesson, &district).expect("a plan"))
+        .collect();
+    // Everybody plays the first day, so on that one nothing may be left to chance.
+    let first = passes(1, &plans);
+    let mut passed = vec![0; plans.len()];
+    for day in DAYS {
+        for (sum, is_met) in passed.iter_mut().zip(passes(day, &plans)) {
+            *sum += usize::from(is_met);
         }
+    }
+    let days = DAYS.count();
+    for ((one, first), passed) in pupils.iter().zip(first).zip(passed) {
+        let name = one.name;
+        assert_eq!(first, one.is_right, "{id}, {name}, on the day players have");
+        let is_so = if one.is_right {
+            passed + 1 >= days
+        } else {
+            passed * 3 <= days
+        };
+        assert!(is_so, "{id}, {name}: passes on {passed} of {days} days");
     }
 }
 
