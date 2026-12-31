@@ -3,10 +3,11 @@
 //! [--at LINK|PLACE,…]`.
 //!
 //! The best of hundreds of places is mostly luck. So the days FIRST to LAST only pick: for each tool the places where it
-//! helps most and where it does most harm. What is told of them comes from as many other days as `--report` says, those right
-//! after LAST. `--at` picks nothing: it tries the places given, by the number of a link or part of what the table calls a
-//! place (`hammer straße before+jägerstraße` for two parts), on the days FIRST to LAST and tells all of them. Behind each figure stands its standard error; only what is more
-//! than three of them from nothing `holds`, for all together or for those it is said for.
+//! helps most and where it does most harm. What is told of them comes from as many other days as `--report` says, those
+//! right after LAST. `--at` picks nothing: it tries the places given, by the number of a link or part of what the table
+//! calls a place (`hammer straße before+jägerstraße` for two parts), on the days FIRST to LAST and tells all of them,
+//! beside what they do on day 1, which is the day everybody plays. Behind each figure stands its standard error; only what
+//! is more than three of them from nothing `holds`, for all together or for those it is said for.
 use std::sync::{Arc, Mutex};
 
 use greenwave_sim::demand::{Demand, Hour};
@@ -313,7 +314,7 @@ struct Try {
     spot: Spot,
     cost: u32,
     /// Seconds lost by each of all, of those who drive, cycle, go by bus and walk, more than before: on
-    /// the days that pick, and on each of those that are told.
+    /// the days that pick, or on day 1, and on each of those that are told.
     picked: [f64; 5],
     told: Vec<[f64; 5]>,
 }
@@ -328,7 +329,7 @@ impl Try {
         [mean, error]
     }
 
-    fn row(&self, has_picked: bool) -> String {
+    fn row(&self) -> String {
         let figures: Vec<[f64; 2]> = (0..5).map(|kind| self.figure(kind)).collect();
         let cells = figures
             .iter()
@@ -351,16 +352,12 @@ impl Try {
                 verdict += &format!("; {word} {}", whom.join(", "));
             }
         }
-        let picked = if has_picked {
-            format!("{:+.1}", self.picked[0])
-        } else {
-            "".into()
-        };
         format!(
-            "| | {} (link {}) | € {} | {picked} | {} | {better} of {} | {verdict} |",
+            "| | {} (link {}) | € {} | {:+.1} | {} | {better} of {} | {verdict} |",
             self.spot.place,
             self.spot.link,
             self.cost,
+            self.picked[0],
             cells.join(" | "),
             self.told.len()
         )
@@ -484,7 +481,7 @@ fn main() {
         assert!(report > 1, "at least two days have to be told");
         (first..=last, last + 1..=last + report)
     } else {
-        (first..=first, first..=last)
+        (1..=1, first..=last)
     };
     let mut tools = What::all();
     tools.retain(|what| {
@@ -540,18 +537,14 @@ fn main() {
                     at.iter().any(is_it)
                 });
             }
-            let mut done = if picks {
-                each(work, threads, |one| {
-                    for day in &picking {
-                        let more = more(day, &one.spot.plan);
-                        for (sum, more) in one.picked.iter_mut().zip(more) {
-                            *sum += more / picking.len() as f64;
-                        }
+            let mut done = each(work, threads, |one| {
+                for day in &picking {
+                    let more = more(day, &one.spot.plan);
+                    for (sum, more) in one.picked.iter_mut().zip(more) {
+                        *sum += more / picking.len() as f64;
                     }
-                })
-            } else {
-                work
-            };
+                }
+            });
             let by = |one: &Try| (one.what, one.spot.link, one.spot.place.clone());
             done.sort_by(|a, b| {
                 let first = a
@@ -583,7 +576,8 @@ fn main() {
                 mean(4)
             );
             println!(
-                "| Tool | place | cost | where picked | all | cars | bicycles | riders | on foot | days better | for all; for whom |"
+                "| Tool | place | cost | {} | all | cars | bicycles | riders | on foot | days better | for all; for whom |",
+                if picks { "where picked" } else { "day 1" }
             );
             println!("| {} |", ["---"; 11].join(" | "));
             let mut kept: Vec<Try> = Vec::new();
@@ -631,7 +625,7 @@ fn main() {
                     println!("{}", line.next().expect("a line for each tool"));
                     last = Some(one.what);
                 }
-                println!("{}", one.row(picks));
+                println!("{}", one.row());
             }
         }
     }
