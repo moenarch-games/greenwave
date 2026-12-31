@@ -147,6 +147,9 @@ pub struct Paths {
     pub mouths: Vec<[Option<CrossingId>; 2]>,
 }
 
+/// Metres of a road without houses from which on it has a place to cross in the middle too.
+const LONG: f64 = 120.0;
+
 /// Whether people walk beside a link of this kind.
 fn is_walked(network: &Network, link: LinkId) -> bool {
     let link = network.link(link);
@@ -321,7 +324,8 @@ impl Paths {
                     back.homes + back.jobs > 0.0
                 }));
         let door = long / 2.0;
-        if has_doors && middle.iter().all(|one| (one.0 - door).abs() > SAME) {
+        let is_long = is_walked(network, road) && long > LONG;
+        if (has_doors || is_long) && middle.iter().all(|one| (one.0 - door).abs() > SAME) {
             let narrow = [Some(road), back].into_iter().flatten().all(|id| {
                 network.link(id).car_lanes().count() < 2 && network.link(id).limit < TAME
             });
