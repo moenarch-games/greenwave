@@ -25,6 +25,10 @@ pub type CrossingId = usize;
 pub const PACE: f64 = 1.3;
 /// The pace the slowest still has to get across at before the others have green.
 pub const SLOWEST: f64 = 1.0;
+/// Who walks slower than this is old or a child or has one by the hand: one in five. They cross no
+/// road by a gap where there is more than a lane each way or more than 50 km/h, unless it would be
+/// very far round, and count on nobody's courtesy. Interim: Q48.i13 in the decision atlas.
+const FRAIL: f64 = 1.12;
 /// The least people see green for before it says that nobody should begin any more.
 pub const WALK: u32 = 5;
 /// Nearer than this to the houses or to each other, two crossings of a road are one.
@@ -32,7 +36,7 @@ const SAME: f64 = 25.0;
 /// The same at the mouth of a junction.
 const MOUTH: f64 = 10.0;
 /// Roads faster than this nobody crosses between two junctions, in metres a second: 50 km/h.
-const TAME: f64 = 50.5 / 3.6;
+pub const TAME: f64 = 50.5 / 3.6;
 
 /// What helps people over a road where no signal of a junction does.
 #[derive(
@@ -624,6 +628,14 @@ pub struct Stroll {
     pub pace: f64,
     /// Seconds the way takes if he could cross every road anywhere at once.
     pub empty: f64,
+}
+
+impl Stroll {
+    /// Whether he keeps away from wide and fast roads where nothing helps him over.
+    #[must_use]
+    pub fn is_frail(&self) -> bool {
+        self.pace < FRAIL
+    }
 }
 
 /// Of those who set out from their houses, how many walk against how many go by car or bicycle.

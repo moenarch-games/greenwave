@@ -10,7 +10,7 @@ use glam::DVec2;
 
 use super::{Ask, COURTESY, Course, PATIENCE, SLOW, STANDS, World};
 use crate::controller::Afoot;
-use crate::foot::{Crossing, CrossingId, Guard, Half, PACE, Step, WALK, lasts};
+use crate::foot::{Crossing, CrossingId, Guard, Half, PACE, Step, TAME, WALK, lasts};
 use crate::measure::Fared;
 use crate::network::{Control, JunctionId, LinkId, Use, Way};
 use crate::signal::{AMBER, CHANGE, Programme, Runs};
@@ -234,7 +234,7 @@ impl World {
             let number = self.feet.next;
             self.feet.next += 1;
             let (from, to) = (stroll.from, stroll.to);
-            let Some(way) = self.way_on_foot(from, to) else {
+            let Some(way) = self.way_on_foot(from, to, stroll.is_frail()) else {
                 continue;
             };
             let paths = &self.district.network.paths;
@@ -263,7 +263,7 @@ impl World {
     }
 
     /// The way that takes least time by what people know of the crossings.
-    fn way_on_foot(&self, from: usize, to: usize) -> Option<Vec<Step>> {
+    fn way_on_foot(&self, from: usize, to: usize, is_frail: bool) -> Option<Vec<Step>> {
         let paths = &self.district.network.paths;
         let cost = |id: CrossingId| {
             let crossing = &paths.crossings[id];
@@ -279,14 +279,28 @@ impl World {
                 .filter_map(|one| self.feet.walkers[*one].as_ref());
             let longest = first.map(|one| one.waited).max().unwrap_or(0);
             let waits = self.feet.waits[id].max(f64::from(longest) * DT);
-            let shuns = if crossing.is_open || is_helped {
-                0.0
-            } else {
-                SHUNS
-            };
+            let is_shunned = !crossing.is_open || (is_frail && self.is_hard(crossing));
+            let shuns = if is_shunned && !is_helped { SHUNS } else { 0.0 };
             Some(waits * PACE + shuns)
         };
         paths.way(from, to, cost).map(|(way, _)| way)
+    }
+
+    /// Whether one has to cross more than a lane each way at once, or fast traffic.
+    fn is_hard(&self, crossing: &Crossing) -> bool {
+        let network = &self.district.network;
+        let lanes = |half: &Half| {
+            let lanes = network.link(half.link).lanes.iter();
+            lanes.filter(|lane| lane.of != Use::Bicycles).count()
+        };
+        let halves = crossing.halves.iter();
+        let most = if has_island(crossing) {
+            halves.clone().map(lanes).max().unwrap_or(0)
+        } else {
+            halves.clone().map(lanes).sum()
+        };
+        let mut limits = halves.map(|half| self.limits[half.link]);
+        most > 2 || limits.any(|limit| limit > TAME)
     }
 
     /// Notes that somebody has come to the beginning of a step.
@@ -383,7 +397,8 @@ impl World {
             return;
         };
         let here = paths.crossings[id].ends[usize::from(back)];
-        let Some(way) = self.way_on_foot(here, self.demand.strolls[number].to) else {
+        let stroll = &self.demand.strolls[number];
+        let Some(way) = self.way_on_foot(here, stroll.to, stroll.is_frail()) else {
             return;
         };
         if way.first() == Some(&me.way[me.leg]) {
@@ -414,11 +429,15 @@ impl World {
         let me = self.feet.walkers[number].as_ref().expect("he waits");
         let halves = self.halves_ahead(id, number);
         let lets = light.is_some() || crossing.guard == Guard::Zebra;
-        let is_courteous = me.waited > COURTESY;
+        let is_courteous = me.waited > COURTESY && !self.demand.strolls[number].is_frail();
         // Nobody sets out before the whole road is free, up to the island if there is one.
         let over = halves.last().map_or(0.0, |(.., to)| *to);
         let kept = halves.into_iter().filter_map(|(half, from, to)| {
-            let when = if lets { [from, to + CARE] } else { [0.0, over + WARY] };
+            let when = if lets {
+                [from, to + CARE]
+            } else {
+                [0.0, over + WARY]
+            };
             self.keeps_off(crossing, &half, when, lets, is_courteous)
         });
         kept.max()
