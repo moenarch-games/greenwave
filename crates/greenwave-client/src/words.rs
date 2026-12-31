@@ -143,7 +143,7 @@ pub const LESSONS: [Taught; 14] = [
         after: "A gap over the whole road comes seldom when a car passes every four seconds. At a zebra \
                 whoever drives stops instead, and loses a few seconds. It is worth its price where many cross; \
                 in the quiet places the same money helps a handful.",
-        found: "Try it in a district: in Kolde-Ring in the evening: Delpstraße before Huberstraße.",
+        found: "Try it in a district: in Kolde-Ring in the morning: Scharnhorststraße before Offenbergstraße.",
     },
     Taught {
         id: "island",
