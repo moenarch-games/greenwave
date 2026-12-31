@@ -276,3 +276,38 @@ What works today is described in the [README](../../README.md).
   9 % in Aachen and 24 % in Lübeck. In Aachen the buses add a fifth to a third to what everybody loses and
   no longer double it. Actuated signals alone then meet the goal on 77 of 96 days and not on 59, so Q40.i8
   weighs more than before. Recommended: keep it; the figure for a bus is the one usual in books on signals.
+- **Q49.i14** Who walks, and where to? The owner was asked twice (Q12.i1, Q10.i1) and has not answered; people on
+  foot are in the game because the entries here recommended it. No map says how many there are. Interim:
+  of those who set out from the houses, three for every ten who go by car or bicycle, and half as many again
+  who come into the district or go out of it. They go to other houses, the less likely the farther: few beyond
+  a kilometre. At the three places of the game they are 16 to 26 % of all people. They are drawn like the trips, never
+  from the plan. The game calls it a guess. Recommended: keep it; in the middle of a town, where more would
+  walk, it is rather too few.
+- **Q50.i14** What does somebody on foot lose, and how does he cross? Interim: he counts as one, like everybody
+  else, and loses what he waits and what he goes round because of the roads, against the same way without
+  any. The goal asks that people on foot lose no more than 5 % more, as it does for the others. At signals he waits
+  for green; whoever turns lets him go; at a zebra crossing whoever drives stops; elsewhere he waits until the
+  whole road is free, or half of it where there is an island, for as long as he needs and three seconds more.
+  That is the rule of the Highway Capacity Manual, and beside a road of 800 cars an hour he waits 37 s where the book
+  says 32, at 1,400 more than the book. Nobody crosses in the red, and nobody crosses a road of more than 50 km/h
+  between two junctions. Recommended: keep it.
+- **Q51.i14** How much green do people on foot need? Interim: they walk with the phase that lets nobody drive straight
+  over their way, while those who turn give way. No green is shorter than five seconds and the time the slowest needs
+  for the road, at one metre a second, less the five seconds between two phases; with an island, for the wider half.
+  Every programme keeps to it, those the player sets as well, so a road of four lanes takes a green of some 14 s
+  and a short cycle is no longer free. Where the way of running sees who waits, a button calls the green and
+  nobody's green is held longer than it has to be. Recommended: keep it.
+- **Q52.i14** Does the play itself now punish switching the signals off, so that the rule in Q12.i1 can go? No.
+  @OFF@ Interim: the rule stays as it was. Recommended: keep it, and say plainly
+  that signals stand there for safety, which the game does not count; it could go once the game counts what one
+  dares not do, which is a step of its own and the owner's to want.
+- **Q53.i14** Do drivers from a side road take gaps that are too short? Looked at beside the same book: out of a side
+  road with one lane 770 get over a main road with 600 cars an hour, where the book says 417; 529 against 320 at
+  800, 347 against 245 at 1,000. So junctions without signals bear more than real ones, which is a part of why
+  switching off pays. With gaps of four seconds instead of two and a half, seven of the nine hours are still
+  best without signals. Interim: left as it is, because it moves every place and every goal. Recommended: a
+  step of its own, measured like this one.
+- **Q54.i14** What do people on foot not do? They never leave the car because the way on foot got better, and never
+  take it because the road got worse; so a plan that makes walking pleasant earns only the seconds of those
+  who walk already. Children who are not let out because of a road are not missed by anybody. Interim: the game says so.
+  Recommended: with Q5.i1, people who choose how they travel, which is the larger step.

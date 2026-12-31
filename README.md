@@ -39,11 +39,13 @@ colour the road behind them yellow, orange and red.
 2. **Click a ring.** The panel at the right shows the signals' phases: who has green together, for
    how long, and how long people stood for it in the hour. Give more green where more stand. The
    map goes on with your change at once, and the hour is played again behind it; *before* and *now*
-   then tell what it was worth, for cars, lorries, bicycles and those who go by bus apart.
+   then tell what it was worth, for cars, lorries, bicycles, those who go by bus and those on foot apart.
 3. **Choose the phases**: roads that face each other together, left turns apart, or one road after
    the other. Between two phases nobody goes for five seconds, so fewer phases let more through,
-   until those who turn left find no gap. Signals can be switched off only at small junctions: where a
-   road has more than one lane in a direction, people on foot need them.
+   until those who turn left find no gap. People on foot walk with the phase that lets nobody drive
+   straight over their way, and no green is shorter than the slowest of them needs: the panel says how
+   long that is. Signals can be switched off only at small junctions: where a road has more than one lane
+   in a direction they stay, for old people and children, whom the figures alone would not protect.
 4. **Choose how signals are run.** *Fixed* goes by the clock. *Work out* shares the clock's times out
    by who came. *Actuated* signals see who comes: they stay green while somebody does and leave out
    whoever is not there. *Pressure* gives green to the phase with most before it and least room taken
@@ -71,7 +73,8 @@ colour the road behind them yellow, orange and red.
    well, or to all who only come through; whoever lives there still gets home. Nobody stays away because
    of it: they take another road, and the queue is there now.
 10. **Meet the goal**: so much less lost than as found, for no more than €30,000, with as many arriving,
-   and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus. What you take back costs nothing. How
+   and paid for by nobody: not by those who drive, not by those who cycle, not by those who go by bus,
+   not by those on foot. What you take back costs nothing. How
    much is asked for depends on the place and the hour, for your own files as well: when you begin, the
    game tries five things anybody would do without looking twice, and asks for something halfway between
    what the best cheap one saves and what the best one saves for all the money.
@@ -116,6 +119,16 @@ half hour, one for a school twice before it begins; where a map gives an interva
 Coaches, night buses and those one has to call are left out. A bus never leaves its line: a closed
 street is open to it, and lanes that would leave it no way are refused.
 
+**People on foot** walk on both sides of every road that allows it, from house to house, seldom more
+than a kilometre, and into the district and out of it, by the way they take to be fastest. They cross at junctions, where the map has a
+crossing, and in the middle of a long road. At signals they wait for their green, and whoever turns
+over their way lets them go. At a zebra crossing whoever drives stops. Elsewhere they wait for a gap over the
+whole road, or over half of it where there is an island. One in five walks slowly: they go round rather
+than cross a wide or a fast road without help. What anybody waits, and what he goes round because of
+the roads, is lost like a driver's time, and each counts as one. **How many walk, and where to, is made
+up**: at the three places of the game they are a sixth to a quarter of all people. Nobody leaves the car
+because the way on foot got better.
+
 How wide a road is stands in few maps. Where it does not, the game takes the lanes there are, each as
 wide as usual for its road, and the cars parked beside them, and the panel says so. In lanes narrower
 than three metres nobody drives over 40 km/h.
@@ -124,7 +137,7 @@ How tight a bend is follows from the drawn line, which is smoothed first: where 
 two or three points, its speed is a guess. Turning over a junction is a tight bend like any other.
 Hills are not in the file, so a lorry climbs as fast as it rolls.
 
-It cannot show: accidents, people on foot and the green they need, parking, trams, a full bus, one car
+It cannot show: accidents, the fear of a wide road, parking, trams, a full bus, one car
 overtaking another through the oncoming lane, impatience, or people who give up a trip because of
 the queue or leave the car because the bus got faster. A map file says neither how signals are timed nor where people go, nor how many: the
 signals are timed for an average day by the size of the roads and the buildings, and there is as
