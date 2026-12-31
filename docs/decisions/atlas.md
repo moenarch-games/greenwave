@@ -384,3 +384,24 @@ What works today is described in the [README](../../README.md).
 - **Q67.i18** Do people on foot hold up those who turn right as much as in the book? At a signal hardly: with 300 and 600 of them an hour 590 and 571 cars turn right,
   and 537 and 368 by the book. People here cross in a group when their green begins, and then the way is free. Interim: left as it is.
   Recommended: look at it again if a place comes in where so many walk.
+- **Q68.i19** Is switching all signals off still the best plan, now that nobody gets through a gap a driver would not take? Mostly, and mostly that is true to
+  life. Without the rule of Q12.i1 it would be the best plan in seven of the nine hours, before it was in eight. In Eberstadt in the evening everybody loses more
+  without signals than with them (278 s and 261, before 228 and 252), and on Hammer Straße in the morning as much as with actuated ones, those who drive 76 s and
+  not 59. In the other hours the junctions see too little traffic to need signals for the time they save, by the Highway Capacity Manual as well (Q64.i17). With the rule and
+  the money there is, *signals off where most stand* still meets the goal on Hammer Straße at midday on 4 of 4 days, in the morning no longer on any (before on 4). Interim: the
+  rule stays as it is. Recommended: keep it, for signals stand there for safety and for those on foot. If signals should be worth more, a busier day to choose (Q13.i1), which
+  is for the owner.
+- **Q69.i19** Which tools have a place now? It follows Q61.i16. A priority road has one: Sperlichstraße at Von-Stauffenberg-Straße, Kolde-Ring in the evening, where everybody
+  loses 2.3 ± 0.2 s less, on 40 of 40 days; with the gaps of before it was worth nothing there. The lesson names it. A short lane for turning left and a limit of
+  30 km/h still have none in the three districts. The bus lane before Industriestraße in the evening is no longer named: riders lose by it. All other places the
+  game names held on 40 days that neither picked nor told them. Interim: the lessons and the README say so. Recommended: as in Q61.i16, a fourth district for the lanes, which is for the owner.
+- **Q70.i19** Why does the game do better than the book without signals at Weseler Straße and Geiststraße? In the evening its signals leave everybody there 27 s worse
+  off than signs would, though by the Highway Capacity Manual signs cannot bear what comes. Karlsruher Straße at Pfungstädter Straße and B 426 at Pfungstädter Straße, which stood on the same
+  list (Q64.i17), agree with the book in the evening now. The reason was not found: it is not those who turn left there, and it is not that slow traffic lets
+  in who has waited long (Q14.i1), for without that it is still 24 s. Interim: left as it is, and nothing the game says rests on it.
+  Recommended: look at who goes first there one by one, before anything else is changed in the rules for giving way.
+- **Q71.i19** Do actuated signals still do most of the work (Q40.i8, Q55.i14)? As much as before. Alone, for €24,000, they meet the goal on 48 of 96 days at the first eight
+  places and not on 49, and on 24 of 60 in the five town centres, as before; at the three places of the game on 26 of 36 and not on 24. The gaps of drivers were not
+  what made them strong: they are good because most hours have little traffic, and a signal that waits for nobody loses nothing then. In Kassel in the
+  morning and at midday no plan within the money meets the goal any more. Interim: as it is. Recommended: a busier day to choose (Q13.i1), and more
+  money for places with many signals (Q59.i15); both are for the owner.

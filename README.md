@@ -16,26 +16,26 @@ less.
 
 | Lesson | What it is about | Where a district has a place for it | Everybody loses |
 | --- | --- | --- | --- |
-| What a stop costs | long greens on a busy road | Hammer Straße in the evening: Weseler Straße at Geiststraße, 10 s more green for Weseler Straße | −5.1 ± 0.5 |
-| What a bend costs | a road that turns needs more green | Kolde-Ring in the morning only: 10 s more for Sperlichstraße into Weseler Straße | −7.0 ± 0.6 |
-| Who goes first | a priority road instead of right before left | nowhere | |
-| Count, then set | times worked out from who comes | Eberstadt in the morning: Pfungstädter Straße at B 426 | −25.8 ± 3.3 |
-| | | Hammer Straße in the evening: every signal | −17.8 ± 0.6 |
-| The green wave | neighbours timed to each other | Hammer Straße at midday: Hafenstraße from Friedrich-Ebert-Straße to Von-Steuben-Straße | −1.0 ± 0.1 |
-| Signals that see | actuated signals where few come | every district at midday, most in Kolde-Ring: Weseler Straße at Sperlichstraße | −5.7 ± 0.2 |
-| Room behind the line | pressure where a short road fills up | Kolde-Ring in the morning: Weseler Straße at Sperlichstraße | −15.9 ± 0.9 |
+| What a stop costs | long greens on a busy road | Hammer Straße in the evening: Weseler Straße at Geiststraße, 10 s more green for Weseler Straße | −5.3 ± 0.8 |
+| What a bend costs | a road that turns needs more green | Kolde-Ring in the morning only: 10 s more for Sperlichstraße into Weseler Straße | −5.2 ± 0.5 |
+| Who goes first | a priority road instead of right before left | Kolde-Ring in the evening: Sperlichstraße at Von-Stauffenberg-Straße | −2.3 ± 0.2 |
+| Count, then set | times worked out from who comes | Eberstadt in the morning: Pfungstädter Straße at B 426 | −35.1 ± 3.1 |
+| | | Hammer Straße in the evening: every signal | −17.4 ± 0.9 |
+| The green wave | neighbours timed to each other | Hammer Straße at midday: Hafenstraße from Friedrich-Ebert-Straße to Von-Steuben-Straße | −0.8 ± 0.1 |
+| Signals that see | actuated signals where few come | every district at midday, most in Kolde-Ring: Weseler Straße at Sperlichstraße | −6.0 ± 0.2 |
+| Room behind the line | pressure where a short road fills up | Kolde-Ring in the morning: Weseler Straße at Sperlichstraße | −15.8 ± 0.7 |
 | Room to wait | a short lane for those who turn left | nowhere | |
-| Who pays for a cycle lane | a car lane that is spare, and one that is not | Eberstadt at midday: the whole of B 426 | −5.1 ± 0.5 |
-| | | and one that is not to spare, in the evening: the long stretch of Karlsruher Straße | +69.7 ± 3.3 |
-| Where does it go? | a closed street moves its cars to the signals | Eberstadt in the morning: Pfungstädter Straße before B 426, closed to lorries | −14.6 ± 3.2 |
-| | | and where it goes wrong, in the evening: Ostendstraße between Gutenbergstraße and Eberstädter Straße, closed to cars | riders +61 ± 12 |
-| Forty at a red light | signals that know a bus is coming | Hammer Straße in the evening: Weseler Straße at Geiststraße | −7.1 ± 0.5 |
-| Past the queue | a bus lane where the queue stands, and times for who is left | Eberstadt in the morning: Pfungstädter Straße from Görresstraße to Karlsruher Straße | riders −50 ± 8 |
+| Who pays for a cycle lane | a car lane that is spare, and one that is not | Eberstadt at midday: the whole of B 426 | −5.3 ± 0.5 |
+| | | and one that is not to spare, in the evening: the long stretch of Karlsruher Straße | +73.6 ± 3.6 |
+| Where does it go? | a closed street moves its cars to the signals | Eberstadt in the morning: Pfungstädter Straße before B 426, closed to lorries | −12.8 ± 3.0 |
+| | | and where it goes wrong, in the evening: Ostendstraße between Gutenbergstraße and Eberstädter Straße, closed to cars | riders +138 ± 12 |
+| Forty at a red light | signals that know a bus is coming | Hammer Straße in the evening: Weseler Straße at Geiststraße | −6.9 ± 0.8 |
+| Past the queue | a bus lane where the queue stands, and times for who is left | Eberstadt in the morning: Pfungstädter Straße from Görresstraße to Karlsruher Straße | for riders only, −32 ± 6 |
 | Who stops for whom | one zebra crossing, where many cross and wait | for those on foot only, Hammer Straße in the evening: Geiststraße before Goebenstraße | on foot −0.7 ± 0.1 |
-| Half a road at a time | an island where many walk and many drive | for those on foot only, Eberstadt at midday: Pfungstädter Straße before Marienburgstraße | on foot −0.5 ± 0.1 |
+| Half a road at a time | an island where many walk and many drive | for those on foot only, Eberstadt at midday: Pfungstädter Straße before Marienburgstraße | on foot −0.3 ± 0.1 |
 
-The last column is seconds a head, on 40 days on which the place was not picked, with the standard error. On day 1, the day
-everybody plays, each of those that help does so as well. A priority road helped reliably at none of the 302 crossings where it fits, a lane
+The last column is seconds a head, on 40 days on which the place was not picked (291 to 330), with the standard error. On day 1, the day
+everybody plays, each of those that help does so as well. A priority road is worth its price at one of the 302 crossings where it fits, a lane
 for turning left at none of 23 places. The lessons say so.
 
 ## How to play
@@ -122,6 +122,20 @@ has waited for long at a side road. Bicycles are slower, need less room, may use
 cars may not, and share the lane with cars where they have none of their own; a car passes them
 where the lane beside is free.
 
+**What a junction carries** is held against the American Highway Capacity Manual, the book engineers use
+(`cargo run --release -p greenwave-sim --example carries`). Cars an hour out of an endless queue, one lane in each direction,
+the game's figure and the book's:
+
+| | 200 cars an hour on the main road | 600 | 1,000 |
+| --- | --- | --- | --- |
+| Right out of a side road | 982, book 961 | 774, 744 | 603, 575 |
+| Straight over from a side road | 718, 699 | 439, 417 | 249, 245 |
+| Left out of a side road | 774, 763 | 429, 416 | 222, 224 |
+| Left from the main road, as many towards it | 1,136, 1,384 | 808, 987 | 503, 700 |
+
+In an hour of green 1,877 cars go straight on from one lane, by the book 1,900. Those who turn stay below the book: a car
+here takes the tight bend of a junction at 18 km/h. For right before left the book has no figure, so there the game is a guess.
+
 **Buses** follow the lines the map has and stop where it says, in the road: whoever drives behind one
 waits. A bus is a dozen metres long, slow to get going, and stands for as long as people get on and
 off. Each of them counts like anybody else, from when he comes to the stop: at a red light a bus of
@@ -178,48 +192,51 @@ The same places, four days each, signals as found and with one thing done to all
 
 | | As found | Every signal actuated | Pressure everywhere | Every signal off, which is not allowed |
 | --- | --- | --- | --- | --- |
-| Hammer Straße, morning | 63, 102, 27 | 40, 58, 29 | 50, 88, 28 | 30, 49, 25 |
-| midday | 38, 48, 19 | 21, 24, 17 | 19, 24, 17 | 13, 15, 13 |
-| evening | 73, 122, 24 | 35, 50, 24 | 36, 54, 24 | 21, 31, 20 |
-| Kolde-Ring, morning | 48, 120, 18 | 27, 50, 17 | 26, 44, 17 | 14, 19, 16 |
-| midday | 28, 39, 14 | 17, 22, 11 | 16, 21, 12 | 9, 8, 11 |
-| evening | 37, 67, 18 | 27, 44, 17 | 32, 64, 17 | 12, 15, 17 |
-| Eberstadt, morning | 134, 156, 31 | 71, 83, 34 | 68, 80, 33 | 56, 64, 25 |
-| midday | 59, 64, 22 | 40, 45, 18 | 40, 45, 18 | 33, 35, 20 |
-| evening | 252, 329, 31 | 221, 291, 41 | 299, 437, 41 | 228, 299, 39 |
+| Hammer Straße, morning | 64, 108, 28 | 39, 59, 30 | 44, 75, 28 | 39, 76, 28 |
+| midday | 37, 48, 19 | 20, 24, 16 | 20, 24, 17 | 13, 15, 14 |
+| evening | 67, 108, 24 | 38, 54, 24 | 36, 52, 25 | 23, 34, 21 |
+| Kolde-Ring, morning | 50, 130, 19 | 29, 59, 18 | 26, 49, 17 | 16, 25, 19 |
+| midday | 29, 40, 15 | 16, 21, 12 | 16, 22, 12 | 9, 9, 11 |
+| evening | 39, 75, 18 | 27, 48, 17 | 31, 63, 16 | 14, 23, 18 |
+| Eberstadt, morning | 170, 167, 30 | 72, 81, 36 | 74, 87, 32 | 64, 81, 25 |
+| midday | 61, 66, 22 | 40, 43, 18 | 40, 44, 19 | 33, 36, 20 |
+| evening | 261, 345, 31 | 212, 274, 42 | 316, 454, 34 | 278, 357, 37 |
 
-- **They are many and lose little**: 16 to 26 % of the people, 3 to 12 % of the time lost. A car waits in a queue,
-  somebody on foot only for the next green. They cost those who drive up to 13 seconds each, who give way to them
+- **They are many and lose little**: 16 to 26 % of the people, 3 to 13 % of the time lost. A car waits in a queue,
+  somebody on foot only for the next green. They cost those who drive up to 17 seconds each, who give way to them
   and wait for their green.
 - **What helps drivers in the rush hour often takes from them.** An actuated signal holds the green while cars come, and
   they stand meanwhile.
 - **Short cycles are no longer free.** With 50 seconds for all, those on foot lose a little less, and at Kolde-Ring in the morning
-  those who drive 209 seconds and not 120, for the greens cannot be shorter than people need to get across.
-- **Switching signals off would still be the best plan** in eight of nine hours, for time alone. Signals stand for safety as
-  well, which the game does not count, so it keeps them wherever a road has more than one lane in a direction.
+  those who drive 192 seconds and not 130, for the greens cannot be shorter than people need to get across.
+- **Switching signals off would be the best plan** in seven of nine hours, for time alone. That is mostly true to life: by the Manual,
+  too, most of these junctions see too few vehicles to need signals for the time they save. In the busiest hours it is not so. In Eberstadt
+  in the evening everybody would lose more without signals than with them, and on Hammer Straße in the morning as much as with actuated
+  ones, and those who drive a good deal more. Signals stand for safety as well, which the game does not count, so it keeps them wherever a
+  road has more than one lane in a direction.
 
 **What helps them.** Zebra crossings and islands were tried one at a time at every place of the three districts where they fit.
 On the average of all places neither changes what everybody loses by more than a second. The best place of each hour was then
-told on other days, twice, 40 days each time: none saves time for everybody together. What holds is what those on foot gain, and
-what a zebra crossing takes from drivers at a wrong place. Seconds lost more or less than before, on the later 40 days (201 to
-240), with the standard error of each figure:
+told on other days, 40 at a time, and once more since drivers take the gaps the Manual gives: none saves time for everybody together. What
+holds is what those on foot gain, and what a zebra crossing takes from drivers at a wrong place. Seconds lost more or less than before, on the
+last 40 days (291 to 330), with the standard error of each figure:
 
 | | Where | All | By car | On foot |
 | --- | --- | --- | --- | --- |
-| A zebra crossing, €6,000 | Geiststraße before Goebenstraße, in the middle, Hammer Straße, evening (link 132) | +0.1 ± 0.3 | +0.5 ± 0.6 | **−0.7 ± 0.1** |
-| | Pfungstädter Straße before Industriestraße, Eberstadt, morning (link 95) | +4.0 ± 2.1 | +8.6 ± 2.7 | **−3.5 ± 0.3** |
-| | Sperlichstraße before Dunantstraße, Kolde-Ring, evening (link 53) | +0.7 ± 0.2 | +3.1 ± 0.7 | −1.0 ± 0.1 |
-| | Scharnhorststraße before Offenbergstraße, Kolde-Ring, morning (link 296) | −0.1 ± 0.1 | −0.5 ± 0.4 | −0.1 ± 0.0 |
-| | Geiststraße where Antoniusstraße comes in, Hammer Straße, evening (link 331) | **+6.9 ± 0.6** | **+16.3 ± 1.2** | −0.9 ± 0.1 |
-| | the same stretch, 25 m further on, in its middle | 0.0 ± 0.3 | +0.4 ± 0.7 | −0.6 ± 0.1 |
-| An island, €9,000 | Pfungstädter Straße, Eberstadt, midday, at four places | −0.2 to 0.0 ± 0.1 | 0.0 to +0.1 ± 0.1 | −0.1 to −0.5 ± 0.1 |
-| | Kolde-Ring before Von-Lüninck-Straße, morning (link 191) | 0.0 to +0.3 ± 0.2 | +0.2 to +1.3 ± 1.0 | 0.0 to +0.3 ± 0.1 |
+| A zebra crossing, €6,000 | Geiststraße before Goebenstraße, in the middle, Hammer Straße, evening (link 132) | +1.0 ± 0.4 | +1.5 ± 0.8 | **−0.7 ± 0.1** |
+| | Pfungstädter Straße before Industriestraße, Eberstadt, morning (link 95) | −3.7 ± 2.5 | +0.9 ± 3.4 | **−4.1 ± 0.3** |
+| | Sperlichstraße before Dunantstraße, Kolde-Ring, evening (link 53) | +1.2 ± 0.2 | +4.6 ± 0.6 | −1.0 ± 0.1 |
+| | Scharnhorststraße before Offenbergstraße, Kolde-Ring, morning (link 296) | +0.2 ± 0.1 | +0.7 ± 0.4 | −0.1 ± 0.1 |
+| | Geiststraße where Antoniusstraße comes in, Hammer Straße, evening (link 331) | **+6.5 ± 1.0** | **+12.3 ± 1.5** | −0.9 ± 0.1 |
+| | the same stretch, 25 m further on, in its middle | +1.0 ± 0.6 | +2.4 ± 0.9 | −0.6 ± 0.1 |
+| An island, €9,000 | Pfungstädter Straße, Eberstadt, midday, at four places | −0.2 to 0.0 ± 0.1 | −0.2 to +0.1 ± 0.1 | −0.2 to −0.4 ± 0.1 |
+| | Kolde-Ring before Von-Lüninck-Straße, morning (link 191) | +0.2 to +0.6 ± 0.2 | +0.7 to +2.2 ± 0.9 | −0.1 to +0.4 ± 0.1 |
 
 - **A zebra crossing** gives those on foot something wherever many cross. On a busy road it takes many times more from those who
-  drive. On the same stretch of Geiststraße it costs nobody anything in the middle and is the worst mistake of all 25 m before,
+  drive. On the same stretch of Geiststraße it costs a second in the middle and is the worst mistake of all 25 m before,
   so try it before you build it.
 - **An island** costs drivers nothing, and gives little. It fits at one crossing in eight.
-- **Where people stand longest is at signals**: 61 of the 72 crossings with the longest waits. No zebra crossing may be there; the times
+- **Where people stand longest is at signals**: 50 of the 72 crossings with the longest waits. No zebra crossing may be there; the times
   of the signals are what counts.
 
 ## What buses do
@@ -230,37 +247,38 @@ those who do not walk. The buses fill part of the greens, and cars come only as 
 
 | | People in buses | By car, no buses | By car, with buses | By bus | Everybody, no buses | Everybody, with buses |
 | --- | --- | --- | --- | --- | --- | --- |
-| Hammer Straße | 38 / 28 / 35 % | 95 / 46 / 110 | 103 / 48 / 123 | 57 / 38 / 59 | 62 / 37 / 72 | 64 / 38 / 74 |
-| Kolde-Ring | 65 / 43 / 53 % | 119 / 38 / 68 | 124 / 39 / 68 | 29 / 26 / 25 | 71 / 30 / 46 | 49 / 29 / 37 |
-| Eberstadt | 19 / 10 / 14 % | 153 / 63 / 318 | 160 / 65 / 331 | 163 / 76 / 526 | 124 / 57 / 219 | 134 / 60 / 257 |
+| Hammer Straße | 38 / 28 / 35 % | 97 / 46 / 102 | 109 / 48 / 108 | 52 / 34 / 58 | 63 / 37 / 69 | 64 / 37 / 68 |
+| Kolde-Ring | 65 / 43 / 53 % | 133 / 40 / 73 | 134 / 40 / 77 | 28 / 25 / 26 | 78 / 30 / 49 | 51 / 29 / 40 |
+| Eberstadt | 19 / 10 / 14 % | 140 / 62 / 301 | 185 / 68 / 345 | 223 / 78 / 418 | 144 / 57 / 227 | 185 / 62 / 262 |
 
 - **Buses are few and carry many**: 8 to 67 of them in the forty minutes that count, with 10 to 65 % of the
   people. Half as many buses would still carry 11 to 50 % in the morning.
-- **A bus that stops in the road holds up few.** Drivers lose 0.1 to 2.5 hours behind buses out of 8 to 150.
-  With buses that never stop they lose at most 4 seconds less. So there are no bays to build.
+- **A bus that stops in the road holds up few.** Drivers lose 0.1 to 2.9 hours behind buses out of 8 to 164.
+  With buses that never stop, those who drive lose up to 5 seconds less on Hammer Straße and up to 13 at Kolde-Ring; in Eberstadt one day
+  differs from the next by more. A bay would give them less than that, so there are none to build.
 - **Riders lose their time where drivers do**, at red lights and in queues. What helps them has to
   bring the bus past those.
 
-**What serves them**: each tool alone at one place, seconds lost by each more or less than before, on 40 days (201 to 240) on
+**What serves them**: each tool alone at one place, seconds lost by each more or less than before, on 40 days (291 to 330) on
 which none of the places was picked, with the standard error of each figure:
 
 | | Where | All | By car | By bus |
 | --- | --- | --- | --- | --- |
-| Buses first, €5,000 | Weseler Straße at Geiststraße, Hammer Straße, evening | **−7.1 ± 0.5** | −14.7 ± 1.3 | −6.3 ± 0.8 |
-| | Kardinal-von-Galen-Ring at Kolde-Ring, midday | −0.7 ± 0.1 | +0.9 ± 0.3 | −3.2 ± 0.2 |
-| | Hammer Straße at Goebenstraße, morning | −0.4 ± 0.6 | +1.5 ± 1.2 | −3.8 ± 1.0 |
-| | Weseler Straße at Sperlichstraße, Kolde-Ring, midday | +1.0 ± 0.4 | +8.4 ± 1.0 | −6.4 ± 0.3 |
-| | the same, morning | **+18.3 ± 1.2** | **+83.0 ± 4.4** | −1.2 ± 0.7 |
-| Bus lane for a car lane | Pfungstädter Straße from Görresstraße to Karlsruher Straße, Eberstadt, morning, €3,614 (link 116) | −8.1 ± 3.3 | +0.1 ± 4.5 | **−50.0 ± 7.9** |
-| | Pfungstädter Straße before Industriestraße, Eberstadt, evening, €1,286 (link 172) | **−17.9 ± 2.7** | −24.0 ± 3.7 | −28.6 ± 12.0 |
-| | Weseler Straße before Brunnenstraße, Hammer Straße, evening, €2,141 | +1.5 ± 0.8 | +1.2 ± 0.9 | +3.7 ± 2.3 |
-| | Weseler Straße before Geiststraße, evening, €1,806 | **+27.6 ± 1.5** | **+21.3 ± 1.2** | **+71.8 ± 4.7** |
+| Buses first, €5,000 | Weseler Straße at Geiststraße, Hammer Straße, evening | **−6.9 ± 0.8** | −15.0 ± 1.4 | −5.1 ± 1.9 |
+| | Kardinal-von-Galen-Ring at Kolde-Ring, midday | −0.9 ± 0.1 | +0.3 ± 0.2 | −3.4 ± 0.2 |
+| | Hammer Straße at Goebenstraße, morning | −0.5 ± 0.6 | +2.6 ± 1.4 | −5.4 ± 1.1 |
+| | Weseler Straße at Sperlichstraße, Kolde-Ring, midday | +1.4 ± 0.4 | +9.7 ± 1.0 | −6.7 ± 0.3 |
+| | the same, morning | **+17.7 ± 1.2** | **+80.9 ± 4.3** | −1.3 ± 0.6 |
+| Bus lane for a car lane | Pfungstädter Straße from Görresstraße to Karlsruher Straße, Eberstadt, morning, €3,614 (link 116) | −3.0 ± 2.7 | +4.0 ± 3.6 | **−31.5 ± 6.0** |
+| | Pfungstädter Straße before Industriestraße, Eberstadt, evening, €1,286 (link 172) | −9.1 ± 2.5 | +5.6 ± 3.5 | **+34.7 ± 12.0** |
+| | Weseler Straße before Brunnenstraße, Hammer Straße, evening, €2,141 | −1.5 ± 0.7 | −0.9 ± 1.2 | −3.9 ± 1.9 |
+| | Weseler Straße before Geiststraße, evening, €1,806 | **+27.0 ± 1.5** | **+20.3 ± 1.5** | **+71.4 ± 4.1** |
 
 - **Buses first** helps riders at most signals they come to. Where the cross street is full it takes from many
   cars what it gives to a few buses. An actuated signal gives most of that by itself.
-- **A bus lane** helps at two places of the three districts, both on Pfungstädter Straße in Eberstadt: in the morning on the 235 m that have a
-  third lane, and in the evening before Industriestraße (not on day 1, there it costs 2 s). Elsewhere the queue stands where its signal
-  needs every lane, and there the lane makes it longer, for the buses behind it too.
+- **A bus lane** helps riders at one place of the three districts: on Pfungstädter Straße in Eberstadt in the morning, on the 235 m that have a
+  third lane. Before Industriestraße in the evening only bicycles gain by it, by 103 s, and riders lose. Elsewhere the queue stands where
+  its signal needs every lane, and there the lane makes it longer, for the buses behind it too.
 - At Eberstadt in the rush hour the queues block each other. One day then differs from the next by
   dozens of seconds for riders, so a single day says nothing about a tool there; forty days do.
 
@@ -269,68 +287,68 @@ which none of the places was picked, with the standard error of each figure:
 Scripted engineers play the same hours (`cargo run --release -p greenwave-sim --example engineers`).
 Time lost that each saves, on days it did not plan for, morning / midday / evening. The rules for buses were
 made at the first three places; the other five were looked at only once they were done, and again
-when buses began to count for how many cars there are and when people on foot came, by which nothing was tuned. The last five are town
+when buses began to count for how many cars there are, when people on foot came, and when drivers got the gaps of the Manual, by which nothing was tuned. The last five are town
 centres looked at once, when the tools for people on foot were done.
 
 | | Actuated, for €24,000 | Times worked out | Buses first, for €30,000 at most | Actuated, then tries 60 times | Pressure everywhere |
 | --- | --- | --- | --- | --- | --- |
-| Hammer Straße | 26 / 21 / 36 % | 14 / 12 / 26 % | −1 / 8 / 19 % | 13 / 20 / 29 % | 20 / 50 / 49 % |
-| Kolde-Ring | 40 / 36 / 24 % | 19 / 5 / −1 % | −35 / 5 / −18 % | 37 / 28 / 9 % | 46 / 43 / 14 % |
-| Eberstadt | 18 / 15 / 5 % | 6 / −9 / 3 % | −19 / 2 / 2 % | 19 / 11 / 13 % | 49 / 33 / −20 % |
-| Wiesbaden | 28 / 23 / 28 % | 11 / 17 / −11 % | 11 / 4 / 22 % | 11 / 20 / 20 % | 46 / 51 / 26 % |
-| Aachen | 17 / 18 / 12 % | −34 / −14 / −276 % | 5 / 18 / 12 % | 11 / 15 / 12 % | 41 / 56 / 37 % |
-| Lübeck | 18 / 16 / 20 % | 25 / 25 / 26 % | 14 / 12 / 19 % | 29 / 10 / 22 % | 46 / 56 / 48 % |
-| Trier | 8 / 20 / 23 % | 10 / 5 / 20 % | 9 / 3 / 1 % | 31 / 9 / 26 % | −16 / 38 / 37 % |
-| Regensburg | 46 / 29 / 18 % | 37 / 27 / −35 % | 19 / 15 / 13 % | 50 / 30 / 15 % | 61 / 50 / 27 % |
-| Mainz | 9 / 20 / 15 % | −7 / −2 / 3 % | 8 / −1 / 0 % | 8 / 24 / 6 % | 14 / 45 / 27 % |
-| Bonn | 18 / 15 / −3 % | 10 / 12 / −6 % | 9 / 4 / 0 % | 5 / 8 / −1 % | 31 / 39 / 0 % |
-| Kassel | 8 / 7 / −1 % | −2 / 5 / −2 % | 3 / −2 / −2 % | 8 / −2 / 6 % | 20 / 31 / 0 % |
-| Heidelberg | 13 / 13 / 11 % | 24 / 24 / 25 % | 10 / 7 / 6 % | 14 / 12 / 6 % | 48 / 52 / 24 % |
-| Potsdam | 43 / 27 / 31 % | 18 / 17 / 8 % | 0 / 5 / 7 % | 45 / 21 / 24 % | 34 / 53 / 24 % |
+| Hammer Straße | 22 / 20 / 27 % | 16 / 12 / 20 % | −3 / 9 / 7 % | 13 / 11 / 23 % | 32 / 48 / 46 % |
+| Kolde-Ring | 41 / 37 / 27 % | 19 / 7 / 1 % | −36 / 5 / −15 % | 40 / 28 / 26 % | 46 / 43 / 21 % |
+| Eberstadt | 31 / 19 / 7 % | 15 / 0 / 3 % | 14 / 4 / 0 % | 35 / 12 / 4 % | 55 / 35 / −18 % |
+| Wiesbaden | 30 / 25 / 32 % | 13 / 18 / 17 % | 8 / 5 / 28 % | 29 / 24 / 40 % | 24 / 52 / 18 % |
+| Aachen | 18 / 20 / 19 % | −45 / −13 / −200 % | 13 / 20 / 9 % | 13 / 19 / 19 % | 43 / 57 / 43 % |
+| Lübeck | 17 / 16 / 33 % | 21 / 25 / 22 % | 12 / 13 / 19 % | 22 / 26 / 21 % | 48 / 56 / 50 % |
+| Trier | 4 / 21 / −2 % | 10 / 9 / −15 % | 6 / 9 / −5 % | 30 / 22 / 17 % | −13 / 47 / 36 % |
+| Regensburg | 46 / 25 / 20 % | 42 / 27 / 10 % | 16 / 15 / 16 % | 27 / 33 / 14 % | 68 / 50 / 25 % |
+| Mainz | 4 / 15 / 12 % | −7 / 7 / 9 % | 7 / −1 / 0 % | 19 / 12 / 3 % | 14 / 43 / 25 % |
+| Bonn | 17 / 15 / 1 % | 13 / 12 / −3 % | 7 / 4 / 2 % | 11 / 10 / −14 % | 33 / 39 / −3 % |
+| Kassel | −1 / 8 / 1 % | −9 / 3 / 3 % | −1 / −1 / 1 % | −5 / 0 / 4 % | 8 / 21 / 5 % |
+| Heidelberg | 17 / 15 / 12 % | 26 / 27 / 14 % | 10 / 7 / 1 % | 16 / 14 / 3 % | 49 / 54 / 20 % |
+| Potsdam | 42 / 25 / 27 % | 16 / 17 / 6 % | 1 / 4 / −2 % | 44 / 20 / 2 % | 58 / 53 / 34 % |
 
 **The goal** asks for a fifth less time lost on the average, and that no group pays: neither those who drive, nor
 cyclists, nor riders, nor those on foot may lose over 5 % more. Of 96 days at the first eight places, no measure the goal
 is set by met it for a third of the money or less. In each of the 24 hours some plan within the budget met it, the best of each on
-84 of the 96 days; at Eberstadt in the evening on one of four only. A few cheap plans that look closely meet it too: at
-Wiesbaden in the evening whoever looked at the queues 40 times, for €8,000 on 3 of 4 days.
+86 of the 96 days; at Eberstadt in the evening on one of four only.
 
-- **Actuated** signals alone are no longer a sure use of the money. Before there were people on foot they met the goal on 77 of the 96
-  days, now on 49. They still save time for everybody together, but in 12 of the 16 rush hours those on foot lose over 5 % more, up
-  to 42 %, for the green stays with the cars as long as they come. At midday they hardly do. Then some of the money has to go elsewhere:
+- **Actuated** signals alone are no sure use of the money: they meet the goal on 48 of the 96 days. Before there were people on foot it was
+  77, and the new gaps changed hardly anything, 49 before them. They save time for everybody together, but in 10 of the 16 rush hours those on foot lose over 5 % more, up
+  to 43 %, for the green stays with the cars as long as they come. At midday they hardly do. Then some of the money has to go elsewhere:
   to times worked out, to shorter greens, to buses.
-- **In the five town centres** the goal is harder: no cheap measure met it on any of 60 days, some plan in each of the 15 hours, but the best
-  of each hour on 39 of the 60 days only, and actuated signals alone on 24. There are 14 to 37 signals, and the money is for four. 29 to 46 % of the
+- **In the five town centres** the goal is harder: no cheap measure met it on any of 60 days, and in Kassel nothing did in the morning and at midday. The best
+  plan of each hour met it on 38 of the 60 days, actuated signals alone on 24. There are 14 to 37 signals, and the money is for four. A cheap plan that looks closely
+  can do: in Potsdam in the evening whoever looked at the queues 40 times, for €3,000 on 3 of 4 days. 29 to 46 % of the
   people there are on foot, with 8 to 32 % of the time lost.
-- **For those on foot or for cars?** In 9 of these 15 hours, as in all nine at the places of the game, the two plans pull
-  apart: Bonn in the evening, seconds lost by car and on foot: as found 270 and 60, the best plan for cars 235 and 70, the best for those on foot
-  419 and 50. What they gain is little beside what drivers pay; the plan for them met the goal on 3 of 60 days.
-- **Crossings wherever people wait**, for all the money, save those on foot up to 8 s, met the goal nowhere, and in Bonn cost everybody
-  12 to 29 % more.
-- **Buses first** at fixed signals lets riders lose less in all 15 hours at the five new places, and saves time
+- **For those on foot or for cars?** In 14 of these 15 hours, and in six of nine at the places of the game, the plan made for one is worse for
+  the other: Bonn in the evening, seconds lost by car and on foot: as found 272 and 62, the best plan for cars 260 and 62, the best for those on foot
+  406 and 54. What they gain is little beside what drivers pay; the plan for them met the goal on none of the 60 days.
+- **Crossings wherever people wait**, for all the money, save those on foot up to 3 s and in Bonn in the evening 12, met the goal nowhere, and in Bonn cost everybody
+  6 to 43 % more.
+- **Buses first** at fixed signals lets riders lose less in 14 of the 15 hours at the five places from Wiesbaden to Regensburg, and saves time
   for everybody in 14 of them. In 9 of them those who drive lose more.
-- **Bus lanes** laid by rule, wherever riders stand longest, make 11 of these 15 hours worse, by up to 68 %.
-- **For buses or for cars?** The two plans pull apart in 8 of these 15 hours. In Lübeck at midday, seconds lost by
-  car and by bus: as found 71 and 62, the best plan for cars 63 and 44, the best for buses 71 and 39.
+- **Bus lanes** laid by rule, wherever riders stand longest, make 13 of these 15 hours worse, in Trier in the evening twice as bad.
+- **For buses or for cars?** The two plans pull apart in 11 of these 15 hours. In Lübeck at midday, seconds lost by
+  car and by bus: as found 72 and 61, the best plan for cars 66 and 45, the best for buses 73 and 36.
 - **In the middle of a town** 47 to 79 % of those who do not walk are in buses, by the made-up timetable. In Aachen 220 buses
-  come in forty minutes. What everybody loses, those on foot with them, is 112 s with the buses in the morning and 63 without.
+  come in forty minutes. What everybody loses, those on foot with them, is 106 s with the buses in the morning and 63 without.
 - **Pressure** everywhere costs two to six times the budget. It is worth its price at single signals with
   a short road behind them, and harms where many junctions are full at once.
 
 Single measures by rule, at places of their own, each on 15 days it was not planned for. The ± is by how much one day differs from
 another:
 
-- **Lanes for turning left** wherever they fit save 11 % ± 4 in Oldenburg in the evening. In Osnabrück they lose 19 % ± 9 in the
-  morning and 9 % ± 4 in the evening: a lane for few takes room from many.
-- **A green wave** saves 7 % ± 5 in Oldenburg in the evening for €6,000, on 14 of 15 days, and with the lanes for turning left 17 % ± 5.
-  In Ulm in the evening it is worth nothing: 1 % ± 4, better on 9 of 15 days. Along Hammer Straße from Goebenstraße to Geiststraße
-  it is good for those who drive along it and for nobody else: on 20 days they lost 50 s at midday and not 71, those who came
-  against it 70 and not 55, and everybody together as much as before.
+- **Lanes for turning left** wherever they fit save 6 % ± 4 in Oldenburg in the evening. In Osnabrück they lose 23 % ± 9 in the
+  evening and in Ulm 9 % ± 8: a lane for few takes room from many.
+- **A green wave** saves 7 % ± 6 in Oldenburg in the evening for €6,000, on 14 of 15 days, and with the lanes for turning left 15 % ± 4.
+  In Ulm in the evening it is worth nothing: 1 % ± 8, better on 8 of 15 days. Along Hammer Straße from Goebenstraße to Geiststraße
+  it is good for those who drive along it and for nobody else: on 20 days they lost 49 s at midday and not 69, those who came
+  against it 69 and not 54, and everybody together as much as before.
 - **Cycle lanes** make cars and bicycles faster where a lane is to spare. Along the main road of Eberstadt in the evening they save
-  17 % ± 7, and the bicycles pay: they lose 248 s instead of 166. The goal was met on 3 of 16 days. One stretch alone, on 40 days, with
+  21 % ± 8, on each of 15 days, and the bicycles pay: they lose 312 s instead of 243. The goal was met on one day of 16. One stretch alone, on 40 days, with
   the standard error: taken from the cars on Pfungstädter Straße before Industriestraße in the evening (€1,772), the lane saves everybody
-  26.1 ± 3.5 s, though not the bicycles; on the long stretch of Karlsruher Straße (link 169) it costs 69.7 ± 3.3 s.
-- **Closing the small streets** to those who cut through makes nearly every hour worse: by 24 % ± 8 in Ulm, 14 % ± 7 in
-  Oldenburg, 22 to 31 % ± 11 in Osnabrück, 5 % ± 6 in Eberstadt.
+  13.0 ± 2.3 s, though not on day 1; on the long stretch of Karlsruher Straße (link 169) it costs 73.6 ± 3.6 s.
+- **Closing the small streets** to those who cut through makes nearly every hour worse: by 17 to 22 % ± 8 in Ulm, 18 % ± 8 in
+  Oldenburg in the morning and more than twice as bad in the evening, 9 and 51 % in Osnabrück, 2 to 8 % ± 15 in Eberstadt.
 - **For whom?** Oldenburg in the morning, seconds lost by cars and by bicycles, before there were buses: as found 122 and 109. The
   best plan for cars leaves 101 and 104, the best for bicycles 128 and 64, one for both alike 115 and 65.
 - A cycle of 120 seconds, left turns always apart, or 30 km/h on every road make nearly every hour
