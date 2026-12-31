@@ -72,9 +72,9 @@ const WARY: f64 = 2.5;
 /// How somebody goes through a gap between those who go first, by where he comes from and goes to.
 /// These hold the test junctions ([`crate::yard`]) to the book ([`crate::book`]); no district had a say.
 const ONCOMING: Care = Care::new(1.0, 0.0);
-const RIGHT: Care = Care::new(2.5, 3.3);
-const THROUGH: Care = Care::new(3.8, 4.0);
-const LEFT: Care = Care::new(3.8, 3.5);
+const RIGHT: Care = Care::new(2.7, 3.3);
+const THROUGH: Care = Care::new(4.0, 4.0);
+const LEFT: Care = Care::new(4.2, 3.8);
 /// Metres of the other lane that must be free to overtake a bicycle.
 const FREE_AHEAD: f64 = 110.0;
 /// Metres before the line within which vehicles are counted, and within which loops see them.

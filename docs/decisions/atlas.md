@@ -371,3 +371,16 @@ What works today is described in the [README](../../README.md).
   Straße at every hour, Weseler Straße at Geiststraße in the morning and evening, and Pfungstädter Straße at B 426 in the evening. In the game five of these six
   signals too are better off, which is the fault of Q63.i17. Interim: the traffic stays as it is (Q13.i1). Recommended: a busier day to choose, as Q13.i1 says
   already; that is for the owner.
+- **Q65.i18** Which gap does somebody take who gives way? It follows Q53.i14 and Q63.i17. Interim: one that leaves so many seconds between him
+  and the next of those who go first: 2.7 to turn right out of a side road, 4.0 to go straight over, 4.2 to turn left, 1.0 to turn left from the main road.
+  Whoever was second in the queue is over the line no sooner than 3.3, 4.0 and 3.8 s after the one before him. These seven figures were
+  chosen at test junctions so that as many get through as by the Highway Capacity Manual, and no district had a say. At 200 to 1,400 cars an hour on the main road,
+  with one lane or two in a direction, a side road now carries what the book says within 10 % or 40 cars an hour (`tests/capacity.rs`). For
+  *right before left* the book has no figure, and the same gaps hold there. Bicycles look as they did. Recommended: keep it.
+- **Q66.i18** Why do those who turn stay below the book? Whoever turns left from the main road gets through 0.7 to 0.85 times as often as the book says, and in an hour of
+  green 1,300 turn left and not 1,800. It is not the gap: a car here goes round a bend of ten metres at 18 km/h, and the book lets it be faster. Interim: left as it is,
+  for how a bend slows is what one of the lessons teaches, and it would move every signal in every place. Recommended: a step of its own, if
+  somebody who plays finds that cars turn too slowly.
+- **Q67.i18** Do people on foot hold up those who turn right as much as in the book? At a signal hardly: with 300 and 600 of them an hour 590 and 571 cars turn right,
+  and 537 and 368 by the book. People here cross in a group when their green begins, and then the way is free. Interim: left as it is.
+  Recommended: look at it again if a place comes in where so many walk.

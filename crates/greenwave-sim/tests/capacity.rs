@@ -6,8 +6,8 @@ use greenwave_sim::network::Way;
 use greenwave_sim::yard::{Rule, Yard};
 
 /// How far the game may be off the book, as a part of it, and in cars an hour where the book has few.
-const PART: f64 = 0.2;
-const FEW: f64 = 60.0;
+const PART: f64 = 0.1;
+const FEW: f64 = 40.0;
 const DAYS: u64 = 2;
 
 fn holds(what: &str, game: f64, book: f64, part: f64) {
