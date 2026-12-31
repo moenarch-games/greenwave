@@ -245,7 +245,7 @@ impl Engineer {
             Self::CycleRoad => {
                 for link in arterial(district, &plan).iter().flat_map(|one| &one.links) {
                     for tool in [Tool::CycleLanes, Tool::CycleForCars] {
-                        let there = district.marked(&plan.lanes);
+                        let there = district.marked(&plan);
                         let marks = tool.marks(&there.network, *link);
                         let next = marks.map(|marks| plan.with(&there, &paint(marks)));
                         if let Some(Ok(next)) = next {
@@ -310,7 +310,7 @@ fn buses_first(
     runs: Runs,
     mut plan: Plan,
 ) -> Plan {
-    let district = found.marked(&plan.lanes);
+    let district = found.marked(&plan);
     let stand = |junction: JunctionId| -> f64 {
         let arriving = &district.network.junctions[junction].arriving;
         arriving.iter().map(|link| strain.stood[*link][2]).sum()
@@ -343,7 +343,7 @@ fn bus_lanes(district: &Arc<District>, demand: &Arc<Demand>, budget: u32) -> Pla
     links.sort_by(|a, b| stand(b).total_cmp(&stand(a)).then(a.cmp(b)));
     let mut plan = Plan::default();
     for link in links {
-        let there = district.marked(&plan.lanes);
+        let there = district.marked(&plan);
         for tool in [Tool::BusLane, Tool::BusForCars] {
             if let Some(marks) = tool.marks(&there.network, link)
                 && let Ok(next) = plan.with(&there, &paint(marks))
@@ -450,7 +450,7 @@ fn through(network: &Network, came: &[u32], link: LinkId) -> u32 {
 /// Every signal's times worked out from those who came in the hour as `plan` has it.
 fn worked_out(found: &Arc<District>, demand: &Arc<Demand>, plan: Plan) -> Plan {
     let strain = run(found, demand, plan.clone()).strain;
-    timed(&found.marked(&plan.lanes), plan, &strain, demand.span)
+    timed(&found.marked(&plan), plan, &strain, demand.span)
 }
 
 /// The same from an hour that was played already.
@@ -492,7 +492,7 @@ fn marks(
         .collect();
     links.sort_by(|a, b| lost(b).total_cmp(&lost(a)).then(a.cmp(b)));
     for link in links {
-        let there = district.marked(&plan.lanes);
+        let there = district.marked(&plan);
         for marks in markings(&there.network, link) {
             if let Ok(next) = plan.with(&there, &paint(marks))
                 && next.cost(district) <= goal.budget
@@ -550,7 +550,7 @@ fn everything(district: &Arc<District>, plan: &Plan, verdict: &Verdict, span: u6
             }
             let there = plan.with(district, &commands[0]);
             if let (true, Ok(there)) = (lefts > 60.0, there) {
-                let marked = district.marked(&there.lanes);
+                let marked = district.marked(&there);
                 if let Control::Signals(old) = there.control(&marked, road.to) {
                     let mut apart = marked.programme(road.to, Layout::LeftApart, old.cycle());
                     apart.offset = old.offset;
@@ -686,7 +686,7 @@ fn tries(
     let mut visits: BTreeMap<(bool, usize), u32> = BTreeMap::new();
     let mut left = trials.saturating_sub(1);
     while left > 0 {
-        let district = found.marked(&plan.lanes);
+        let district = found.marked(&plan);
         let worth = |idea: &Idea| idea.worth / f64::from(1 + visits.get(&idea.place).unwrap_or(&0));
         let best = everything(&district, &plan, &verdict, demand.span)
             .into_iter()

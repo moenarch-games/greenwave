@@ -71,7 +71,7 @@ fn whoever_walks_goes_from_door_to_door_whatever_the_plan() {
         .collect();
     let plan = Plan::default().with(&district, &Command::SetLanes { lanes });
     if let Ok(plan) = plan {
-        let marked = district.marked(&plan.lanes);
+        let marked = district.marked(&plan);
         assert_eq!(marked.network.paths.corners.len(), paths.corners.len());
         let again = Demand::new(&marked, Hour::Morning, 1, 1.0);
         assert_eq!(again.strolls, demand.strolls);

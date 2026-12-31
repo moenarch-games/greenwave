@@ -63,6 +63,17 @@ pub struct Place {
     pub island: bool,
 }
 
+/// What an engineer gives people to get over a road by, in place of what they found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Help {
+    pub guard: Guard,
+    /// They can wait in the middle.
+    pub island: bool,
+}
+
+/// By crossing.
+pub type Helps = BTreeMap<CrossingId, Help>;
+
 /// The part of a crossing that one direction of the road takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Half {
@@ -576,15 +587,36 @@ impl Paths {
         .fold(0, |bits, (index, _)| bits | 1 << index)
     }
 
+    /// The crossings of a junction that people may use in each of these phases. Where they have one
+    /// for themselves, they go in no other.
+    #[must_use]
+    pub fn opens(&self, network: &Network, junction: JunctionId, phases: &[u64]) -> Vec<u64> {
+        let is_own = phases.contains(&0);
+        let phases = phases.iter().map(|green| {
+            if is_own && *green != 0 {
+                0
+            } else {
+                self.open_with(network, junction, *green)
+            }
+        });
+        phases.collect()
+    }
+
+    /// Gives people other help at some crossings.
+    pub fn help(&mut self, helps: &Helps) {
+        for (id, help) in helps {
+            let crossing = &mut self.crossings[*id];
+            (crossing.guard, crossing.island) = (help.guard, help.island);
+            crossing.is_open |= help.guard != Guard::Gap || help.island;
+        }
+    }
+
     /// Seconds each of these phases has to have green at least so that everybody gets over every
     /// road in one of them: in the first in which he may.
     #[must_use]
     pub fn least(&self, network: &Network, junction: JunctionId, phases: &[u64]) -> Vec<u32> {
         let mut least = vec![0; phases.len()];
-        let open: Vec<u64> = phases
-            .iter()
-            .map(|green| self.open_with(network, junction, *green))
-            .collect();
+        let open = self.opens(network, junction, phases);
         for (index, id) in self.at[junction].iter().enumerate() {
             let crossing = &self.crossings[*id];
             if crossing.is_free {

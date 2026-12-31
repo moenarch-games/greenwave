@@ -312,7 +312,7 @@ fn main() {
                 _ => "no signals".into(),
             };
             let told = |plan: &Plan| {
-                let there = district.marked(&plan.lanes);
+                let there = district.marked(&plan);
                 for (junction, control) in &plan.controls {
                     println!(
                         "- {} ({junction}): {} instead of {}",

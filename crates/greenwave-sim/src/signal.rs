@@ -323,7 +323,8 @@ impl Programme {
                 .position(|movement| (movement.from, movement.left) == (from, left))
         };
         let mut programme = self.clone();
-        for phase in &mut programme.phases {
+        // One for people on foot alone stays one.
+        for phase in programme.phases.iter_mut().filter(|phase| phase.green != 0) {
             let mut green = 0;
             for (index, movement) in after.iter().enumerate() {
                 let same = was(movement.from, movement.left)
@@ -333,8 +334,9 @@ impl Programme {
                 }
             }
             phase.green = green;
+            phase.seconds *= u32::from(green != 0);
         }
-        programme.phases.retain(|phase| phase.green != 0);
+        programme.phases.retain(|phase| phase.seconds != 0);
         programme.offset %= programme.cycle().max(1);
         programme
     }
@@ -356,6 +358,28 @@ impl Programme {
         );
         new.offset = self.offset % new.cycle().max(1);
         new
+    }
+
+    /// Whether people on foot have a phase in which nobody drives.
+    #[must_use]
+    pub fn walks_apart(&self) -> bool {
+        self.phases.iter().any(|phase| phase.green == 0)
+    }
+
+    /// The programme with such a phase or without, its cycle no other if that can be.
+    #[must_use]
+    pub fn with_walk(&self, network: &Network, junction: JunctionId, apart: bool) -> Self {
+        let mut new = self.clone();
+        let cycle = self.cycle();
+        new.phases.retain(|phase| phase.green != 0);
+        if apart {
+            // As a weight against the others' greens: no more than it needs.
+            new.phases.push(Phase {
+                green: 0,
+                seconds: 0,
+            });
+        }
+        new.stretched(network, junction, cycle)
     }
 
     /// Seconds from one beginning to the next.

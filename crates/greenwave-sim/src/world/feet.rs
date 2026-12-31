@@ -137,9 +137,8 @@ impl World {
         let network = &self.district.network;
         self.feet.opens[junction] = match self.plan.control(&self.district, junction) {
             Control::Signals(programme) => {
-                let phases = programme.phases.iter();
-                let open = |green| network.paths.open_with(network, junction, green);
-                phases.map(|phase| open(phase.green)).collect()
+                let paths = &network.paths;
+                paths.opens(network, junction, &programme.greens())
             }
             _ => Vec::new(),
         };

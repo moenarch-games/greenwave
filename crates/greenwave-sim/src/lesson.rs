@@ -129,7 +129,7 @@ pub fn plan(district: &Arc<District>, steps: &[Step]) -> Result<Plan, String> {
     };
     for step in steps {
         let failed = |why: String| format!("{step:?}: {why}");
-        let marked = &district.marked(&plan.lanes);
+        let marked = &district.marked(&plan);
         let command = match *step {
             Step::Mark(tool, ends) => {
                 let offer = plan.offer(district, tool, road(ends)?, false);

@@ -77,7 +77,7 @@ fn a_one_way_street_can_be_lived_in_turned_and_taken_back() {
     let network = &district.network;
     let demand = bundled.demand(&district, Hour::Midday, 3);
     let mark = |plan: &Plan, tool: Tool, link: LinkId| {
-        let there = district.marked(&plan.lanes);
+        let there = district.marked(&plan);
         let lanes = plan.offer(&there, tool, link, false)?.lanes;
         plan.with(&district, &Command::SetLanes { lanes })
     };
@@ -89,14 +89,14 @@ fn a_one_way_street_can_be_lived_in_turned_and_taken_back() {
                 continue;
             };
             let back = network.link(link).opposite.unwrap();
-            let there = district.marked(&plan.lanes);
+            let there = district.marked(&plan);
             assert!(there.network.link(link).takes(Kind::Car));
             assert!(!there.network.link(back).takes(Kind::Car));
             if tool == Tool::OneWayBicycles {
                 assert!(there.network.link(back).takes(Kind::Bicycle));
             }
             if let Ok(turned) = mark(&plan, Tool::Turned, link) {
-                let there = district.marked(&turned.lanes);
+                let there = district.marked(&turned);
                 assert!(!there.network.link(link).takes(Kind::Car));
                 assert!(there.network.link(back).takes(Kind::Car));
             }

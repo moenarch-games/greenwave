@@ -74,7 +74,7 @@ fn a_cycle_lane_frees_the_cars_where_there_is_room_and_slows_them_where_there_is
         let west = from_the_west(&district);
         let before = run(&district, &demand, Plan::default());
         let plan = marked(&district, Tool::CycleLanes, west).unwrap();
-        let there = district.marked(&plan.lanes);
+        let there = district.marked(&plan);
         let after = run(&district, &demand, plan);
         let behind = after.strain.behind[west][Cause::Bicycle as usize];
         assert!(before.strain.behind[west][Cause::Bicycle as usize] > 600.0);
@@ -121,7 +121,7 @@ fn whatever_is_marked_in_a_district_can_be_driven_and_taken_back() {
                     continue;
                 };
                 marks += 1;
-                let there = district.marked(&plan.lanes);
+                let there = district.marked(&plan);
                 assert_eq!(there.hash, district.hash);
                 let network = &there.network;
                 for (junction, control) in there.controls.iter().enumerate() {

@@ -89,7 +89,7 @@ fn a_bus_lane_brings_buses_past_a_queue_and_cars_stay_out_of_it() {
     // One lane at the signal: the queue before that stands on two, and nobody needs the second.
     let (district, demand) = place(1, 960, 700, [26, 26]);
     let plan = does(&district, &[Step::Mark(Tool::BusForCars, [0, 1])]).unwrap();
-    let there = district.marked(&plan.lanes);
+    let there = district.marked(&plan);
     let mut links = there.network.links().iter();
     let link = links.find(|link| (link.from, link.to) == (0, 1));
     let uses: Vec<Use> = link.unwrap().lanes.iter().map(|lane| lane.of).collect();

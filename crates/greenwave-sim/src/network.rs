@@ -11,7 +11,7 @@ use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
 use crate::bus::Line;
-use crate::foot::{Paths, Place};
+use crate::foot::{Helps, Paths, Place};
 use crate::geometry::{self, Bend, along, bend, crossing, heading, length, side};
 use crate::hash::Hasher;
 use crate::scenery::{Building, Scenery};
@@ -476,7 +476,7 @@ impl Network {
     /// The network with these lanes on some of its links. Links, junctions and what is built stay;
     /// turns, movements and conflicts follow from the lanes and get new numbers.
     #[must_use]
-    pub fn marked(&self, markings: &Markings) -> Self {
+    pub fn marked(&self, markings: &Markings, helps: &Helps) -> Self {
         let mut plain = self.plain.clone();
         for (id, lanes) in markings {
             plain.links[*id].lanes.clone_from(lanes);
@@ -531,7 +531,9 @@ impl Network {
                 plain.links[back].pinched[0] = Some(pinch(plain.links[back].kerb));
             }
         }
-        Self::new(plain)
+        let mut network = Self::new(plain);
+        network.paths.help(helps);
+        network
     }
 
     #[must_use]

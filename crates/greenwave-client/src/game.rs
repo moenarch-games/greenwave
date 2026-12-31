@@ -945,7 +945,7 @@ impl Game {
                 && let Some(session) = &self.session
             {
                 let world = &session.world;
-                let found = world.district.marked(&Markings::new());
+                let found = world.district.marked(&Plan::default());
                 let strain = &judged.verdict.strain;
                 let span = world.demand.span;
                 self.yardsticks = yardsticks(&found, strain, span, self.goal.budget).into();
