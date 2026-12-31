@@ -5,6 +5,7 @@
 //! hour of traffic on it under a [`plan::Plan`]. The same district, hour, seed and commands at the
 //! same ticks give the same traffic, which is what saves, trials and tests rest on.
 
+pub mod book;
 pub mod bus;
 pub mod controller;
 pub mod count;
@@ -30,3 +31,4 @@ pub mod trial;
 pub mod vehicle;
 pub mod wave;
 pub mod world;
+pub mod yard;

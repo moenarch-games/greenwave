@@ -358,3 +358,16 @@ What works today is described in the [README](../../README.md).
   opposite. Interim: whoever does what it teaches passes on day 1 and on at least 11 of 12 other days, whoever does half of it not on
   day 1 and on at most 4 of the 12, whoever does nothing never. Twelve of the fourteen got other traffic, times or goals for that; what they teach is the same.
   Most are longer now, up to 30 minutes of the clock, and a lesson half played before the change begins again.
+- **Q63.i17** What does a junction carry, and what should it? Measured at test junctions with an endless queue, beside the American Highway
+  Capacity Manual (`--example carries`; the German HBS reckons alike). A signal is right: 1,877 cars go straight on in an hour of green, by the
+  book 1,900; those who turn are a quarter too slow. Signs are not. Straight over a main road twice as many get as by the book (840 an hour and
+  not 417 across 600), to the left 1.4 to 1.7 times, to the right 1.0 to 1.5 times. Left from the main road too few get: 0.8 to 0.2 times. And at a signal
+  where both roads have one lane, a queue that turns left let nobody through who came towards it. For *right before left* the book has no figure.
+  Interim: the book is what the rules for giving way are held to, whatever that does to the districts. Recommended: keep it.
+- **Q64.i17** Do the districts need their signals at all? Mostly not, by the book as well. There are 31 junctions with signals in the three
+  districts. In the busiest quarter of each of the three hours (days 241 to 244, `--example loads`) signs alone would keep everybody waiting less in 77 of
+  the 93 cases, for most of these junctions see fewer than 1,000 vehicles an hour. So that switching signals off saves time there (Q12.i1, Q52.i14) is mostly true
+  to life; signals stand in such places for safety and for those on foot. In six cases signs could not bear what comes: Karlsruher Straße at Pfungstädter
+  Straße at every hour, Weseler Straße at Geiststraße in the morning and evening, and Pfungstädter Straße at B 426 in the evening. In the game five of these six
+  signals too are better off, which is the fault of Q63.i17. Interim: the traffic stays as it is (Q13.i1). Recommended: a busier day to choose, as Q13.i1 says
+  already; that is for the owner.
