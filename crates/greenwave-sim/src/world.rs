@@ -142,6 +142,9 @@ pub struct World {
     /// Whether one comes to the turn slowly to look, since others may go first and no signal says
     /// whether they come.
     looks: Vec<bool>,
+    /// Whether one on the turn has to let somebody go who may go at the same time. Whoever has red then
+    /// does not count.
+    defers: Vec<bool>,
     /// How those with an engine give way on the turn to those from other roads.
     cares: Vec<Care>,
     /// By lane, the tick at which the last with an engine went over its line.
@@ -289,6 +292,7 @@ impl World {
             limits: vec![0.0; links],
             yielding: vec![Vec::new(); turns],
             looks: vec![false; turns],
+            defers: vec![false; turns],
             cares: vec![Care::new(WARY, 0.0); turns],
             gone: vec![0; network.lanes],
             taken: vec![0.0; links],
@@ -376,6 +380,19 @@ impl World {
                 .iter()
                 .map(|conflict| yields(network, control, one, &network.turns[conflict.with]))
                 .collect();
+            let has_green_too = |other: &Turn| match control {
+                Control::Signals(programme) => programme.phases.iter().any(|phase| {
+                    [one.movement, other.movement]
+                        .iter()
+                        .all(|movement| phase.green & (1 << movement) != 0)
+                }),
+                _ => true,
+            };
+            self.defers[*turn] = one
+                .conflicts
+                .iter()
+                .zip(&self.yielding[*turn])
+                .any(|(conflict, yields)| *yields && has_green_too(&network.turns[conflict.with]));
             let is_open = !matches!(control, Control::Signals(_));
             self.looks[*turn] = is_open
                 && one
@@ -1199,7 +1216,9 @@ impl World {
             if me.granted.is_empty() {
                 continue;
             }
-            let keeps = if me.speed < STANDS && me.stood >= GIVES_BACK {
+            // He has seen that he may go and is about to.
+            let is_waking = me.speed == 0.0 && me.woken > 0;
+            let keeps = if me.speed < STANDS && me.stood >= GIVES_BACK && !is_waking {
                 0
             } else {
                 self.keeps(me)
@@ -1295,7 +1314,7 @@ impl World {
                     trip: *trip,
                     turn,
                     ahead,
-                    waits: self.yielding[turn].contains(&true),
+                    waits: self.defers[turn],
                     stood: me.stood,
                     is_let: self.is_let(me, turn),
                 });
@@ -1422,7 +1441,7 @@ impl World {
             trip,
             turn,
             ahead: self.district.network.link(link).length - me.at,
-            waits: self.yielding[turn].contains(&true),
+            waits: self.defers[turn],
             stood: me.stood,
             is_let: self.is_let(me, turn),
         };
@@ -1706,7 +1725,7 @@ impl World {
                     them.cause,
                     Cause::Full | Cause::Foot | Cause::Lane | Cause::Bus | Cause::Bicycle
                 );
-                if is_kept || !goes || self.yielding[conflict.with].contains(&true) {
+                if is_kept || !goes || self.defers[conflict.with] {
                     break;
                 }
             }
