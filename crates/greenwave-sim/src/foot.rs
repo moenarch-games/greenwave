@@ -633,7 +633,7 @@ const ON_FOOT: f64 = 0.3;
 /// Those who come into the district on foot, against those who set out in it.
 const FROM_OUTSIDE: f64 = 0.5;
 /// Metres after which few still walk, and the least anybody does.
-const FAR: f64 = 600.0;
+const FAR: f64 = 400.0;
 const NEAR: f64 = 80.0;
 
 /// A place where people begin to walk, or stop.

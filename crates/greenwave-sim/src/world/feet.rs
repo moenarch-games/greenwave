@@ -17,8 +17,11 @@ use crate::signal::{AMBER, CHANGE, Programme, Runs};
 use crate::vehicle::{DT, Place, TICKS_PER_SECOND, Vehicle, arrives, turns};
 
 const TICK: u32 = TICKS_PER_SECOND as u32;
-/// Seconds people keep between themselves and whoever comes.
+/// Seconds people keep between themselves and whoever lets them go.
 const CARE: f64 = 1.5;
+/// The same where nobody has to: to see the gap, and to be well over before the next one is there.
+/// Together with the time they need this is the gap of the Highway Capacity Manual.
+const WARY: f64 = 3.0;
 /// Metres before a crossing at which those who drive stop.
 const LINE: f64 = 1.0;
 /// Metres ahead within which somebody at the kerb sees who comes.
@@ -412,8 +415,11 @@ impl World {
         let halves = self.halves_ahead(id, number);
         let lets = light.is_some() || crossing.guard == Guard::Zebra;
         let is_courteous = me.waited > COURTESY;
+        // Nobody sets out before the whole road is free, up to the island if there is one.
+        let over = halves.last().map_or(0.0, |(.., to)| *to);
         let kept = halves.into_iter().filter_map(|(half, from, to)| {
-            self.keeps_off(crossing, &half, [from, to + CARE], lets, is_courteous)
+            let when = if lets { [from, to + CARE] } else { [0.0, over + WARY] };
+            self.keeps_off(crossing, &half, when, lets, is_courteous)
         });
         kept.max()
     }
