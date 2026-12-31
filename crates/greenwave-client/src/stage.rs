@@ -6,8 +6,10 @@ use std::time::Instant;
 
 use glam::{DVec2, Vec2};
 use greenwave_sim::engineer::signals;
+use greenwave_sim::foot::{Guard, Help};
 use greenwave_sim::lesson::{LESSONS, Lesson};
 use greenwave_sim::network::LinkId;
+use greenwave_sim::plan::helps;
 use greenwave_sim::scenario::Bundled;
 use greenwave_sim::section::Tool;
 use greenwave_sim::signal::Runs;
@@ -449,6 +451,44 @@ impl Stage {
                 self.game.finish_trials();
                 self.run(900);
             }
+            // The crossing between two junctions at which people wait longest gets an island where
+            // there is room for one, and a button where there is not.
+            "island" | "button" => {
+                self.begin("hammer-strasse")?;
+                self.game.finish_trials();
+                self.run(2_400);
+                let (guard, island) = match name {
+                    "island" => (Guard::Gap, true),
+                    _ => (Guard::Button, false),
+                };
+                let help = Help { guard, island };
+                let session = self.game.session.as_ref().ok_or("no session")?;
+                let now = self.game.now.as_ref().ok_or("no verdict")?;
+                let (world, waits) = (&session.world, &now.verdict.strain.crossings);
+                let crossings = &world.district.network.paths.crossings;
+                let (id, one) = (crossings.iter().enumerate())
+                    .filter(|(_, one)| one.junction.is_none() && !one.island)
+                    .filter(|(_, one)| one.guard == Guard::Gap)
+                    .filter(|(_, one)| helps(&world.district, &world.plan, one, help).is_ok())
+                    .max_by(|a, b| waits[a.0][0].total_cmp(&waits[b.0][0]))
+                    .ok_or("no crossing for it")?;
+                let half = &one.halves[0];
+                let at = world.district.network.link(half.link).place(0, half.at).0;
+                self.game.choose(Chosen::Road(half.link));
+                self.game.tab = Tab::Foot;
+                self.game.help(id, Some(help));
+                self.game.finish_trials();
+                self.run(2_400);
+                self.look(at, 60.0, 0.5, 0.7);
+            }
+            "walk-apart" => {
+                self.stage("junction")?;
+                self.press("All on foot at once", 0)?;
+                self.game.finish_trials();
+                self.run(1_200);
+                let worst = self.worst_signals().ok_or("no signals")?;
+                self.look(self.at(worst), 90.0, 0.5, 0.8);
+            }
             "ways" => {
                 self.begin("hammer-strasse")?;
                 self.game.finish_trials();
@@ -489,7 +529,7 @@ struct Drawn {
     buttons: Vec<(String, Vec2)>,
 }
 
-const PICTURES: [&str; 30] = [
+const PICTURES: [&str; 33] = [
     "bus",
     "bus-lane",
     "title",
@@ -519,6 +559,9 @@ const PICTURES: [&str; 30] = [
     "lanes",
     "cycle-lanes",
     "ways",
+    "island",
+    "button",
+    "walk-apart",
     "help",
 ];
 
