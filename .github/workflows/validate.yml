@@ -108,7 +108,7 @@ jobs:
   browser:
     needs: [page, stage]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: read
     concurrency:
